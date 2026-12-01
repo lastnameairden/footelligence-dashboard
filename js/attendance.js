@@ -2349,8 +2349,16 @@ for (const btn of adminBackButtons) {
 // รุ่นเดียว (Head Coach ปกติ) = ล็อกค่าและปิดไม่ให้แก้ / หลายรุ่น (GK Coach) = ซ่อนตัวเลือกอื่นเหลือแค่รุ่นที่
 // ดูแล แต่ยังเลือกได้เอง / ไม่มีข้อมูล (ผู้ดูแลระบบจัดการแทน หรือโค้ชเก่าก่อนมีฟีเจอร์นี้ — myAgeGroups ว่าง)
 // เลือกได้อิสระตามเดิม
+// ผู้ดูแลระบบ/ทีมหลังบ้านที่จัดการทีมแทนโค้ช (adminViewingAs ไม่ว่าง) ไม่ถูกล็อก — เปลี่ยนรุ่นอายุของนักกีฬาได้ทุกรุ่น (เช่น ย้ายรุ่น/แก้รุ่นที่
+// ลงผิด) แม้จะเข้ามาในบทบาทของโค้ชที่ดูแลรุ่นเดียว: ถ้าเป็นการเพิ่มใหม่ (ยังไม่เลือก) ใส่รุ่นของโค้ชคนนั้นให้ก่อนเป็นค่าเริ่มต้น
 function applyAgeGroupLock() {
   const select = document.getElementById("player-age-group");
+  if (adminViewingAs) {
+    select.disabled = false;
+    for (const opt of select.options) opt.hidden = false;
+    if (!select.value && myAgeGroups && myAgeGroups.length === 1) select.value = myAgeGroups[0];
+    return;
+  }
   if (myAgeGroups && myAgeGroups.length === 1) {
     select.value = myAgeGroups[0];
     select.disabled = true;
@@ -5133,7 +5141,9 @@ addPlayerForm.addEventListener("submit", async (e) => {
     const editedId = editingPlayerId;
     if (editingPlayerId) {
       await updateDoc(doc(db, "players", editingPlayerId), payload);
-      addPlayerStatus.innerHTML = `บันทึกการแก้ไข "${escapeHtml(nickname)}" สำเร็จ ${icon("check")}${escapeHtml(birthdayCorrectedNote)}`;
+      // ย้ายไปรุ่นที่โค้ชคนนี้ไม่ได้ดูแล (ทำได้เฉพาะผู้ดูแลระบบ/ทีมหลังบ้าน) นักกีฬาจะไม่อยู่ในรายชื่อของโค้ชคนนี้อีก — บอกให้รู้ว่าไปไหน
+      const movedOut = myAgeGroups.length > 0 && ageGroup && !myAgeGroups.includes(ageGroup) ? ` — ย้ายไปรุ่น ${ageGroup} แล้ว จึงไม่แสดงในรายชื่อของโค้ชคนนี้` : "";
+      addPlayerStatus.innerHTML = `บันทึกการแก้ไข "${escapeHtml(nickname)}" สำเร็จ ${icon("check")}${escapeHtml(birthdayCorrectedNote)}${escapeHtml(movedOut)}`;
       addPlayerStatus.className = "text-sm text-emerald-600";
       stopEditPlayer();
     } else {
