@@ -1,7 +1,7 @@
 // หน้าจอ Match Day ในเมนู Attendance Check (ตรรกะล้วนๆ อยู่ที่ match-day.js) — เลือกชนิดวัน "Match Day" แล้วแสดงฟอร์ม 3 ส่วนแทนตารางเช็คชื่อ
 //   1. ข้อมูล Match  2. ข้อมูล Game + ตารางนักกีฬาทั้งรุ่น (+ ปุ่มเพิ่มนักกีฬาจากรุ่นอื่น)  3. Match Report
 // บันทึกลง matchReports (id คงที่ต่อทีม+วัน+รุ่น) และทำเครื่องหมาย sessions.matchDayAgeGroups ของวันนั้น (ใช้ตัดรุ่นนี้ออกจากสถิติเช็คชื่อซ้อม)
-import { collection, getDocs, query, where, documentId, doc, setDoc, deleteDoc, arrayUnion, arrayRemove, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { collection, getDocs, query, where, doc, setDoc, deleteDoc, arrayUnion, arrayRemove, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { db } from "./firebase-init.js";
 import { icon } from "./icons.js";
 import { applyDataLabels, escapeHtml } from "./ui-utils.js";
@@ -54,9 +54,21 @@ const emptyForm = () => ({
 
 
 // ---------- โหลด ----------
-async function loadPool() {
-  const snap = await getDocs(query(collection(db, "players"), where("team", "==", ctx.team)));
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+// ใส่ชื่อขั้นตอนนำหน้าข้อความ error ของการอ่านแต่ละจุด — ถ้าโค้ชแจ้งว่าโหลดไม่ได้ จะรู้ทันทีว่าติดที่ข้อมูลชุดไหน (players / matchReports)
+async function atStep(label, fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    err.message = `${label}: ${err.message}`;
+    throw err;
+  }
+}
+
+function loadPool() {
+  return atStep("อ่านรายชื่อนักกีฬา (players)", async () => {
+    const snap = await getDocs(query(collection(db, "players"), where("team", "==", ctx.team)));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  });
 }
 
 function buildOwnRows(pool, ageGroup) {
@@ -65,12 +77,15 @@ function buildOwnRows(pool, ageGroup) {
     .map((p) => newRow(p, ageGroup));
 }
 
-// อ่านรายงาน Match Day ของทีมตัวเองด้วย query (where team) แทน getDoc ตรงๆ — เอกสารที่ยังไม่เคยบันทึกจะไม่มีอยู่จริง
-// กฎ read ของ matchReports เช็ค resource.data.team (ownsTeam) ซึ่ง resource เป็น null ตอนไม่มีเอกสาร getDoc จึงถูกปฏิเสธ
-// ("Missing or insufficient permissions") ทั้งที่ควรได้ "ยังไม่มี" — query ที่กรอง team ผ่านกฎและคืนผลว่างได้ตามปกติ
-async function getOwnMatchDay(id) {
-  const snap = await getDocs(query(collection(db, "matchReports"), where("team", "==", ctx.team), where(documentId(), "==", id)));
-  return snap.docs[0] ?? null;
+// อ่านรายงาน Match Day ของวันนั้นด้วย query ที่กรอง team + date (รูปแบบเดียวกับที่หน้าประวัติการแข่งขันใช้อ่าน matchReports ได้ปกติ)
+// แล้วคัดเอกสารที่ id ตรงฝั่งหน้าเว็บ — ไม่ใช้ getDoc ตรงๆ เพราะเอกสารที่ยังไม่เคยบันทึกไม่มีอยู่จริง กฎ read เช็ค resource.data.team
+// (ownsTeam) ซึ่ง resource เป็น null จึงถูกปฏิเสธ ("Missing or insufficient permissions") และไม่ใช้ where(documentId()) เพราะ
+// ครั้งก่อนที่ใช้แล้วโค้ชบางคนยังโหลดไม่ได้ (2026-11-26) — เอกสารของวันนี้มีหลายรุ่นได้ จึงคืนหลายรายการแล้วเลือกตาม id
+function getOwnMatchDay(id) {
+  return atStep("อ่านรายงานของวันนี้ (matchReports)", async () => {
+    const snap = await getDocs(query(collection(db, "matchReports"), where("team", "==", ctx.team), where("date", "==", ctx.date)));
+    return snap.docs.find((d) => d.id === id) ?? null;
+  });
 }
 
 async function loadAgeGroup(ageGroup) {
@@ -367,7 +382,7 @@ async function save() {
     const session = await ctx.ensureSession(ctx.date);
     await setDoc(doc(db, "sessions", session.id), { matchDayAgeGroups: arrayUnion(state.ageGroup), updatedAt: serverTimestamp() }, { merge: true });
     const snap = await getOwnMatchDay(id);
-    state.existing = { id, ...snap.data() };
+    state.existing = { id, ...(snap ? snap.data() : { ...payload, team: ctx.team, date: ctx.date }) };
     state.status = "บันทึก Match Day แล้ว ✓";
   } catch (err) {
     console.error(err);
