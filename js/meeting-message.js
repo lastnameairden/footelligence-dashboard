@@ -1,0 +1,56 @@
+// ข้อความแจ้งโค้ชในไลน์ของตารางประชุม (สร้างจากนัดจริง แก้ได้ก่อนคัดลอก — ระบบไม่ส่งเข้าไลน์เอง) ตรรกะล้วนๆ ไม่พึ่ง DOM/Firebase
+// ปีในข้อความเป็น พ.ศ.
+
+import { MEETING_TEAM_SLOTS, recapDeadline, thaiMeetingDateLabel, thaiMonthLabel } from "./coach-meetings.js";
+import { safeHttpUrl } from "./ui-utils.js";
+
+const toBuddhistYear = (label) => label.replace(/\d{4}$/, (y) => String(Number(y) + 543));
+const dateLabel = (date) => toBuddhistYear(thaiMeetingDateLabel(date));
+
+export const MEETING_MESSAGE_CLOSING = [
+  "หากโค้ชท่านใดไม่สะดวกเข้าประชุม กรุณาแจ้งให้ทราบ",
+  "✅ ถ้าทราบแล้ว กรุณาตอบกลับข้อความนี้เพื่อยืนยัน ขอบคุณครับ 🙏"
+];
+
+// meetings = เอกสารนัดของเดือนนั้น (coachNames = รายชื่อที่จะแสดง) · teams = ชื่อทีมที่ใส่ในข้อความ
+// สัปดาห์ที่มีนัดและมีโค้ชของทีมที่เลือก เรียงจากน้อยไปมาก
+export function messageWeeks(meetings, teams) {
+  return [...new Set(meetings.filter((m) => teams.includes(m.team) && (m.coachIds || []).length > 0).map((m) => m.week))].sort((a, b) => a - b);
+}
+
+function weekEntries(meetings, teams, week) {
+  return MEETING_TEAM_SLOTS.filter((s) => teams.includes(s.team))
+    .map((s) => meetings.find((m) => m.team === s.team && m.week === week))
+    .filter((m) => m && (m.coachIds || []).length > 0);
+}
+
+// หัวข้อของสัปดาห์: ถ้าทุกทีมวันเดียวกันใส่วันที่ที่หัว ไม่งั้นใส่วันที่ท้ายบรรทัดของแต่ละทีม
+function weekBlock(entries, heading, { includeNames, includeLink }) {
+  const sameDate = new Set(entries.map((m) => m.date)).size === 1;
+  const lines = [sameDate ? `${heading}${dateLabel(entries[0].date)}` : heading.replace(/ · $/, "")];
+  for (const m of entries) {
+    lines.push(`• ${m.team}${sameDate ? "" : ` ${dateLabel(m.date)}`} เวลา ${m.startTime}–${m.endTime} น.`);
+    if (includeNames) lines.push(`   ${(m.coachNames || []).join(", ")}`);
+    const link = includeLink ? safeHttpUrl(m.meetLink) : "";
+    if (link) lines.push(`   Meet: ${m.meetLink}`);
+  }
+  return lines;
+}
+
+// type = "month" (ตารางทั้งเดือน) | "week" (เตือนรายสัปดาห์ ตาม week) — ไม่มีนัดตามเงื่อนไข = ""
+export function meetingMessage({ type = "month", month, week, meetings, teams, includeNames = true, includeLink = false }) {
+  const weeks = messageWeeks(meetings, teams);
+  const chosen = type === "week" ? weeks.filter((w) => w === week) : weeks;
+  if (chosen.length === 0) return "";
+  const options = { includeNames, includeLink };
+  const school = teams.length === 1 ? ` · ${teams[0]}` : "";
+  const lines = [];
+  if (type === "week") {
+    lines.push(`⏰ เตือนประชุมโค้ช${school}`, "", ...weekBlock(weekEntries(meetings, teams, chosen[0]), "📅 ", options));
+  } else {
+    lines.push(`📣 ตารางประชุมโค้ช เดือน${toBuddhistYear(thaiMonthLabel(month))}${school}`, "โค้ชแต่ละท่านเข้าประชุมเดือนละ 1 ครั้ง ตามรายชื่อด้านล่าง");
+    chosen.forEach((w, i) => lines.push("", ...weekBlock(weekEntries(meetings, teams, w), `📅 ครั้งที่ ${i + 1} · `, options)));
+  }
+  lines.push("", `📝 หลังประชุม ส่งงานในเว็บภายใน${dateLabel(recapDeadline(month))}`, ...MEETING_MESSAGE_CLOSING);
+  return lines.join("\n");
+}

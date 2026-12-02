@@ -65,6 +65,7 @@ import {
   thaiMonthLabel,
   validateMeetingFile
 } from "./coach-meetings.js";
+import { meetingMessage, messageWeeks } from "./meeting-message.js";
 
 // สีของป้ายสายโค้ช (เขียน class เต็มๆ เพื่อให้ Tailwind สแกนเจอ)
 const SECTION_TEXT_CLASS = {
@@ -340,6 +341,76 @@ function pickerHtml() {
     </div>`;
 }
 
+// ---------- ข้อความแจ้งโค้ชในไลน์ ----------
+// เปิดเองหลังสร้าง/ปรับตาราง หรือกดปุ่ม "ข้อความแจ้งไลน์" — text = ข้อความที่แก้เองแล้ว (null = สร้างจากตัวเลือก)
+const newLineMessage = () => ({ open: false, notice: "", type: "month", week: null, team: "all", names: true, link: false, text: null });
+let lineMessage = newLineMessage();
+
+// นัดพร้อมรายชื่อโค้ชปัจจุบัน (ตัดคนที่ถูกลบ/ย้ายทีมไปแล้ว) — ไม่กรองตามรุ่นอายุที่ดูอยู่ เพราะข้อความแจ้งทั้งกลุ่ม
+function messageMeetings() {
+  return [...meetings.values()].map((m) => {
+    const roster = new Map((coachesByTeam.get(m.team) || []).map((c) => [c.id, c.name]));
+    const ids = (m.coachIds || []).filter((id) => roster.has(id));
+    return { ...m, coachIds: ids, coachNames: ids.map((id) => roster.get(id)) };
+  });
+}
+
+const messageTeams = () => {
+  const present = scopedSlots().map((s) => s.team).filter((t) => [...meetings.values()].some((m) => m.team === t));
+  return present.includes(lineMessage.team) ? [lineMessage.team] : present;
+};
+
+function lineMessageHtml() {
+  const list = messageMeetings();
+  const teams = messageTeams();
+  const weeks = messageWeeks(list, teams);
+  if (!weeks.includes(lineMessage.week)) lineMessage.week = weeks.includes(selectedWeek) ? selectedWeek : (weeks[0] ?? null);
+  const text = lineMessage.text ?? meetingMessage({ type: lineMessage.type, month: viewMonth, week: lineMessage.week, meetings: list, teams, includeNames: lineMessage.names, includeLink: lineMessage.link });
+  const toggle = (on, action, value, label) => `<button type="button" class="btn btn-sm ${on ? "btn-primary" : "btn-secondary"}" data-action="${action}" data-value="${escapeHtml(String(value))}" aria-pressed="${on}">${escapeHtml(label)}</button>`;
+  const withDocs = scopedSlots().map((s) => s.team).filter((t) => [...meetings.values()].some((m) => m.team === t));
+  const schools =
+    withDocs.length > 1
+      ? `<div class="flex flex-wrap gap-2">${toggle(teams.length > 1, "msg-team", "all", "รวมทุกโรงเรียน")}${withDocs.map((t) => toggle(teams.length === 1 && teams[0] === t, "msg-team", t, t)).join("")}</div>`
+      : "";
+  const check = (key, label) => `<label class="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" data-msg="${key}"${lineMessage[key] ? " checked" : ""} /> ${label}</label>`;
+  return `<div class="card card-pad space-y-3" data-line-message>
+      ${lineMessage.notice ? `<p class="text-sm text-emerald-700 font-medium">${icon("check")} ${escapeHtml(lineMessage.notice)}</p>` : ""}
+      <div class="flex items-center gap-2 flex-wrap">
+        <p class="font-semibold text-slate-900">ข้อความแจ้งโค้ชในไลน์</p>
+        <button type="button" class="btn btn-ghost btn-sm ml-auto" data-action="msg-close">ปิด</button>
+      </div>
+      <div class="flex flex-wrap gap-2">${toggle(lineMessage.type === "month", "msg-type", "month", "ตารางทั้งเดือน")}${toggle(lineMessage.type === "week", "msg-type", "week", "เตือนรายสัปดาห์")}</div>
+      ${lineMessage.type === "week" ? `<div class="flex flex-wrap gap-2">${weeks.map((w) => toggle(w === lineMessage.week, "msg-week", w, `สัปดาห์ ${w}`)).join("")}</div>` : ""}
+      ${schools}
+      <div class="flex flex-wrap gap-4">${check("names", "ใส่รายชื่อโค้ช")}${check("link", "ใส่ลิงก์ Meet")}</div>
+      <textarea class="field-input" rows="16" data-msg-text aria-label="ข้อความแจ้งโค้ช">${escapeHtml(text)}</textarea>
+      <div class="flex items-center gap-3 flex-wrap">
+        <button type="button" class="btn btn-primary" data-action="msg-copy">คัดลอกข้อความ</button>
+        <span class="text-sm text-slate-500" data-msg-status>แก้ข้อความได้ก่อนคัดลอก แล้วนำไปวางในไลน์</span>
+      </div>
+    </div>`;
+}
+
+async function copyLineMessage(el) {
+  const card = el.closest("[data-line-message]");
+  const box = card.querySelector("[data-msg-text]");
+  const status = card.querySelector("[data-msg-status]");
+  try {
+    await navigator.clipboard.writeText(box.value);
+    status.textContent = "คัดลอกแล้ว นำไปวางในไลน์ได้เลย";
+  } catch (err) {
+    console.error(err);
+    box.select(); // เบราว์เซอร์ไม่ให้คัดลอกอัตโนมัติ — เลือกข้อความไว้ให้กดคัดลอกเอง
+    status.textContent = "คัดลอกอัตโนมัติไม่ได้ ข้อความถูกเลือกไว้แล้ว กดคัดลอกเองได้เลย";
+  }
+}
+
+// เปลี่ยนตัวเลือก = สร้างข้อความใหม่ (ทับที่แก้เองไว้)
+function setLineMessage(changes) {
+  Object.assign(lineMessage, changes, { text: null, notice: "" });
+  render();
+}
+
 // ทีมที่มีโค้ชให้นัด (ทีมไม่มีโค้ชไม่ถือว่าขาดตาราง)
 const teamsWithCoaches = () => MEETING_TEAM_SLOTS.map((s) => s.team).filter((t) => (coachesByTeam.get(t) || []).length > 0);
 
@@ -374,8 +445,12 @@ function render() {
   if (!weeks.includes(selectedWeek)) selectedWeek = weeks[0] ?? 1;
   let html = `<div class="flex items-center gap-2 flex-wrap">
       <p class="font-semibold text-slate-900">ตารางประชุมเดือนนี้ (${weeks.length} ครั้ง)</p>
-      ${staffMode ? "" : '<button type="button" class="btn btn-secondary btn-sm ml-auto" data-action="adjust">ปรับจำนวนครั้ง</button>'}
+      <span class="flex gap-2 flex-wrap ml-auto">
+        ${readOnly || lineMessage.open ? "" : `<button type="button" class="btn btn-secondary btn-sm" data-action="msg-open">${icon("mail")} ข้อความแจ้งไลน์</button>`}
+        ${staffMode ? "" : '<button type="button" class="btn btn-secondary btn-sm" data-action="adjust">ปรับจำนวนครั้ง</button>'}
+      </span>
     </div>
+    ${lineMessage.open && !readOnly ? lineMessageHtml() : ""}
     ${staffMode || scopeTeam ? "" : scheduleGapsHtml()}
     <div class="space-y-2">`;
   for (const w of weeks) {
@@ -638,8 +713,21 @@ const actions = {
     return withStatus("กำลังสร้างตารางประชุม...", async () => {
       await writeSchedule(weeks);
       pickedWeeks = null;
+      lineMessage = { ...newLineMessage(), open: true, notice: "สร้างตารางประชุมแล้ว คัดลอกข้อความด้านล่างไปแจ้งโค้ชได้เลย" };
     });
   },
+  "msg-open": () => {
+    lineMessage = { ...newLineMessage(), open: true };
+    render();
+  },
+  "msg-close": () => {
+    lineMessage = newLineMessage();
+    render();
+  },
+  "msg-type": (el) => setLineMessage({ type: el.dataset.value }),
+  "msg-week": (el) => setLineMessage({ week: Number(el.dataset.value) }),
+  "msg-team": (el) => setLineMessage({ team: el.dataset.value }),
+  "msg-copy": (el) => copyLineMessage(el),
   adjust: () => {
     adjusting = true;
     pickedDays = {};
@@ -661,6 +749,7 @@ const actions = {
       await writeSchedule(weeks, { keepRecords: true });
       adjusting = false;
       pickedWeeks = null;
+      lineMessage = { ...newLineMessage(), open: true, notice: "ปรับตารางประชุมแล้ว คัดลอกข้อความด้านล่างไปแจ้งโค้ชได้เลย" };
     });
   },
   regroup: () => {
@@ -788,7 +877,7 @@ const actions = {
 };
 
 // ทีมสต๊าฟแก้ได้เฉพาะวาระ/ไฟล์/ความคิดเห็น (กฎ Firestore บังคับอีกชั้น) — action อื่นของแอดมินหลักถูกปิดไว้ที่นี่ด้วย
-const STAFF_ALLOWED_ACTIONS = new Set(["select-week", "sec-tab", "pick-file", "remove-file", "save-section"]);
+const STAFF_ALLOWED_ACTIONS = new Set(["select-week", "sec-tab", "pick-file", "remove-file", "save-section", "msg-open", "msg-close", "msg-type", "msg-week", "msg-team", "msg-copy"]);
 const READONLY_ALLOWED_ACTIONS = new Set(["select-week", "sec-tab"]);
 
 bodyEl.addEventListener("click", (e) => {
@@ -803,6 +892,11 @@ bodyEl.addEventListener("click", (e) => {
 
 // เก็บข้อความที่กำลังพิมพ์ไว้ทุกครั้ง เพื่อไม่ให้หายเมื่อสลับแท็บสาย/บันทึกอย่างอื่นแล้วหน้าโหลดใหม่
 bodyEl.addEventListener("input", (e) => {
+  const message = e.target.closest("textarea[data-msg-text]");
+  if (message) {
+    lineMessage.text = message.value; // แก้เองแล้ว — คงไว้แม้หน้าวาดใหม่ จนกว่าจะเปลี่ยนตัวเลือก
+    return;
+  }
   const ta = e.target.closest("textarea[data-field]");
   if (!ta || !bodyEl.contains(ta)) return;
   const key = `${ta.dataset.doc}|${ta.dataset.sec}`;
@@ -810,6 +904,11 @@ bodyEl.addEventListener("input", (e) => {
 });
 
 bodyEl.addEventListener("change", (e) => {
+  const option = e.target.closest("input[data-msg]");
+  if (option) {
+    setLineMessage({ [option.dataset.msg]: option.checked });
+    return;
+  }
   const input = e.target.closest("input[data-file-input]");
   if (!input) return;
   const file = input.files[0];
@@ -824,6 +923,7 @@ function changeMonth(delta) {
   pickedWeeks = null;
   pickedDays = {};
   adjusting = false;
+  lineMessage = newLineMessage();
   reload();
 }
 prevBtn.addEventListener("click", () => changeMonth(-1));
@@ -838,6 +938,7 @@ export function openAdminMeetings(opts = {}) {
   pickedWeeks = null;
   pickedDays = {};
   adjusting = false;
+  lineMessage = newLineMessage();
   return reload();
 }
 
