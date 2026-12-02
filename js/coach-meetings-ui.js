@@ -86,6 +86,7 @@ let viewMonth = thisMonthBangkok();
 let selectedWeek = 1;
 let pickedWeeks = null; // สัปดาห์ที่เลือกในตัวเลือก "จำนวนครั้งประชุม" (null = ยังไม่ได้แตะ)
 let adjusting = false; // กำลังปรับจำนวนครั้งของเดือนที่สร้างตารางแล้ว
+let pickedDays = {}; // week -> "wed" | "thu" ที่กดเลือกเองในตัวเลือก (ไม่มี = ใช้วันเดิมของนัด หรือค่าเริ่มต้นสลับพุธ/พฤหัสบดี)
 let coachesByTeam = new Map(); // team -> [{ id, name, ageGroups, coachPosition }] เรียงตามรุ่นอายุ
 let meetings = new Map(); // `${team}|${week}` -> { id, ...data }
 let recaps = new Map(); // `${meetingId}_${coachId}` -> งานหลังประชุมที่โค้ชส่งแล้ว
@@ -289,6 +290,10 @@ function lockedWeeks() {
   return normalizeWeeks([...meetings.values()].filter((m) => meetingHasRecords(m, sent)).map((m) => m.week));
 }
 
+// วัน (พุธ/พฤหัสบดี) และวันที่ของสัปดาห์ในตัวเลือก: ที่กดเลือกเองมาก่อน ไม่งั้นตามนัดที่มีอยู่/ค่าเริ่มต้น
+const pickedDay = (week) => pickedDays[week] ?? weekdayOfWeek(week);
+const pickedDate = (week) => (pickedDays[week] ? meetingDate(viewMonth, week, pickedDays[week]) : dateOfWeek(week));
+
 // ตัวเลือกจำนวนครั้ง + สัปดาห์ที่ประชุม — ใช้ทั้งตอนสร้างตารางครั้งแรกและตอน "ปรับจำนวนครั้ง"
 function pickerHtml() {
   const locked = adjusting ? lockedWeeks() : [];
@@ -297,9 +302,22 @@ function pickerHtml() {
   const countButtons = ALL_MEETING_WEEKS.map(
     (n) => `<button type="button" class="${toggle(count === n)}" data-action="pick-count" data-count="${n}" aria-pressed="${count === n}">${n} ครั้ง</button>`
   ).join("");
-  const weekButtons = ALL_MEETING_WEEKS.map((w) => {
+  // แถวละสัปดาห์: ปุ่มเลือก/เอาออก + เลือกวันพุธหรือพฤหัสบดีของสัปดาห์นั้น + วันที่ที่จะได้ (กดวันของสัปดาห์ที่ยังไม่เลือก = เลือกให้ด้วย)
+  const weekRows = ALL_MEETING_WEEKS.map((w) => {
     const on = pickedWeeks.includes(w);
-    return `<button type="button" class="${toggle(on)}" data-action="pick-week" data-week="${w}" aria-pressed="${on}">สัปดาห์ ${w} · ${escapeHtml(thaiMeetingDateLabel(dateOfWeek(w)))}${locked.includes(w) ? " (มีข้อมูลแล้ว)" : ""}</button>`;
+    const day = pickedDay(w);
+    const dayButtons = ["wed", "thu"]
+      .map((d) => {
+        const cls = d === day ? "bg-blue-50 text-blue-700 font-semibold" : "bg-white text-slate-600";
+        return `<button type="button" data-action="pick-day" data-week="${w}" data-day="${d}" class="px-3 py-1 text-sm ${cls}" aria-pressed="${d === day}">${MEETING_WEEKDAY_LABELS[d]}</button>`;
+      })
+      .join("");
+    return `<div class="flex items-center gap-3 flex-wrap">
+        <button type="button" class="${toggle(on)}" data-action="pick-week" data-week="${w}" aria-pressed="${on}">สัปดาห์ ${w}</button>
+        <span class="inline-flex rounded-lg border border-slate-200 overflow-hidden">${dayButtons}</span>
+        <span class="text-sm text-slate-700">${escapeHtml(thaiMeetingDateLabel(pickedDate(w)))}</span>
+        ${locked.includes(w) ? '<span class="badge badge-neutral">มีข้อมูลแล้ว</span>' : ""}
+      </div>`;
   }).join("");
   const teams = scopedSlots().filter((s) => (coachesByTeam.get(s.team) || []).length > 0);
   const summary =
@@ -315,9 +333,9 @@ function pickerHtml() {
   return `<div class="card card-pad space-y-4">
       <p class="font-semibold text-slate-900">${adjusting ? "ปรับจำนวนครั้งประชุมของ" : "ยังไม่มีตารางประชุมของ"}${escapeHtml(thaiMonthLabel(viewMonth))}${allSchools ? " · ทั้ง 3 โรงเรียน" : ""}</p>
       <div class="space-y-2"><p class="text-sm font-semibold text-slate-700">เดือนนี้นัดประชุมกี่ครั้ง</p><div class="flex flex-wrap gap-2">${countButtons}</div></div>
-      <div class="space-y-2"><p class="text-sm font-semibold text-slate-700">สัปดาห์ที่ประชุม (กดเลือกหรือเอาออกได้)</p><div class="flex flex-wrap gap-2">${weekButtons}</div></div>
+      <div class="space-y-2"><p class="text-sm font-semibold text-slate-700">สัปดาห์ที่ประชุมและวัน (กดสัปดาห์เพื่อเลือกหรือเอาออก)</p>${weekRows}</div>
       <p class="text-sm text-slate-500">${escapeHtml(summary)}</p>
-      ${adjusting ? '<p class="text-xs text-slate-400">สัปดาห์ที่มีผลเข้าประชุมหรืองานหลังประชุมแล้วเอาออกไม่ได้ และรายชื่อในสัปดาห์นั้นคงเดิม</p>' : '<p class="text-xs text-slate-400">เลือกวันพุธ/พฤหัสบดี และใส่ลิงก์ Meet ได้หลังสร้างตาราง</p>'}
+      ${adjusting ? '<p class="text-xs text-slate-400">สัปดาห์ที่มีผลเข้าประชุมหรืองานหลังประชุมแล้วเอาออกไม่ได้ และรายชื่อในสัปดาห์นั้นคงเดิม</p>' : '<p class="text-xs text-slate-400">ใส่ลิงก์ Google Meet ได้หลังสร้างตาราง</p>'}
       <div class="flex flex-wrap gap-2">${buttons}</div>
     </div>`;
 }
@@ -351,6 +369,7 @@ function render() {
     return;
   }
 
+  pickedDays = {};
   const weeks = scheduledWeeks();
   if (!weeks.includes(selectedWeek)) selectedWeek = weeks[0] ?? 1;
   let html = `<div class="flex items-center gap-2 flex-wrap">
@@ -519,7 +538,7 @@ async function writeSchedule(weeks, { keepRecords = false } = {}) {
     const existingLinks = {};
     const locked = new Map();
     for (let w = 1; w <= MEETING_WEEKS_PER_MONTH; w++) {
-      weekdays.push(weekdayOfWeek(w));
+      weekdays.push(pickedDay(w));
       const m = meetings.get(meetingKey(slot.team, w));
       if (m?.meetLink) existingLinks[w] = m.meetLink;
       if (keepRecords && m && meetingHasRecords(m, sent)) locked.set(w, m.coachIds || []);
@@ -527,19 +546,23 @@ async function writeSchedule(weeks, { keepRecords = false } = {}) {
     for (const d of buildTeamMeetingDocs({ month: viewMonth, team: slot.team, coaches, weeks, weekdays, existingLinks, locked })) {
       const ref = doc(db, "coachMeetings", d.id);
       const old = findMeetingById(d.id);
+      // นัดเดิมเปลี่ยนวันที่เฉพาะเมื่อกดเลือกพุธ/พฤหัสบดีของสัปดาห์นั้นเองในตัวเลือก
+      const newDate = pickedDays[d.data.week] && old && old.date !== d.data.date ? { date: d.data.date } : {};
       if (!old) {
         batch.set(ref, { ...d.data, updatedAt: serverTimestamp() });
       } else if (locked.has(d.data.week)) {
         // นัดที่ล็อก: เติมเฉพาะโค้ชที่เพิ่มเข้ามา (ถ้ามี) ต่อท้ายรายชื่อเดิม ไม่แตะผลเข้าประชุม
         const added = d.data.coachIds.map((id, i) => ({ id, name: d.data.coachNames[i] })).filter((c) => !(old.coachIds || []).includes(c.id));
-        if (added.length === 0) continue;
+        if (added.length === 0 && !newDate.date) continue;
         batch.update(ref, {
-          coachIds: [...(old.coachIds || []), ...added.map((c) => c.id)],
-          coachNames: [...(old.coachNames || []), ...added.map((c) => c.name ?? "-")],
+          ...newDate,
+          ...(added.length > 0
+            ? { coachIds: [...(old.coachIds || []), ...added.map((c) => c.id)], coachNames: [...(old.coachNames || []), ...added.map((c) => c.name ?? "-")] }
+            : {}),
           updatedAt: serverTimestamp()
         });
       } else {
-        batch.update(ref, { coachIds: d.data.coachIds, coachNames: d.data.coachNames, attendance: {}, updatedAt: serverTimestamp() });
+        batch.update(ref, { ...newDate, coachIds: d.data.coachIds, coachNames: d.data.coachNames, attendance: {}, updatedAt: serverTimestamp() });
       }
     }
   }
@@ -603,6 +626,12 @@ const actions = {
     pickedWeeks = pickedWeeks.includes(week) ? pickedWeeks.filter((w) => w !== week) : normalizeWeeks([...pickedWeeks, week]);
     render();
   },
+  "pick-day": (el) => {
+    const week = Number(el.dataset.week);
+    pickedDays = { ...pickedDays, [week]: el.dataset.day };
+    if (!pickedWeeks.includes(week)) pickedWeeks = normalizeWeeks([...pickedWeeks, week]);
+    render();
+  },
   generate: () => {
     if (!pickedWeeks?.length) return;
     const weeks = [...pickedWeeks];
@@ -613,6 +642,7 @@ const actions = {
   },
   adjust: () => {
     adjusting = true;
+    pickedDays = {};
     pickedWeeks = scheduledWeeks();
     render();
   },
@@ -792,6 +822,7 @@ function changeMonth(delta) {
   viewMonth = addMonthsToMonth(viewMonth, delta);
   selectedWeek = 1;
   pickedWeeks = null;
+  pickedDays = {};
   adjusting = false;
   reload();
 }
@@ -805,6 +836,7 @@ export function openAdminMeetings(opts = {}) {
   scopeTeam = opts.team || null;
   scopeAgeGroup = opts.ageGroup || "";
   pickedWeeks = null;
+  pickedDays = {};
   adjusting = false;
   return reload();
 }
