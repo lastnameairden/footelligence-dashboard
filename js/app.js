@@ -14,6 +14,7 @@ import { normalizePermissions, staffCan } from "./staff-perms.js";
 import { applyTeamTheme } from "./team-theme.js";
 import { buildInjuryStats } from "./injury-form.js";
 import { showExecDashboard } from "./exec-dashboard-ui.js";
+import { ALL_SCHOOL_TOOLS, allSchoolToolLink } from "./admin-tools.js";
 import {
   PERIOD_MODES,
   currentPeriodKey,
@@ -220,12 +221,29 @@ async function fillTeamPickerCounts() {
   }
 }
 
+// "ตั้งค่ารวมทั้ง 3 โรงเรียน" (เฉพาะแอดมินหลัก — ทีมหลังบ้านไม่เห็น): ทางเข้าหน้าเครื่องมือในมุมมองรวมทุกทีม ตั้งครั้งเดียวมีผลทุกโรงเรียน
+function renderAllSchoolTools() {
+  const box = document.getElementById("team-picker-tools");
+  const show = currentViewerRole === "admin";
+  box.classList.toggle("hidden", !show);
+  box.innerHTML = show
+    ? `<h3 class="team-picker-tools-title">ตั้งค่ารวมทั้ง 3 โรงเรียน</h3>
+      <div class="team-picker-tools-grid">${ALL_SCHOOL_TOOLS.map(
+        (t) => `<a class="team-tool-card" href="${allSchoolToolLink(t.feature)}">
+          <span class="team-tool-name">${icon(t.icon)} ${escapeHtml(t.label)}</span>
+          <span class="team-tool-hint">${escapeHtml(t.hint)}</span>
+        </a>`
+      ).join("")}</div>`
+    : "";
+}
+
 function showTeamPicker(displayName) {
   document.documentElement.classList.add("picker-on"); // หน้านี้มีลายโลโก้ของตัวเอง — ซ่อนลายพื้นหลังรวมของทุกหน้า
   dashboardContent.classList.add("hidden");
   dashboardBackLink.classList.add("hidden");
   teamPickerGreeting.textContent = `สวัสดี ${displayName} · เลือกทีมเพื่อเข้าไปดูข้อมูลเฉพาะทีมนั้น`;
   teamPickerGrid.innerHTML = TEAMS.map(teamPickCardHtml).join("");
+  renderAllSchoolTools();
   buildTeamPickerBackground();
   teamPickerSection.classList.remove("hidden");
   setStatus("");

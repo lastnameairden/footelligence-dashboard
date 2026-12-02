@@ -26,6 +26,7 @@
   <link rel="modulepreload" href="./js/exec-dashboard.js" />
   <link rel="modulepreload" href="./js/player-gallery.js" />
   <link rel="modulepreload" href="./js/admin-home.js" />
+  <link rel="modulepreload" href="./js/admin-tools.js" />
   <link rel="modulepreload" href="./js/injury-period.js" />
   <!-- modulepreload:end -->
   <!-- Tailwind สร้างเป็นไฟล์ static (ดูวิธีสร้างที่ tailwind.config.js) — ต้องอยู่ท้ายสุดของ <head> (หลังทั้ง styles.css และ <style> ในหน้า)
@@ -137,6 +138,8 @@
         <h2 class="team-picker-title">เลือกทีมที่ต้องการดู</h2>
         <p id="team-picker-greeting" class="team-picker-greeting"></p>
         <div id="team-picker-grid" class="team-picker-grid"></div>
+        <!-- เฉพาะแอดมินหลัก: เครื่องมือที่ตั้งครั้งเดียวมีผลทุกโรงเรียน (เติมโดย app.js จาก ALL_SCHOOL_TOOLS) -->
+        <div id="team-picker-tools" class="hidden team-picker-tools"></div>
       </div>
     </section>
 

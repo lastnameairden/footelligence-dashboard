@@ -26,6 +26,7 @@ import {
   groupSizeText,
   meetingHasRecords,
   planWeekGroups,
+  scheduleGaps,
   weeksForCount,
   daysUntil,
   describeDaysUntil,
@@ -137,6 +138,14 @@ test("planWeekGroups: locked weeks keep their coaches; the rest fill the open we
   const full = planWeekGroups({ coachIds: ["a", "b", "c", "new"], month: "2026-12", weeks: [1, 2], locked: new Map([[1, ["a", "b"]], [2, ["c"]]]) });
   assert.deepEqual(full.get(1), ["a", "b"]);
   assert.deepEqual(full.get(2), ["c", "new"]);
+});
+
+test("scheduleGaps: schools without a schedule and differing weeks", () => {
+  const teams = ["A", "B", "C"];
+  const m = (team, week) => ({ team, week });
+  assert.deepEqual(scheduleGaps([m("A", 1), m("B", 1), m("C", 1)], teams), { missing: [], mismatched: false });
+  assert.deepEqual(scheduleGaps([m("A", 1), m("A", 3)], teams), { missing: ["B", "C"], mismatched: false });
+  assert.deepEqual(scheduleGaps([m("A", 1), m("B", 2), m("C", 1)], teams), { missing: [], mismatched: true });
 });
 
 test("meetingHasRecords: attendance or a submitted recap locks a meeting", () => {

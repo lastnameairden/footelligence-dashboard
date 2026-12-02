@@ -150,6 +150,15 @@ export function planWeekGroups({ coachIds, month, weeks, locked = new Map() }) {
   return out;
 }
 
+// หน้ารวมทุกโรงเรียน: ทีมไหนยังไม่มีตารางของเดือนนี้ และจำนวนครั้ง/สัปดาห์ของทีมที่มีแล้วตรงกันไหม
+export function scheduleGaps(meetings, teams) {
+  const weeksByTeam = teams.map((team) => ({ team, key: normalizeWeeks(meetings.filter((m) => m.team === team).map((m) => m.week)).join(",") }));
+  return {
+    missing: weeksByTeam.filter((t) => !t.key).map((t) => t.team),
+    mismatched: new Set(weeksByTeam.filter((t) => t.key).map((t) => t.key)).size > 1
+  };
+}
+
 // นัดนี้มีข้อมูลที่หายไม่ได้แล้วหรือยัง (บันทึกผลเข้าประชุม หรือโค้ชส่งงานหลังประชุม) — recapMeetingIds = Set ของ meetingId ที่มีงานส่ง
 export const meetingHasRecords = (meeting, recapMeetingIds) => Object.keys(meeting.attendance || {}).length > 0 || recapMeetingIds.has(meeting.id);
 

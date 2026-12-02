@@ -31,6 +31,7 @@ import {
   groupSizeText,
   meetingHasRecords,
   normalizeWeeks,
+  scheduleGaps,
   weeksForCount,
   MEETING_WEEKDAY_LABELS,
   DEFAULT_MEETING_WEEKDAYS,
@@ -168,6 +169,8 @@ function dateOfWeek(week) {
 function unassignedCoaches() {
   const out = [];
   for (const s of scopedSlots()) {
+    // ทีมที่ยังไม่มีตารางเลยไม่นับรายคน (หน้ารวมเตือนเป็นรายทีมแล้ว และไม่มีนัดให้จัดเข้า)
+    if (![...meetings.values()].some((m) => m.team === s.team)) continue;
     const assigned = new Set();
     for (let w = 1; w <= MEETING_WEEKS_PER_MONTH; w++) {
       (meetings.get(meetingKey(s.team, w))?.coachIds || []).forEach((id) => assigned.add(id));
@@ -304,18 +307,30 @@ function pickerHtml() {
       ? "ยังไม่ได้เลือกสัปดาห์"
       : `ประชุม ${count} ครั้ง · โค้ชเข้าคนละ 1 ครั้ง แบ่งเฉลี่ยเท่าๆ กัน — ${teams.map((s) => `${s.team} ${coachesByTeam.get(s.team).length} คน (ครั้งละ ${groupSizeText(coachesByTeam.get(s.team).length, count)} คน)`).join(" · ")}`;
   const blocked = teams.length === 0 || count === 0 ? " disabled" : "";
+  const allSchools = !scopeTeam; // หน้ารวม: ตั้งครั้งเดียวมีผลทุกโรงเรียน
   const buttons = adjusting
-    ? `<button type="button" class="btn btn-primary" data-action="apply-weeks"${blocked}>บันทึกจำนวนครั้ง</button>
+    ? `<button type="button" class="btn btn-primary" data-action="apply-weeks"${blocked}>${allSchools ? "บันทึกให้ทั้ง 3 โรงเรียน" : "บันทึกจำนวนครั้ง"}</button>
        <button type="button" class="btn btn-ghost" data-action="cancel-adjust">ยกเลิก</button>`
-    : `<button type="button" class="btn btn-primary" data-action="generate"${blocked}>สร้างตารางประชุมเดือนนี้</button>`;
+    : `<button type="button" class="btn btn-primary" data-action="generate"${blocked}>${allSchools ? "สร้างตารางให้ทั้ง 3 โรงเรียน" : "สร้างตารางประชุมเดือนนี้"}</button>`;
   return `<div class="card card-pad space-y-4">
-      <p class="font-semibold text-slate-900">${adjusting ? "ปรับจำนวนครั้งประชุมของ" : "ยังไม่มีตารางประชุมของ"}${escapeHtml(thaiMonthLabel(viewMonth))}</p>
+      <p class="font-semibold text-slate-900">${adjusting ? "ปรับจำนวนครั้งประชุมของ" : "ยังไม่มีตารางประชุมของ"}${escapeHtml(thaiMonthLabel(viewMonth))}${allSchools ? " · ทั้ง 3 โรงเรียน" : ""}</p>
       <div class="space-y-2"><p class="text-sm font-semibold text-slate-700">เดือนนี้นัดประชุมกี่ครั้ง</p><div class="flex flex-wrap gap-2">${countButtons}</div></div>
       <div class="space-y-2"><p class="text-sm font-semibold text-slate-700">สัปดาห์ที่ประชุม (กดเลือกหรือเอาออกได้)</p><div class="flex flex-wrap gap-2">${weekButtons}</div></div>
       <p class="text-sm text-slate-500">${escapeHtml(summary)}</p>
       ${adjusting ? '<p class="text-xs text-slate-400">สัปดาห์ที่มีผลเข้าประชุมหรืองานหลังประชุมแล้วเอาออกไม่ได้ และรายชื่อในสัปดาห์นั้นคงเดิม</p>' : '<p class="text-xs text-slate-400">เลือกวันพุธ/พฤหัสบดี และใส่ลิงก์ Meet ได้หลังสร้างตาราง</p>'}
       <div class="flex flex-wrap gap-2">${buttons}</div>
     </div>`;
+}
+
+// ทีมที่มีโค้ชให้นัด (ทีมไม่มีโค้ชไม่ถือว่าขาดตาราง)
+const teamsWithCoaches = () => MEETING_TEAM_SLOTS.map((s) => s.team).filter((t) => (coachesByTeam.get(t) || []).length > 0);
+
+// คำเตือนในหน้ารวมเมื่อบางโรงเรียนยังไม่มีตาราง หรือจำนวนครั้งไม่ตรงกัน (เช่น เคยสร้างจากหน้าทีม)
+function scheduleGapsHtml() {
+  const { missing, mismatched } = scheduleGaps([...meetings.values()], teamsWithCoaches());
+  if (missing.length === 0 && !mismatched) return "";
+  const problems = [missing.length > 0 ? `${missing.join(", ")} ยังไม่มีตารางของเดือนนี้` : "", mismatched ? "สัปดาห์ประชุมของแต่ละโรงเรียนไม่ตรงกัน" : ""].filter(Boolean).join(" · ");
+  return `<div class="card card-warning card-pad"><p class="text-sm text-amber-800">${icon("alert-triangle")} ${escapeHtml(problems)} — กด "ปรับจำนวนครั้ง" แล้วบันทึกเพื่อตั้งให้ตรงกันทั้ง 3 โรงเรียน</p></div>`;
 }
 
 function render() {
@@ -342,6 +357,7 @@ function render() {
       <p class="font-semibold text-slate-900">ตารางประชุมเดือนนี้ (${weeks.length} ครั้ง)</p>
       ${staffMode ? "" : '<button type="button" class="btn btn-secondary btn-sm ml-auto" data-action="adjust">ปรับจำนวนครั้ง</button>'}
     </div>
+    ${staffMode || scopeTeam ? "" : scheduleGapsHtml()}
     <div class="space-y-2">`;
   for (const w of weeks) {
     const day = weekdayOfWeek(w);

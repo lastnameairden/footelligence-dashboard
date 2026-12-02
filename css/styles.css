@@ -520,6 +520,14 @@ table.pro-table td.emphasis { font-weight: 600; color: var(--text-1); }
 .team-pick-logo { width: 128px; height: 128px; object-fit: contain; border-radius: 12px; }
 .team-pick-name { font-weight: 700; letter-spacing: 0.01em; }
 .team-pick-meta { min-height: 1.2em; font-size: 0.8rem; color: var(--text-2); }
+.team-picker-tools { max-width: 760px; margin: 34px auto 0; text-align: left; }
+.team-picker-tools-title { margin: 0 0 12px; font-size: 1.1rem; font-weight: 700; color: var(--text-1); text-align: center; }
+.team-picker-tools-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.team-tool-card { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--card-shadow); color: var(--text-1); text-decoration: none; }
+.team-tool-card:hover { border-color: var(--accent); }
+.team-tool-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.team-tool-name { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; font-size: 0.95rem; }
+.team-tool-hint { font-size: 0.8rem; color: var(--text-2); }
 @media (prefers-reduced-motion: reduce) { .team-pick-card { transition: none; } .team-pick-card:hover, .team-pick-card:focus-visible { transform: none; } }
 
 /* ---------- ธีมสีประจำทีม (ฝั่งโค้ช) — ตัวแปรตั้งโดย team-theme.js; โลโก้บนพื้นเข้มต้องมีพื้นขาวรองให้เห็นชัด ---------- */

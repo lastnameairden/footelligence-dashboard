@@ -44,6 +44,17 @@ export const ADMIN_TOOL_GROUPS = [
   }
 ];
 
+// "ตั้งค่ารวมทั้ง 3 โรงเรียน" บนหน้าเลือกทีมของแอดมินหลัก (index.html) — เปิดหน้าเครื่องมือในมุมมองรวมทุกทีม (attendance.html#admin=<feature>)
+export const ALL_SCHOOL_TOOLS = [
+  { feature: "meetings", label: "นัดประชุมโค้ช", hint: "ตั้งครั้งเดียว สร้างให้ทุกโรงเรียน", icon: "calendar" },
+  { feature: "masc-rounds", label: "รอบการประเมิน MASC", hint: "กำหนดรอบ แจ้งเตือนทุกทีม", icon: "dna" },
+  { feature: "fitness-rounds", label: "รอบทดสอบสมรรถภาพ", hint: "เปิด/ปิดรอบ ใช้ทุกทีม", icon: "trending-up" },
+  { feature: "athlete-windows", label: "เปิดสมุดพกให้โค้ช", hint: "เลือก \"ทุกทีม\" ได้", icon: "book" },
+  { feature: "staff-announcements", label: "ประกาศถึงทีมหลังบ้าน", hint: "ถึงทีมหลังบ้านทุกคน", icon: "bell" },
+  { feature: "approvals", label: "คำขอลงทะเบียนรออนุมัติ", hint: "ทุกโรงเรียนในหน้าเดียว", icon: "file-text" }
+];
+export const allSchoolToolLink = (feature) => `./attendance.html#admin=${feature}`;
+
 // หน้าในแผงผู้ดูแลที่เปิดจากเมนูนี้ (ใช้ไฮไลต์เมนู + จำหน้าตอนรีเฟรช) — ไม่รวมรายการที่เป็นลิงก์/โหมดอื่น
 export const ADMIN_TOOL_SCREENS = ADMIN_TOOL_GROUPS.flatMap((g) => g.tools.map((t) => t.feature));
 
