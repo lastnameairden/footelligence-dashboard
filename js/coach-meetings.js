@@ -1,7 +1,7 @@
 // ตรรกะล้วนๆ (ไม่พึ่ง DOM/Firebase เพื่อเทสต์ใน Node ได้) ของระบบนัดประชุมโค้ชรายสัปดาห์
 //
-// กติกา: ใน 1 เดือนมี 4 สัปดาห์ประชุม ทุกสัปดาห์เป็นวันพุธหรือวันพฤหัสบดี (ผู้ดูแลระบบเลือกรายสัปดาห์) โค้ชแต่ละคนเข้าประชุม
-// เดือนละ 1 ครั้ง จึงแบ่งโค้ชของแต่ละทีมเป็น 4 กลุ่มเฉลี่ยๆ กัน กลุ่มละสัปดาห์ แต่ละทีมใช้เวลาไม่เกิน 25 นาที เรียงต่อกันตั้งแต่ 09:00
+// กติกา: ใน 1 เดือนนัดประชุมได้ 1-4 ครั้ง (ผู้ดูแลระบบเลือกจำนวนและสัปดาห์) ทุกครั้งเป็นวันพุธหรือวันพฤหัสบดี โค้ชแต่ละคนเข้าประชุม
+// เดือนละ 1 ครั้ง จึงแบ่งโค้ชของแต่ละทีมเป็นกลุ่มเท่าจำนวนครั้งให้เฉลี่ยเท่าๆ กัน กลุ่มละสัปดาห์ แต่ละทีมใช้เวลาไม่เกิน 25 นาที เรียงต่อกันตั้งแต่ 09:00
 // เอกสาร 1 ใบ = 1 ทีม × 1 สัปดาห์ของเดือน (coachMeetings/{เดือน}_{ลำดับทีม}_{สัปดาห์})
 
 export const MEETING_WEEKS_PER_MONTH = 4;
@@ -90,43 +90,88 @@ export function meetingWeekdayOf(dateStr) {
   return dow === 3 ? "wed" : dow === 4 ? "thu" : null;
 }
 
-// หมุนกลุ่มไปหนึ่งสัปดาห์ทุกเดือน โค้ชคนเดิมจะไม่ได้ประชุมสัปดาห์เดิมซ้ำๆ ทุกเดือน
-export function monthRotationOffset(month) {
-  const [y, m] = month.split("-").map(Number);
-  return (y * 12 + (m - 1)) % MEETING_WEEKS_PER_MONTH;
+export const ALL_MEETING_WEEKS = Array.from({ length: MEETING_WEEKS_PER_MONTH }, (_, i) => i + 1);
+
+// สัปดาห์ที่ใช้ได้เท่านั้น (1-4) ไม่ซ้ำ เรียงจากน้อยไปมาก
+export const normalizeWeeks = (weeks) => ALL_MEETING_WEEKS.filter((w) => (weeks || []).includes(w));
+
+// สัปดาห์ที่เลือกให้ก่อนเมื่อกดจำนวนครั้ง (2 ครั้ง = เว้นสัปดาห์) — locked = สัปดาห์ที่เอาออกไม่ได้ (มีผลเข้าประชุม/งานส่งแล้ว) ต้องอยู่ในผลเสมอ
+const DEFAULT_WEEKS_BY_COUNT = { 1: [1], 2: [1, 3], 3: [1, 2, 3], 4: [1, 2, 3, 4] };
+export function weeksForCount(count, locked = []) {
+  const picked = new Set(normalizeWeeks(locked));
+  for (const w of [...(DEFAULT_WEEKS_BY_COUNT[count] || ALL_MEETING_WEEKS), ...ALL_MEETING_WEEKS]) {
+    if (picked.size >= count) break;
+    picked.add(w);
+  }
+  return normalizeWeeks([...picked]);
 }
 
-// coachIds ต้องเรียงมาแล้ว (ตามรุ่นอายุ) — แบ่งแบบเวียน เพื่อให้โค้ชรุ่นเดียวกันที่อยู่ติดกันตกคนละสัปดาห์
-// และทุกกลุ่มมีจำนวนต่างกันไม่เกิน 1 คน
-export function assignCoachesToWeeks(coachIds, month) {
-  const weeks = Array.from({ length: MEETING_WEEKS_PER_MONTH }, () => []);
-  const offset = monthRotationOffset(month);
-  coachIds.forEach((id, i) => weeks[(i + offset) % MEETING_WEEKS_PER_MONTH].push(id));
-  return weeks;
+// "3" หรือ "3–4" = จำนวนคนต่อครั้งเมื่อแบ่ง coaches คนเป็น groups กลุ่มให้เฉลี่ยเท่าๆ กัน
+export function groupSizeText(coaches, groups) {
+  if (groups <= 0) return "-";
+  const base = Math.floor(coaches / groups);
+  return coaches % groups ? `${base}–${base + 1}` : String(base);
 }
+
+// หมุนกลุ่มไปหนึ่งสัปดาห์ทุกเดือน โค้ชคนเดิมจะไม่ได้ประชุมสัปดาห์เดิมซ้ำๆ ทุกเดือน
+export function monthRotationOffset(month, groups = MEETING_WEEKS_PER_MONTH) {
+  const [y, m] = month.split("-").map(Number);
+  return (y * 12 + (m - 1)) % groups;
+}
+
+// coachIds ต้องเรียงมาแล้ว (ตามรุ่นอายุ) — แบ่งแบบเวียนเป็น groups กลุ่ม เพื่อให้โค้ชรุ่นเดียวกันที่อยู่ติดกันตกคนละสัปดาห์
+// และทุกกลุ่มมีจำนวนต่างกันไม่เกิน 1 คน
+export function assignCoachesToWeeks(coachIds, month, groups = MEETING_WEEKS_PER_MONTH) {
+  const out = Array.from({ length: groups }, () => []);
+  const offset = monthRotationOffset(month, groups);
+  coachIds.forEach((id, i) => out[(i + offset) % groups].push(id));
+  return out;
+}
+
+// รายชื่อโค้ชของแต่ละสัปดาห์ที่เลือก → Map(week -> ids)
+// locked = Map(week -> ids) ของสัปดาห์ที่มีผลเข้าประชุม/งานส่งแล้ว: รายชื่อเดิมคงไว้ทั้งหมด โค้ชที่เหลือเติมเข้าสัปดาห์ที่ยังไม่ล็อก
+// โดยใส่กลุ่มที่คนน้อยที่สุดก่อน (ถ้าล็อกครบทุกสัปดาห์แล้ว เติมโค้ชที่ยังไม่อยู่ในนัดใดเข้ากลุ่มที่คนน้อยที่สุด)
+export function planWeekGroups({ coachIds, month, weeks, locked = new Map() }) {
+  const picked = normalizeWeeks(weeks);
+  if (picked.length === 0) return new Map();
+  const lockedPicked = picked.filter((w) => locked.has(w));
+  if (lockedPicked.length === 0) {
+    const groups = assignCoachesToWeeks(coachIds, month, picked.length);
+    return new Map(picked.map((w, i) => [w, groups[i]]));
+  }
+  const out = new Map(picked.map((w) => [w, locked.has(w) ? [...locked.get(w)] : []]));
+  const taken = new Set(lockedPicked.flatMap((w) => locked.get(w)));
+  const open = picked.filter((w) => !locked.has(w));
+  const targets = open.length > 0 ? open : picked;
+  for (const id of coachIds.filter((c) => !taken.has(c))) {
+    const smallest = targets.reduce((best, w) => (out.get(w).length < out.get(best).length ? w : best), targets[0]);
+    out.get(smallest).push(id);
+  }
+  return out;
+}
+
+// นัดนี้มีข้อมูลที่หายไม่ได้แล้วหรือยัง (บันทึกผลเข้าประชุม หรือโค้ชส่งงานหลังประชุม) — recapMeetingIds = Set ของ meetingId ที่มีงานส่ง
+export const meetingHasRecords = (meeting, recapMeetingIds) => Object.keys(meeting.attendance || {}).length > 0 || recapMeetingIds.has(meeting.id);
 
 export function meetingDocId(month, team, week) {
   return `${month}_${meetingTeamIndex(team)}_${week}`;
 }
 
-// สร้างข้อมูลนัดประชุมครบ 4 สัปดาห์ของทีมหนึ่งในเดือนหนึ่ง — coaches = [{ id, name }] เรียงตามรุ่นอายุแล้ว
-export function buildTeamMeetingDocs({ month, team, coaches, weekdays = DEFAULT_MEETING_WEEKDAYS, existingLinks = {} }) {
+// สร้างข้อมูลนัดประชุมของทีมหนึ่งในเดือนหนึ่ง ตามสัปดาห์ที่เลือก (ค่าเริ่มต้นครบ 4) — coaches = [{ id, name }] เรียงตามรุ่นอายุแล้ว
+// weekdays เรียงตามเลขสัปดาห์ (ช่องที่ 0 = สัปดาห์ 1) · locked ดู planWeekGroups
+export function buildTeamMeetingDocs({ month, team, coaches, weeks = ALL_MEETING_WEEKS, weekdays = DEFAULT_MEETING_WEEKDAYS, existingLinks = {}, locked }) {
   const slot = meetingSlotForTeam(team);
   if (!slot) throw new Error(`ไม่รู้จักทีม ${team}`);
-  const groups = assignCoachesToWeeks(
-    coaches.map((c) => c.id),
-    month
-  );
+  const groups = planWeekGroups({ coachIds: coaches.map((c) => c.id), month, weeks, locked });
   const nameById = new Map(coaches.map((c) => [c.id, c.name ?? "-"]));
-  return groups.map((ids, i) => {
-    const week = i + 1;
+  return [...groups].map(([week, ids]) => {
     return {
       id: meetingDocId(month, team, week),
       data: {
         team,
         month,
         week,
-        date: meetingDate(month, week, weekdays[i] || "wed"),
+        date: meetingDate(month, week, weekdays[week - 1] || "wed"),
         startTime: slot.start,
         endTime: slot.end,
         meetLink: existingLinks[week] || "",

@@ -23,6 +23,10 @@ import {
   addMonthsToMonth,
   assignCoachesToWeeks,
   buildTeamMeetingDocs,
+  groupSizeText,
+  meetingHasRecords,
+  planWeekGroups,
+  weeksForCount,
   daysUntil,
   describeDaysUntil,
   googleCalendarUrl,
@@ -98,6 +102,54 @@ test("assignCoachesToWeeks: neighbours in the sorted list (same age group) land 
   const weeks = assignCoachesToWeeks(ids, "2026-10");
   const weekOf = (id) => weeks.findIndex((w) => w.includes(id));
   assert.equal(new Set(ids.map(weekOf)).size, 4);
+});
+
+test("weeksForCount / groupSizeText: chosen number of meetings, locked weeks always kept", () => {
+  assert.deepEqual(weeksForCount(1), [1]);
+  assert.deepEqual(weeksForCount(2), [1, 3]);
+  assert.deepEqual(weeksForCount(4), [1, 2, 3, 4]);
+  assert.deepEqual(weeksForCount(2, [4]), [1, 4]);
+  assert.deepEqual(weeksForCount(1, [2, 3]), [2, 3]);
+  assert.equal(groupSizeText(7, 2), "3–4");
+  assert.equal(groupSizeText(8, 4), "2");
+  assert.equal(groupSizeText(7, 0), "-");
+});
+
+test("planWeekGroups: any number of meetings, coaches spread evenly, everyone once", () => {
+  const ids = Array.from({ length: 15 }, (_, i) => `c${i}`);
+  for (const weeks of [[2], [1, 3], [2, 3, 4], [1, 2, 3, 4]]) {
+    const groups = planWeekGroups({ coachIds: ids, month: "2026-12", weeks });
+    assert.deepEqual([...groups.keys()], weeks);
+    assert.deepEqual([...groups.values()].flat().sort(), [...ids].sort());
+    const sizes = [...groups.values()].map((g) => g.length);
+    assert.ok(Math.max(...sizes) - Math.min(...sizes) <= 1, `${weeks} → ${sizes}`);
+  }
+  assert.equal(planWeekGroups({ coachIds: ids, month: "2026-12", weeks: [] }).size, 0);
+});
+
+test("planWeekGroups: locked weeks keep their coaches; the rest fill the open weeks smallest first", () => {
+  const ids = ["a", "b", "c", "d", "e", "f", "g"];
+  const groups = planWeekGroups({ coachIds: ids, month: "2026-12", weeks: [1, 2, 3], locked: new Map([[1, ["b", "a"]]]) });
+  assert.deepEqual(groups.get(1), ["b", "a"]);
+  assert.deepEqual([...groups.values()].flat().sort(), ids);
+  assert.deepEqual([groups.get(2).length, groups.get(3).length], [3, 2]);
+  // ล็อกครบทุกสัปดาห์: โค้ชใหม่เข้ากลุ่มที่คนน้อยที่สุด ของเดิมไม่ขยับ
+  const full = planWeekGroups({ coachIds: ["a", "b", "c", "new"], month: "2026-12", weeks: [1, 2], locked: new Map([[1, ["a", "b"]], [2, ["c"]]]) });
+  assert.deepEqual(full.get(1), ["a", "b"]);
+  assert.deepEqual(full.get(2), ["c", "new"]);
+});
+
+test("meetingHasRecords: attendance or a submitted recap locks a meeting", () => {
+  assert.equal(meetingHasRecords({ id: "m", attendance: {} }, new Set()), false);
+  assert.equal(meetingHasRecords({ id: "m", attendance: { a: "leave" } }, new Set()), true);
+  assert.equal(meetingHasRecords({ id: "m" }, new Set(["m"])), true);
+});
+
+test("buildTeamMeetingDocs: only the chosen weeks, each dated by its week number", () => {
+  const docs = buildTeamMeetingDocs({ month: "2026-12", team: "THAWEE SC", coaches: [{ id: "a", name: "เอ" }, { id: "b", name: "บี" }], weeks: [2, 4], weekdays: ["wed", "thu", "wed", "thu"] });
+  assert.deepEqual(docs.map((d) => d.id), ["2026-12_0_2", "2026-12_0_4"]);
+  assert.deepEqual(docs.map((d) => d.data.date), ["2026-12-10", "2026-12-24"]);
+  assert.deepEqual(docs.map((d) => d.data.coachIds.length), [1, 1]);
 });
 
 test("buildTeamMeetingDocs: 4 docs for the team with date, slot time, coach snapshot and kept links", () => {
