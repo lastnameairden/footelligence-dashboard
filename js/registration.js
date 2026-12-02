@@ -27,6 +27,23 @@ export function buildPendingProfile({ name, email, role, coachPosition, ageGroup
   return payload;
 }
 
+// เวลาส่งคำขอ (coaches.createdAt) สำหรับตารางรออนุมัติ — เวลาไทยเสมอ ปี พ.ศ.; ago = "วันนี้" / "เมื่อวาน" / "N วันก่อน"
+// คำขอเก่าที่ไม่มีเวลาเก็บไว้ = null
+const requestDay = (date) => new Date(date.toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" })).getTime();
+export function requestSentLabel(createdAt, now = new Date()) {
+  const date = typeof createdAt?.toDate === "function" ? createdAt.toDate() : null;
+  if (!date) return null;
+  const days = Math.round((requestDay(now) - requestDay(date)) / 86400000);
+  return {
+    date: date.toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", year: "numeric" }),
+    time: `${date.toLocaleTimeString("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit", hour12: false })} น.`,
+    ago: days <= 0 ? "วันนี้" : days === 1 ? "เมื่อวาน" : `${days} วันก่อน`
+  };
+}
+
+// เรียงคำขอใหม่ล่าสุดขึ้นก่อน (ที่ไม่มีเวลาอยู่ท้าย)
+export const sentTime = (createdAt) => (typeof createdAt?.toDate === "function" ? createdAt.toDate().getTime() : 0);
+
 // อีเมลนี้มีบัญชีล็อกอินอยู่แล้ว (เช่น โค้ชที่ถูกลบโปรไฟล์แล้วสมัครซ้ำ — บัญชี Auth ไม่ถูกลบไปด้วย)
 export const isEmailInUse = (err) => err?.code === "auth/email-already-in-use";
 

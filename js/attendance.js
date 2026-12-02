@@ -81,7 +81,7 @@ import { openFitnessEntry } from "./fitness-entry-ui.js";
 import { parseParentHeights } from "./fitness-calc.js";
 import { applyTeamTheme } from "./team-theme.js";
 import { mascPeriodName } from "./masc-period.js";
-import { normalizeEmail, registrationProblem, buildPendingProfile, isEmailInUse, isWrongCredential, WRONG_PASSWORD_FOR_EXISTING_EMAIL } from "./registration.js";
+import { normalizeEmail, registrationProblem, buildPendingProfile, requestSentLabel, sentTime, isEmailInUse, isWrongCredential, WRONG_PASSWORD_FOR_EXISTING_EMAIL } from "./registration.js";
 import { initMatchDay, openMatchDay } from "./match-day-ui.js";
 import { buildAttendanceGrid, gridHtml, legendHtml } from "./attendance-grid.js";
 import { initMatchData, showMatchForm, showMatchHistory } from "./match-data-ui.js";
@@ -2445,9 +2445,15 @@ function roleLabel(role) {
   return '<span class="badge badge-success">โค้ช</span>';
 }
 
+function requestSentHtml(createdAt) {
+  const sent = requestSentLabel(createdAt);
+  if (!sent) return '<span class="text-slate-400">ไม่มีข้อมูลเวลา</span>';
+  return `<span class="whitespace-nowrap">${escapeHtml(sent.date)} · ${escapeHtml(sent.time)}</span><span class="block text-xs text-slate-500">${escapeHtml(sent.ago)}</span>`;
+}
+
 async function loadPendingApprovals() {
   pendingApprovalsBody.innerHTML =
-    '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">กำลังโหลด...</td></tr>';
+    '<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">กำลังโหลด...</td></tr>';
   const q = query(collection(db, "coaches"), where("status", "==", "pending"));
   const snapshot = await getDocs(q);
   const allPending = [];
@@ -2457,17 +2463,18 @@ async function loadPendingApprovals() {
 
   if (pending.length === 0) {
     pendingApprovalsBody.innerHTML =
-      '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">ไม่มีคำขอที่รอการอนุมัติ</td></tr>';
+      '<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">ไม่มีคำขอที่รอการอนุมัติ</td></tr>';
     return;
   }
 
   pendingApprovalsBody.innerHTML = "";
-  for (const c of pending) {
+  for (const c of [...pending].sort((a, b) => sentTime(b.createdAt) - sentTime(a.createdAt))) {
     const tr = document.createElement("tr");
     tr.innerHTML = `
       <td class="emphasis">${escapeHtml(c.name ?? "-")}</td>
       <td>${escapeHtml(c.email ?? "-")}</td>
       <td>${roleLabel(c.role)}</td>
+      <td>${requestSentHtml(c.createdAt)}</td>
     `;
 
     // คำขอของทีมหลังบ้านไม่ต้องเลือกทีม แต่ต้องติ๊กสิทธิ์รายข้อ (สิทธิ์ที่ติ๊กเป็นตัวกำหนดเมนูและข้อมูลที่เห็นหลังเข้าสู่ระบบ)

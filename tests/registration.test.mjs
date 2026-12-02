@@ -4,6 +4,8 @@ import {
   normalizeEmail,
   registrationProblem,
   buildPendingProfile,
+  requestSentLabel,
+  sentTime,
   isEmailInUse,
   isWrongCredential
 } from "../js/registration.js";
@@ -36,6 +38,20 @@ test("buildPendingProfile: copies the age group list (caller mutations do not le
   const p = buildPendingProfile({ name: "x", email: "x@y.com", role: "coach", coachPosition: "head_coach", ageGroups: groups }, null);
   groups.push("U14");
   assert.deepEqual(p.ageGroups, ["U13"]);
+});
+
+test("requestSentLabel: Thai date/time in Bangkok, relative day, null when the request has no timestamp", () => {
+  const stamp = (iso) => ({ toDate: () => new Date(iso) });
+  const now = new Date("2026-12-02T15:20:00+07:00");
+  const today = requestSentLabel(stamp("2026-12-02T00:30:00+07:00"), now);
+  assert.match(today.date, /2 ธ\.ค\. 2569/);
+  assert.equal(today.time, "00:30 น.");
+  assert.equal(today.ago, "วันนี้");
+  assert.equal(requestSentLabel(stamp("2026-12-01T23:50:00+07:00"), now).ago, "เมื่อวาน");
+  assert.equal(requestSentLabel(stamp("2026-11-03T13:07:00+07:00"), now).ago, "29 วันก่อน");
+  assert.equal(requestSentLabel(undefined, now), null);
+  assert.equal(sentTime(undefined), 0);
+  assert.ok(sentTime(stamp("2026-12-02T10:00:00+07:00")) > sentTime(stamp("2026-12-01T10:00:00+07:00")));
 });
 
 test("auth error classifiers", () => {
