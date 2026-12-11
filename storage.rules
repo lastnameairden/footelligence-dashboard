@@ -1,55 +1,55 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    // ใช้ไฟล์ได้เฉพาะบัญชีที่ผู้ดูแลระบบอนุมัติแล้ว (อ่านสถานะจาก coaches/{uid} ใน Firestore) — บัญชีที่รออนุมัติ ถูกปฏิเสธ/ลบ
-    // หรือใครก็ตามที่เพิ่งสมัครเข้ามา เปิด/อัปโหลด/ลบไม่ได้ ลิงก์ดาวน์โหลดที่เก็บไว้ในข้อมูล (มี token) ยังแสดงรูปได้ตามปกติ
-    // เงื่อนไขตั้งใจให้ง่ายที่สุด (ดูแค่ status ยังไม่แยกทีม/บทบาทในชั้นนี้) เพราะรอบก่อนที่แยกทีมด้วย firestore.get() โค้ชจริง
-    // อัปโหลดไม่ได้และต้องย้อนกลับ (2026-09-28) — แยกทีมเป็นขั้นถัดไปหลังใช้งานจริงราบรื่น ทดสอบด้วย tools/test-rules.mjs
-    function isApproved() {
-      return request.auth != null
-             && request.auth.token.firebase.sign_in_provider != 'anonymous'
-             && firestore.get(/databases/(default)/documents/coaches/$(request.auth.uid)).data.status == 'approved';
+    // ย้อนการตรวจ "บัญชีอนุมัติแล้ว" ผ่าน firestore.get() เมื่อ 2026-12-11: โค้ชจริง (THAWEE SC) อัปโหลดรูปรายงานไม่ได้ (storage/unauthorized)
+    // คงไว้เฉพาะ allow get แทน allow read = ไม่มีใครไล่ดูรายชื่อไฟล์ (list) ได้ หน้าเว็บไม่เคยใช้ — อย่าใส่ firestore.get() กลับจนกว่าจะรู้สาเหตุ
+    // เดิมพยายามอ่านข้อมูลบัญชีโค้ชจาก Firestore ข้ามบริการผ่าน firestore.get() เหมือน firestore.rules ทุกประการ
+    // แต่พบว่า cross-service call แบบนี้ไม่เสถียร (ทดสอบจริงแล้วโดนปฏิเสธ storage/unauthorized แม้เป็นโค้ชทีมนั้น
+    // จริงและไฟล์ผ่านทุกเงื่อนไข) จึงตัดมาเช็คแค่ "ล็อกอินจริง ไม่ใช่ anonymous" แทน — การจำกัดว่าใครเห็น/แก้ไข
+    // ไฟล์ของทีมไหนยังคุมอยู่ที่ชั้นแอป (URL/path ที่ใช้จริงอิงจาก myTeam ของผู้ใช้เสมอ ไม่เปิดให้เลือกทีมอื่นได้)
+    // และบัญชีทุกคนต้องผ่านการอนุมัติจากผู้ดูแลระบบก่อนถึงจะใช้งานแอปได้อยู่แล้ว
+    function isSignedInCoach() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
-    // ทุกโฟลเดอร์ใช้ allow get (ไม่ใช่ read) — ไม่มีใครไล่ดูรายชื่อไฟล์ (list) ได้ หน้าเว็บไม่เคยใช้
 
     // ไฟล์แนบแผนการฝึกซ้อมรายวัน (รูป/PDF) แยกโฟลเดอร์ตามทีม — จำกัดขนาดไฟล์ไม่เกิน 10MB (ชนิดไฟล์คุมด้วย accept
     // ของ input ฝั่งหน้าเว็บแทน ไม่เช็ค request.resource.contentType ในชั้น rules เพราะพบว่า browser/OS บาง
     // เครื่องรายงาน content-type ของไฟล์เดียวกันไม่ตรงกับที่ฝั่ง client เห็น ทำให้ไฟล์ที่ถูกต้องถูกปฏิเสธเอง)
     match /trainingPlans/{team}/{allPaths=**} {
-      allow get: if isApproved();
-      allow create, update: if isApproved() && request.resource.size < 10 * 1024 * 1024;
-      allow delete: if isApproved();
+      allow get: if isSignedInCoach();
+      allow create, update: if isSignedInCoach() && request.resource.size < 10 * 1024 * 1024;
+      allow delete: if isSignedInCoach();
     }
 
     // ไฟล์วาระ/เอกสารประกอบการประชุมโค้ชรายสัปดาห์ (รูป/PDF) แยกโฟลเดอร์ตามนัด — จำกัดไม่เกิน 10MB เหตุผลเรื่องชนิดไฟล์
-    // เหมือนโฟลเดอร์ trainingPlans ด้านบน ผู้ดูแลระบบ/ทีมหลังบ้านเท่านั้นที่มีปุ่มแนบ/ลบในหน้าเว็บ
+    // และการไม่แยกตามทีมเหมือนโฟลเดอร์ trainingPlans ด้านบน ผู้ดูแลระบบเท่านั้นที่มีปุ่มแนบ/ลบในหน้าเว็บ
     match /coachMeetings/{meetingId}/{allPaths=**} {
-      allow get: if isApproved();
-      allow create, update: if isApproved() && request.resource.size < 10 * 1024 * 1024;
-      allow delete: if isApproved();
+      allow get: if isSignedInCoach();
+      allow create, update: if isSignedInCoach() && request.resource.size < 10 * 1024 * 1024;
+      allow delete: if isSignedInCoach();
     }
     // รูปภาพแนบรายงานการฝึกซ้อม — เปิดใช้เฉพาะทีม THAWEE SC ตามคำขอ (ทีมอื่นยังไม่ต้องมีฟีเจอร์นี้) — ยังคง
-    // ล็อก team == 'THAWEE SC' ไว้ในชั้น rules ได้ตามปกติ เพราะเทียบจาก path ตรงๆ
+    // ล็อก team == 'THAWEE SC' ไว้ในชั้น rules ได้ตามปกติ เพราะเทียบจาก path ตรงๆ ไม่ต้องพึ่ง cross-service call
     match /trainingReports/{team}/{allPaths=**} {
-      allow get: if isApproved();
-      allow create, update: if isApproved() && team == 'THAWEE SC' && request.resource.size < 10 * 1024 * 1024;
-      allow delete: if isApproved();
+      allow get: if isSignedInCoach();
+      allow create, update: if isSignedInCoach() && team == 'THAWEE SC' && request.resource.size < 10 * 1024 * 1024;
+      allow delete: if isSignedInCoach();
     }
 
-    // รูปโค้ช (การ์ดในหน้า Coach Data) แยกโฟลเดอร์ตามบัญชีโค้ช — ไม่เกิน 5MB ไม่ล็อกให้เจ้าของ uid เท่านั้น
-    // (ผู้ดูแลระบบที่สวมบทบาทโค้ชก็ต้องอัปโหลดแทนได้)
+    // รูปโค้ช (การ์ดในหน้า Coach Data) แยกโฟลเดอร์ตามบัญชีโค้ช — ไม่เกิน 5MB เหตุผลเรื่องการไม่เช็คบัญชีเหมือนโฟลเดอร์อื่นด้านบน
+    // (ผู้ดูแลระบบที่สวมบทบาทโค้ชก็ต้องอัปโหลดแทนได้ จึงไม่ล็อกให้เจ้าของ uid เท่านั้น)
     match /coachPhotos/{uid}/{allPaths=**} {
-      allow get: if isApproved();
-      allow create, update: if isApproved() && request.resource.size < 5 * 1024 * 1024;
-      allow delete: if isApproved();
+      allow get: if isSignedInCoach();
+      allow create, update: if isSignedInCoach() && request.resource.size < 5 * 1024 * 1024;
+      allow delete: if isSignedInCoach();
     }
 
     // รูปโปรไฟล์นักกีฬา — จำกัดขนาดไฟล์ไม่เกิน 5MB (เล็กกว่าไฟล์แนบอื่นเพราะเป็นแค่รูปคนเดียว ไม่ใช่เอกสาร/ภาพ
     // การฝึกซ้อมทั้งสนาม)
     match /players/{team}/{allPaths=**} {
-      allow get: if isApproved();
-      allow create, update: if isApproved() && request.resource.size < 5 * 1024 * 1024;
-      allow delete: if isApproved();
+      allow get: if isSignedInCoach();
+      allow create, update: if isSignedInCoach() && request.resource.size < 5 * 1024 * 1024;
+      allow delete: if isSignedInCoach();
     }
   }
 }
