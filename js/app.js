@@ -1513,7 +1513,8 @@ async function loadDashboard(scopeTeam) {
     const [players, attendanceRecordsAllTime, coaches] = await Promise.all([
       scopeTeam ? loadCollectionForTeam("players", scopeTeam) : loadCollection("players"),
       scopeTeam ? loadCollectionForTeam("attendance", scopeTeam) : loadCollection("attendance"),
-      loadCollection("coaches")
+      // โค้ชอ่านบัญชีได้เฉพาะทีมตัวเอง (firestore.rules) จึงต้องกรอง team เมื่อดูทีมเดียว
+      scopeTeam ? loadCollectionForTeam("coaches", scopeTeam) : loadCollection("coaches")
     ]);
     // Dashboard หลักแสดงเฉพาะเดือนปัจจุบัน — ดูข้อมูลย้อนหลังได้ที่เมนู "พิมพ์สรุป Dashboard" แทน
     const attendanceRecords = attendanceRecordsAllTime.filter((r) => isInCurrentMonth(r.date));

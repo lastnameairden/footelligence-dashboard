@@ -39,7 +39,11 @@ service cloud.firestore {
     }
 
     match /coaches/{coachId} {
-      allow read: if isSignedIn();
+      // อ่านโปรไฟล์ตัวเองได้เสมอ (รวมตอนยังรออนุมัติ หรือยังไม่มีเอกสาร — หน้าสมัคร/ส่งคำขออีกครั้งต้องใช้)
+      allow get: if isSignedIn() && request.auth.uid == coachId;
+      // ของคนอื่น (มีอีเมล เบอร์โทร ใบรับรอง): คนในทีมเดียวกันที่อนุมัติแล้ว (query ต้องมี where('team','==',ทีมตัวเอง)),
+      // แอดมิน และทีมหลังบ้านที่มีสิทธิ์ view/manageTeams/coaches/meetings — บัญชีรออนุมัติหรือคนแปลกหน้าอ่านไม่ได้
+      allow read: if canViewAll() || hasPerm('coaches') || hasPerm('meetings') || (canViewTeam() && ownsTeam());
       // ผู้ลงทะเบียนใหม่สร้างโปรไฟล์ของตัวเองได้ (สถานะ pending) เลือกบทบาทได้แค่ coach/executive
       // (กำหนด admin หรือ team เองไม่ได้) ผู้ดูแลระบบเป็นผู้กำหนด team ให้ตอนอนุมัติ (หรือเปลี่ยนภายหลังได้)
       // โค้ชต้องระบุ coachPosition (Head Coach / Assistant Coach / GK Coach / Fitness Coach) และ ageGroups
