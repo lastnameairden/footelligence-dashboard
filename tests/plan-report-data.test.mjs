@@ -50,7 +50,7 @@ test("filterPlans by month and age group (a plan can cover several age groups)",
 
 test("planDataHtml shows every column of the upload form, the status badge, the file link and edit/delete", () => {
   const html = planDataHtml(groupByMonth(filterPlans(plans, { month: "2026-10" })), { statusHtml: (p) => `<b>S-${p.id}</b>` });
-  for (const label of ["แบบฝึกประจำวันที่", "วัน/เวลาที่ส่ง", "Session plan", "โค้ช", "รุ่นอายุ", "กลุ่มผู้เล่น", "ประเภทการฝึก", "Phase", "หัวข้อหลัก", "Physical", "สถานะ", "หมายเหตุ"]) {
+  for (const label of ["แบบฝึกประจำวันที่", "วัน/เวลาที่ส่ง", "Session plan", "โค้ช", "รุ่นอายุ", "กลุ่มผู้เล่น", "ประเภทการฝึก", "Phase / สถานะช่วง", "หัวข้อหลัก", "ประเภทวัน / Physical", "สถานะ", "หมายเหตุ"]) {
     assert.ok(html.includes(`<th>${label}</th>`), label);
   }
   assert.match(html, /ตุลาคม 2026 · 2 แผน/);
@@ -64,6 +64,14 @@ test("planDataHtml shows every column of the upload form, the status badge, the 
   assert.match(html, /data-plan-delete="p2"/);
   assert.ok(!planDataHtml(groupByMonth(plans), { statusHtml: () => "", canEdit: false }).includes("data-plan-edit"));
   assert.match(planDataHtml([], {}), /ยังไม่มีแผน/);
+});
+
+test("planDataHtml: a curriculum plan shows its phase, week and day type", () => {
+  const plan = { id: "c1", date: "2026-12-14", ageGroups: ["U13"], phase: "Learning Phase (ช่วงเรียนรู้)", mainPart: "Build-up vs Mid-block", curriculumPhase: 1, curriculumWeek: 2, dayType: "S" };
+  const html = planDataHtml(groupByMonth([plan]), { statusHtml: () => "" });
+  assert.match(html, /Phase 1 Acquire · สัปดาห์ 2\/13/);
+  assert.match(html, /Build-up vs Mid-block/);
+  assert.match(html, /<td>S Strength<\/td>/);
 });
 
 test("planDataHtml escapes user text and refuses non-http file links", () => {

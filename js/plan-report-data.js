@@ -1,5 +1,6 @@
 // ตาราง Training Plan Data (ประวัติการอัปโหลดแผน) และประวัติรายงานการฝึกซ้อม (Training Report / Training Report Data) — ตรรกะล้วนๆ + สร้าง HTML เป็นสตริง
 // (ไม่พึ่ง DOM/Firebase เพื่อเทสต์ใน Node ได้) ข้อมูลมาจาก trainingPlans และ trainingReports เดิม ไม่มีฟิลด์ใหม่
+import { planCurriculumText, planPhysicalText } from "./curriculum-data.js";
 import { addMonthsToMonth, thaiMonthLabel } from "./coach-meetings.js";
 import { escapeHtml, safeHttpUrl } from "./ui-utils.js";
 
@@ -60,7 +61,7 @@ export function planAgeGroupsOf(plans) {
 // ctx.statusHtml(plan) = ป้ายตรงเวลา/เลท (ใช้ฟังก์ชันเดิมของหน้านี้) · canEdit = แสดงปุ่มแก้ไข/ลบ
 export function planDataHtml(groups, { statusHtml, canEdit = true }) {
   if (groups.length === 0) return '<div class="card card-pad text-center text-slate-500">ยังไม่มีแผนการฝึกซ้อมในเดือนที่เลือก</div>';
-  const head = "<tr><th>แบบฝึกประจำวันที่</th><th>วัน/เวลาที่ส่ง</th><th>Session plan</th><th>โค้ช</th><th>รุ่นอายุ</th><th>กลุ่มผู้เล่น</th><th>ประเภทการฝึก</th><th>Phase</th><th>หัวข้อหลัก</th><th>Physical</th><th>สถานะ</th><th>หมายเหตุ</th><th></th></tr>";
+  const head = "<tr><th>แบบฝึกประจำวันที่</th><th>วัน/เวลาที่ส่ง</th><th>Session plan</th><th>โค้ช</th><th>รุ่นอายุ</th><th>กลุ่มผู้เล่น</th><th>ประเภทการฝึก</th><th>Phase / สถานะช่วง</th><th>หัวข้อหลัก</th><th>ประเภทวัน / Physical</th><th>สถานะ</th><th>หมายเหตุ</th><th></th></tr>";
   const body = groups
     .map((g) => {
       const rows = g.items
@@ -78,9 +79,9 @@ export function planDataHtml(groups, { statusHtml, canEdit = true }) {
             <td>${escapeHtml((p.ageGroups || []).join(", ") || "-")}</td>
             <td>${escapeHtml(p.playerGroup ?? "-")}</td>
             <td>${escapeHtml(p.trainingType ?? "-")}</td>
-            <td>${escapeHtml(p.phase ?? "-")}${topic}</td>
+            <td>${planCurriculumText(p) ? `<div>${escapeHtml(planCurriculumText(p))}</div>` : ""}${escapeHtml(p.phase ?? "-")}${topic}</td>
             <td>${escapeHtml(p.mainPart ?? "-")}</td>
-            <td>${escapeHtml((p.physicalFocus || []).join(", ") || "-")}</td>
+            <td>${escapeHtml(planPhysicalText(p))}</td>
             <td>${statusHtml ? statusHtml(p) : "-"}</td>
             <td>${escapeHtml(p.notes ?? "-")}</td>
             <td class="whitespace-nowrap">${actions}</td>

@@ -80,6 +80,7 @@ import { openAdminAnnouncements } from "./admin-announcements-ui.js";
 import { openFitnessEntry } from "./fitness-entry-ui.js";
 import { parseParentHeights } from "./fitness-calc.js";
 import { applyTeamTheme } from "./team-theme.js";
+import { CURRICULUM_WEEKS, CURRICULUM_PHASES, CURRICULUM_DAY_TYPES, PHASE_STATUSES, COMPETITION_STATUS, bracketForAgeGroups, topicOfWeek, topicsFor, phaseName, dayTypeLabel, planCurriculumText, planPhysicalText } from "./curriculum-data.js";
 import { mascPeriodName } from "./masc-period.js";
 import { normalizeEmail, registrationProblem, buildPendingProfile, requestSentLabel, sentTime, isEmailInUse, isWrongCredential, WRONG_PASSWORD_FOR_EXISTING_EMAIL } from "./registration.js";
 import { initMatchDay, openMatchDay } from "./match-day-ui.js";
@@ -186,7 +187,10 @@ const trainingPlanPhaseSegmentedWrap = document.getElementById("training-plan-ph
 const trainingPlanCompetitionTopicWrap = document.getElementById("training-plan-competition-topic-wrap");
 const trainingPlanCompetitionTopicInput = document.getElementById("training-plan-competition-topic");
 const trainingPlanMainPartSelect = document.getElementById("training-plan-main-part");
-const trainingPlanPhysicalToggleWrap = document.getElementById("training-plan-physical-toggle");
+const trainingPlanCphaseToggleWrap = document.getElementById("training-plan-cphase-toggle");
+const trainingPlanWeekSelect = document.getElementById("training-plan-week");
+const trainingPlanTopicHint = document.getElementById("training-plan-topic-hint");
+const trainingPlanDayTypeToggleWrap = document.getElementById("training-plan-day-type-toggle");
 const trainingPlanNotesInput = document.getElementById("training-plan-notes");
 const trainingPlanFileInput = document.getElementById("training-plan-file-input");
 const trainingPlanFileStatus = document.getElementById("training-plan-file-status");
@@ -3145,11 +3149,12 @@ function renderPlanDetailModal(plan) {
     ["รุ่นอายุ", (plan.ageGroups || []).join(", ") || "-"],
     ["กลุ่มผู้เล่น", plan.playerGroup ?? "-"],
     ["ประเภทการฝึก", plan.trainingType ?? "-"],
-    ["Phase", plan.phase ?? "-"]
+    ["สถานะช่วง", plan.phase ?? "-"]
   ];
+  if (planCurriculumText(plan)) fields.push(["หลักสูตร", planCurriculumText(plan)]);
   if (plan.competitionTopic) fields.push(["หัวข้อการแข่งขัน", plan.competitionTopic]);
   fields.push(["หัวข้อหลัก", plan.mainPart ?? "-"]);
-  fields.push(["Physical", (plan.physicalFocus || []).join(", ") || "-"]);
+  fields.push([plan.dayType ? "ประเภทวัน" : "Physical", planPhysicalText(plan)]);
   fields.push(["หมายเหตุ", plan.notes ?? "-"]);
 
   for (const [label, value] of fields) {
@@ -6815,74 +6820,10 @@ injuryReportForm.addEventListener("submit", async (e) => {
 
 // ---------- แผนการฝึกซ้อมรายวัน ----------
 // อ้างอิงรูปแบบจากตาราง "Training plan แผนรายวัน" ใน Airtable (Thawee SC Football 2026/2027)
-const TRAINING_PLAN_AGE_GROUPS = ["U9", "U10", "U11", "U12", "U13", "U14", "U15", "U16", "U17", "U18"];
+// หัวข้อ ประเภทวัน Phase และช่วงอายุของหลักสูตรอยู่ที่ js/curriculum-data.js
+const TRAINING_PLAN_AGE_GROUPS = ["U6", "U7", "U8", "U9", "U10", "U11", "U12", "U13", "U14", "U15", "U16", "U17", "U18"];
 const TRAINING_PLAN_PLAYER_GROUP_OPTIONS = ["A", "B", "ไม่ระบุ"];
 const TRAINING_PLAN_TYPE_OPTIONS = ["Player", "Goalkeeper", "Circuit training"];
-const TRAINING_PLAN_PHASE_OPTIONS = ["Learning Phase (ช่วงเรียนรู้)", "Competition Phase (ช่วงแข่งขัน)", "Rest"];
-// หัวข้อหลักการฝึก (Main part) แยกตามช่วงอายุจริงเหมือนใน Airtable — ระบบนี้รองรับ U9-U18 เท่านั้น
-// (ไม่มีรุ่น U6-U8 ในระบบ) จึงตัดชุดตัวเลือกของ U6-U8 ออก เหลือ 3 ช่วงอายุ
-const TRAINING_PLAN_MAIN_PART_BY_BRACKET = {
-  "U9-12": [
-    "Passing",
-    "Directional first touch",
-    "Support",
-    "Dribbling & Driving",
-    "Pressing",
-    "Covering & Marking",
-    "Positioning (Width&Depth)",
-    "Switching play",
-    "Finishing"
-  ],
-  "U13-14": [
-    "Structure & Switching play",
-    "Build up vs Mid block",
-    "Build up vs High pressing",
-    "Playing between the line",
-    "Zonal defense",
-    "Pressing (Trap & Trigger)",
-    "Forcing wide & Box defending",
-    "Offensive transition",
-    "Defensive transition",
-    "Attacking movement & Final third"
-  ],
-  "U15-18": [
-    "Structure & Switching play",
-    "Pressing (Trap & Trigger & Intensity)",
-    "Build up (Playing through high press)",
-    "Mid block compactness & Shifting",
-    "Defensive transition",
-    "Offensive transition",
-    "Adapting Build-up to Opponent's Shape",
-    "Verticality & Direct Penetration",
-    "Low block & Box defending",
-    "Line breaking & Third man run",
-    "Attacking in movement & Final third"
-  ]
-};
-// หัวข้อหลักเฉพาะผู้รักษาประตู — เหมือนกันทุกรุ่นอายุ (ต่างจากหัวข้อของผู้เล่นทั่วไปที่แยกตาม bracket) เพิ่มเข้าไป
-// ต่อท้ายหัวข้อของ bracket นั้นๆ เมื่อเลือกประเภทการฝึกเป็น "Goalkeeper" (ดู renderTrainingPlanMainPartOptions)
-const TRAINING_PLAN_GOALKEEPER_MAIN_PARTS = [
-  "Handling & Catching",
-  "Diving",
-  "Shot Stopping",
-  "Positioning",
-  "Angle Play",
-  "Footwork",
-  "Agility & Coordination",
-  "Mental Toughness",
-  "Decision Making",
-  "Distribution"
-];
-const TRAINING_PLAN_PHYSICAL_OPTIONS = [
-  "Strength Endurance", "Explosive Strength", "Maximal Strength", "Core Strength",
-  "Aerobic Capacity", "Aerobic Power", "Anaerobic Lactic", "Anaerobic Alactic",
-  "Reaction", "Acceleration", "Maximal Speed", "Speed Endurance", "Acyclic Speed",
-  "Flexibility & Mobility", "Coordination & Balance", "Agility", "Basic motor skill",
-  "Perception & Awareness", "Rondo / IDP", "Active recovery", "Tension (strength)",
-  "Duration (speed endurance)", "Velocity (max speed)", "Complexity", "Activation",
-  "Match prepare", "Coordination & ball mastery", "Agility & Dribbling",
-  "Speed & reaction", "Balance & basic skills", "Scrimmage / Game day"
-];
 
 const MAX_ATTACHMENT_FILE_SIZE = 10 * 1024 * 1024; // ต้องตรงกับ storage.rules
 
@@ -6901,25 +6842,15 @@ let editingTrainingPlanId = null;
 let trainingPlanAgeGroupsSelected = new Set();
 let trainingPlanPlayerGroup = null;
 let trainingPlanType = null;
-let trainingPlanPhase = null;
-let trainingPlanPhysicalSelected = new Set();
+let trainingPlanPhase = null; // สถานะช่วง (Learning/Competition) — ฟิลด์ phase ของแผน
+let trainingPlanCurriculumPhase = null; // Phase 1-4 ของหลักสูตร
+let trainingPlanDayType = null; // S/E/V/A/I/R/T
 // ไฟล์แนบของแผนที่กำลังแก้ไขอยู่ (ถ้ามี) — เก็บไว้แยกจาก input[type=file] เพราะเลือกไฟล์ใหม่แล้วยังต้องรู้ว่า
 // ของเดิมคืออะไร (โชว์ลิงก์เดิมไว้จนกว่าจะอัปโหลดไฟล์ใหม่ทับหรือกดลบ)
 let trainingPlanExistingFileUrl = null;
 let trainingPlanExistingFileName = null;
 let trainingPlanExistingFilePath = null;
 let trainingPlanRemoveExistingFile = false;
-
-// รุ่นอายุที่เลือกอาจคาบเกี่ยวหลายช่วง (bracket) — ใช้ช่วงอายุของรุ่นที่เด็กที่สุดที่เลือกไว้เป็นตัวกำหนด
-// ชุดตัวเลือก Main part ที่จะแสดง (ลดความซับซ้อนจาก Airtable ที่มีฟิลด์แยกต่อ bracket)
-function bracketForAgeGroups(ageGroupsSet) {
-  if (ageGroupsSet.size === 0) return null;
-  const nums = Array.from(ageGroupsSet).map((g) => Number(g.replace("U", "")));
-  const youngest = Math.min(...nums);
-  if (youngest <= 12) return "U9-12";
-  if (youngest <= 14) return "U13-14";
-  return "U15-18";
-}
 
 function renderTrainingPlanAgeGroupToggle() {
   trainingPlanAgeGroupToggleWrap.innerHTML = "";
@@ -6932,6 +6863,7 @@ function renderTrainingPlanAgeGroupToggle() {
       }
       renderTrainingPlanAgeGroupToggle();
       renderTrainingPlanMainPartOptions();
+      autofillTrainingPlanTopic();
     })
   );
 }
@@ -6942,36 +6874,73 @@ function renderTrainingPlanAgeGroupToggle() {
 function renderTrainingPlanMainPartOptions() {
   const bracket = bracketForAgeGroups(trainingPlanAgeGroupsSelected);
   const currentValue = trainingPlanMainPartSelect.value;
+  trainingPlanTopicHint.textContent = "";
   if (!bracket) {
     trainingPlanMainPartSelect.innerHTML = '<option value="">-- เลือกรุ่นอายุก่อน --</option>';
     trainingPlanMainPartSelect.disabled = true;
     return;
   }
-  const options =
-    trainingPlanType === "Goalkeeper"
-      ? [...TRAINING_PLAN_MAIN_PART_BY_BRACKET[bracket], ...TRAINING_PLAN_GOALKEEPER_MAIN_PARTS]
-      : TRAINING_PLAN_MAIN_PART_BY_BRACKET[bracket];
+  const options = topicsFor(bracket, { goalkeeper: trainingPlanType === "Goalkeeper" });
   trainingPlanMainPartSelect.disabled = false;
   trainingPlanMainPartSelect.innerHTML =
     `<option value="">-- เลือกหัวข้อหลัก (${bracket}) --</option>` +
-    options.map((o) => `<option value="${o}">${o}</option>`).join("");
+    options.map((o) => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join("");
   if (options.includes(currentValue)) {
     trainingPlanMainPartSelect.value = currentValue;
   }
 }
 
-function renderTrainingPlanPhysicalToggle() {
-  trainingPlanPhysicalToggleWrap.innerHTML = "";
-  trainingPlanPhysicalToggleWrap.appendChild(
-    createChipToggleGroup(TRAINING_PLAN_PHYSICAL_OPTIONS, trainingPlanPhysicalSelected, (opt) => {
-      if (trainingPlanPhysicalSelected.has(opt)) {
-        trainingPlanPhysicalSelected.delete(opt);
-      } else {
-        trainingPlanPhysicalSelected.add(opt);
-      }
-      renderTrainingPlanPhysicalToggle();
-    })
-  );
+// เลือกหัวข้อของสัปดาห์ให้เอง เมื่อผู้ใช้เปลี่ยนรุ่น/สัปดาห์/ประเภทการฝึก (เปลี่ยนเองได้ภายหลัง) — ผู้รักษาประตูมีหัวข้อของตัวเอง ไม่เลือกให้
+function autofillTrainingPlanTopic() {
+  const bracket = bracketForAgeGroups(trainingPlanAgeGroupsSelected);
+  const week = Number(trainingPlanWeekSelect.value);
+  const topic = trainingPlanType === "Goalkeeper" ? null : topicOfWeek(bracket, week);
+  if (!topic) return;
+  trainingPlanMainPartSelect.value = topic;
+  trainingPlanTopicHint.textContent = `ระบบเลือกให้ตามรุ่น ${bracket} สัปดาห์ ${week} เปลี่ยนเองได้`;
+}
+
+// หัวข้อที่บันทึกไว้เดิม (ชุดเก่า) ไม่อยู่ในรายการหลักสูตร — เพิ่มเป็นตัวเลือกไว้ ไม่ให้หายตอนแก้ไขแผน
+function selectSavedTopic(topic) {
+  if (!topic) return;
+  if (![...trainingPlanMainPartSelect.options].some((o) => o.value === topic)) {
+    trainingPlanMainPartSelect.add(new Option(`${topic} (หัวข้อเดิม)`, topic));
+    trainingPlanMainPartSelect.disabled = false;
+  }
+  trainingPlanMainPartSelect.value = topic;
+}
+
+function renderTrainingPlanWeekOptions(week) {
+  trainingPlanWeekSelect.innerHTML =
+    '<option value="">-- เลือกสัปดาห์ --</option>' +
+    Array.from({ length: CURRICULUM_WEEKS }, (_, i) => `<option value="${i + 1}">สัปดาห์ ${i + 1} / ${CURRICULUM_WEEKS}</option>`).join("");
+  trainingPlanWeekSelect.value = week ? String(week) : "";
+}
+trainingPlanWeekSelect.addEventListener("change", autofillTrainingPlanTopic);
+
+// Phase 1-4 และประเภทวัน: เลือกได้อย่างละหนึ่ง กดซ้ำเพื่อยกเลิก
+function renderSingleChips(wrap, items, selected, onPick) {
+  const labels = items.map((i) => i.label);
+  const current = new Set(items.filter((i) => i.value === selected).map((i) => i.label));
+  wrap.innerHTML = "";
+  wrap.appendChild(createChipToggleGroup(labels, current, (label) => {
+    const value = items.find((i) => i.label === label).value;
+    onPick(value === selected ? null : value);
+  }));
+}
+
+function renderTrainingPlanCurriculumPhaseToggle() {
+  renderSingleChips(trainingPlanCphaseToggleWrap, CURRICULUM_PHASES.map((p) => ({ value: p.n, label: phaseName(p.n) })), trainingPlanCurriculumPhase, (value) => {
+    trainingPlanCurriculumPhase = value;
+    renderTrainingPlanCurriculumPhaseToggle();
+  });
+}
+
+function renderTrainingPlanDayTypeToggle() {
+  renderSingleChips(trainingPlanDayTypeToggleWrap, CURRICULUM_DAY_TYPES.map((d) => ({ value: d.code, label: dayTypeLabel(d.code) })), trainingPlanDayType, (value) => {
+    trainingPlanDayType = value;
+    renderTrainingPlanDayTypeToggle();
+  });
 }
 
 function renderTrainingPlanPlayerGroupSegmented() {
@@ -6993,19 +6962,21 @@ function renderTrainingPlanTypeSegmented() {
       // หัวข้อหลัก (Main part) มีตัวเลือกเพิ่มเติมเฉพาะตอนเลือกประเภท "Goalkeeper" ต้องอัปเดตช่องนี้ด้วยทุกครั้ง
       // ที่เปลี่ยนประเภทการฝึก ไม่ใช่แค่ตอนเปลี่ยนรุ่นอายุเหมือนเดิม
       renderTrainingPlanMainPartOptions();
+      autofillTrainingPlanTopic();
     })
   );
 }
 
 // แสดงช่อง "หัวข้อ (สำหรับช่วงแข่งขัน)" เฉพาะตอนเลือก Phase เป็นช่วงแข่งขันเท่านั้น
 function updateTrainingPlanCompetitionTopicVisibility() {
-  trainingPlanCompetitionTopicWrap.classList.toggle("hidden", trainingPlanPhase !== "Competition Phase (ช่วงแข่งขัน)");
+  trainingPlanCompetitionTopicWrap.classList.toggle("hidden", trainingPlanPhase !== COMPETITION_STATUS);
 }
 
 function renderTrainingPlanPhaseSegmented() {
   trainingPlanPhaseSegmentedWrap.innerHTML = "";
   trainingPlanPhaseSegmentedWrap.appendChild(
-    createSegmentedGroup(TRAINING_PLAN_PHASE_OPTIONS, trainingPlanPhase, (val) => {
+    // แผนเก่าที่เป็นสถานะอื่น (เช่น Rest) ยังแสดงให้เห็นและคงค่าไว้ได้ แต่แผนใหม่เลือกได้แค่ Learning/Competition
+    createSegmentedGroup(trainingPlanPhase && !PHASE_STATUSES.includes(trainingPlanPhase) ? [...PHASE_STATUSES, trainingPlanPhase] : PHASE_STATUSES, trainingPlanPhase, (val) => {
       trainingPlanPhase = val;
       renderTrainingPlanPhaseSegmented();
       updateTrainingPlanCompetitionTopicVisibility();
@@ -7076,14 +7047,17 @@ function stopEditTrainingPlan() {
   trainingPlanPlayerGroup = null;
   trainingPlanType = null;
   trainingPlanPhase = null;
-  trainingPlanPhysicalSelected = new Set();
+  trainingPlanCurriculumPhase = null;
+  trainingPlanDayType = null;
   trainingPlanExistingFileUrl = null;
   trainingPlanExistingFileName = null;
   trainingPlanExistingFilePath = null;
   trainingPlanRemoveExistingFile = false;
   renderTrainingPlanAgeGroupToggle();
+  renderTrainingPlanWeekOptions(null);
   renderTrainingPlanMainPartOptions();
-  renderTrainingPlanPhysicalToggle();
+  renderTrainingPlanCurriculumPhaseToggle();
+  renderTrainingPlanDayTypeToggle();
   renderTrainingPlanPlayerGroupSegmented();
   renderTrainingPlanTypeSegmented();
   renderTrainingPlanPhaseSegmented();
@@ -7104,7 +7078,8 @@ function startEditTrainingPlan(plan) {
   trainingPlanPlayerGroup = plan.playerGroup ?? null;
   trainingPlanType = plan.trainingType ?? null;
   trainingPlanPhase = plan.phase ?? null;
-  trainingPlanPhysicalSelected = new Set(plan.physicalFocus || []);
+  trainingPlanCurriculumPhase = plan.curriculumPhase ?? null;
+  trainingPlanDayType = plan.dayType ?? null;
   trainingPlanCompetitionTopicInput.value = plan.competitionTopic ?? "";
   trainingPlanNotesInput.value = plan.notes ?? "";
   trainingPlanFileInput.value = "";
@@ -7113,9 +7088,12 @@ function startEditTrainingPlan(plan) {
   trainingPlanExistingFilePath = plan.filePath ?? null;
   trainingPlanRemoveExistingFile = false;
   renderTrainingPlanAgeGroupToggle();
+  renderTrainingPlanWeekOptions(plan.curriculumWeek);
+  trainingPlanMainPartSelect.value = "";
   renderTrainingPlanMainPartOptions();
-  trainingPlanMainPartSelect.value = plan.mainPart ?? "";
-  renderTrainingPlanPhysicalToggle();
+  selectSavedTopic(plan.mainPart);
+  renderTrainingPlanCurriculumPhaseToggle();
+  renderTrainingPlanDayTypeToggle();
   renderTrainingPlanPlayerGroupSegmented();
   renderTrainingPlanTypeSegmented();
   renderTrainingPlanPhaseSegmented();
@@ -7356,7 +7334,15 @@ trainingPlanForm.addEventListener("submit", async (e) => {
     return;
   }
   if (!trainingPlanPhase) {
-    trainingPlanStatus.textContent = "กรุณาเลือก Phase (ช่วงการซ้อม)";
+    trainingPlanStatus.textContent = "กรุณาเลือกสถานะช่วง";
+    trainingPlanStatus.className = "text-sm text-red-600";
+    return;
+  }
+  const curriculumWeek = Number(trainingPlanWeekSelect.value) || null;
+  // แผนใหม่ต้องกรอกตามหลักสูตรครบ — การแก้แผนเก่าไม่บังคับ (ของเดิมไม่มีข้อมูลชุดนี้)
+  const missing = !trainingPlanCurriculumPhase ? " Phase" : !curriculumWeek ? "สัปดาห์" : !trainingPlanDayType ? "ประเภทวัน" : "";
+  if (!editingTrainingPlanId && missing) {
+    trainingPlanStatus.textContent = `กรุณาเลือก${missing}`;
     trainingPlanStatus.className = "text-sm text-red-600";
     return;
   }
@@ -7389,9 +7375,13 @@ trainingPlanForm.addEventListener("submit", async (e) => {
     trainingType: trainingPlanType,
     phase: trainingPlanPhase,
     competitionTopic:
-      trainingPlanPhase === "Competition Phase (ช่วงแข่งขัน)" ? trainingPlanCompetitionTopicInput.value.trim() || null : null,
+      trainingPlanPhase === COMPETITION_STATUS ? trainingPlanCompetitionTopicInput.value.trim() || null : null,
     mainPart: trainingPlanMainPartSelect.value || null,
-    physicalFocus: Array.from(trainingPlanPhysicalSelected),
+    // updateDoc แตะเฉพาะฟิลด์ที่ใส่ — physicalFocus ของแผนเก่าไม่ถูกแก้ และแผนเก่าที่ไม่ได้เลือกข้อมูลหลักสูตรก็ไม่ถูกเติมค่าว่าง
+    ...(editingTrainingPlanId ? {} : { physicalFocus: [] }),
+    ...(trainingPlanCurriculumPhase ? { curriculumPhase: trainingPlanCurriculumPhase } : {}),
+    ...(curriculumWeek ? { curriculumWeek } : {}),
+    ...(trainingPlanDayType ? { dayType: trainingPlanDayType } : {}),
     notes: trainingPlanNotesInput.value.trim() || null,
     coachId: auth.currentUser.uid,
     coachName: myCoachName || auth.currentUser.email,
