@@ -6,7 +6,10 @@ import {
   healthAlertHtml,
   normalizePhone,
   parsePlayerExtras,
-  positionExtraRows
+  positionExtraRows,
+  positionText,
+  PLAYER_POSITION_NAMES,
+  PLAYER_POSITIONS
 } from "../js/player-profile-fields.js";
 
 test("normalizePhone: digits only, +66 becomes 0, 9-10 digits starting with 0", () => {
@@ -62,4 +65,13 @@ test("detail rows: dashes when empty, tel links and relation when present", () =
   const rows = contactExtraRows({ guardian: { name: "สมหญิง", relation: "แม่", phone: "0812345678" }, backupContact: { name: "สมชาย", phone: "0891112222" } });
   assert.match(rows[0][1], /สมหญิง \(แม่\)<br><a href="tel:0812345678"[^>]*>081-234-5678<\/a>/);
   assert.match(rows[1][1], /สมชาย<br><a href="tel:0891112222"/);
+});
+
+test("positionText: code with Thai name, unknown codes kept, missing = not specified", () => {
+  assert.equal(positionText({ position: "CM" }), "CM · กองกลางตัวกลาง");
+  assert.equal(positionText({ position: "GK" }), "GK · ผู้รักษาประตู");
+  assert.equal(positionText({ position: "Libero" }), "Libero");
+  assert.equal(positionText({}), "ยังไม่ระบุ");
+  assert.equal(positionText(null), "ยังไม่ระบุ");
+  assert.deepEqual(Object.keys(PLAYER_POSITION_NAMES), PLAYER_POSITIONS);
 });

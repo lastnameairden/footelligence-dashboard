@@ -4,9 +4,22 @@
 import { escapeHtml } from "./ui-utils.js";
 
 export const PLAYER_POSITIONS = ["GK", "CB", "RB", "LB", "RWB", "LWB", "SW", "CDM", "CM", "CAM", "RM", "LM", "RW", "LW", "SS", "CF", "ST"];
+// ชื่อไทยของตำแหน่ง (ตรงกับตัวเลือกในฟอร์มเพิ่ม/แก้ไขนักกีฬา) — ใช้แสดงบนการ์ด/รายชื่อ
+export const PLAYER_POSITION_NAMES = {
+  GK: "ผู้รักษาประตู", CB: "เซ็นเตอร์แบ็ก", RB: "แบ็กขวา", LB: "แบ็กซ้าย", RWB: "วิงแบ็กขวา", LWB: "วิงแบ็กซ้าย", SW: "สวีปเปอร์",
+  CDM: "กองกลางตัวรับ", CM: "กองกลางตัวกลาง", CAM: "กองกลางตัวรุก", RM: "กองกลางฝั่งขวา", LM: "กองกลางฝั่งซ้าย",
+  RW: "ปีกขวา", LW: "ปีกซ้าย", SS: "กองหน้าตัวสอง", CF: "กองหน้าตัวกลาง", ST: "กองหน้าตัวเป้า"
+};
 export const PLAYER_FEET = ["ขวา", "ซ้าย", "ได้ทั้งสองข้าง"];
 export const GUARDIAN_RELATIONS = ["พ่อ", "แม่", "ผู้ปกครองอื่น"];
 export const HEALTH_NOTE_MAX = 300;
+
+// "CM · กองกลางตัวกลาง" — ค่าตำแหน่งที่ไม่อยู่ในรายการ (ข้อมูลเก่า) แสดงตามที่บันทึกไว้ ไม่มี = "ยังไม่ระบุ"
+export function positionText(player) {
+  const code = String(player?.position ?? "").trim();
+  if (!code) return "ยังไม่ระบุ";
+  return PLAYER_POSITION_NAMES[code] ? `${code} · ${PLAYER_POSITION_NAMES[code]}` : code;
+}
 
 // เบอร์ไทย: เก็บเป็นตัวเลขล้วนขึ้นต้นด้วย 0 (รับ +66 / เว้นวรรค / ขีด) — ไม่ผ่านคืน null
 export function normalizePhone(raw) {

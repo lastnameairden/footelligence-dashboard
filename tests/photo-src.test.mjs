@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { photoPathsOf, photoSrc, thumbPathFor, thumbSize } from "../js/photo-src.js";
+import { photoFullSrc, photoPathsOf, photoSrc, thumbPathFor, thumbSize } from "../js/photo-src.js";
 
-test("thumbSize: long side capped at 320, aspect kept, never enlarged", () => {
-  assert.deepEqual(thumbSize(4000, 3000), { width: 320, height: 240 });
-  assert.deepEqual(thumbSize(3000, 4000), { width: 240, height: 320 });
+test("thumbSize: long side capped at 640, aspect kept, never enlarged", () => {
+  assert.deepEqual(thumbSize(4000, 3000), { width: 640, height: 480 });
+  assert.deepEqual(thumbSize(3000, 4000), { width: 480, height: 640 });
   assert.deepEqual(thumbSize(200, 100), { width: 200, height: 100 });
-  assert.deepEqual(thumbSize(5000, 1), { width: 320, height: 1 });
+  assert.deepEqual(thumbSize(5000, 1), { width: 640, height: 1 });
 });
 
 test("thumbPathFor: same folder, thumb_ prefix, .jpg extension", () => {
@@ -27,4 +27,11 @@ test("photoPathsOf: original and thumbnail are both removed together", () => {
   assert.deepEqual(photoPathsOf({ photoPath: "a/b.jpg", photoThumbPath: "a/thumb_b.jpg" }), ["a/b.jpg", "a/thumb_b.jpg"]);
   assert.deepEqual(photoPathsOf({ photoPath: "a/b.jpg" }), ["a/b.jpg"]);
   assert.deepEqual(photoPathsOf({}), []);
+});
+
+test("photoFullSrc: the original first (big view), the thumbnail only when there is no original", () => {
+  assert.equal(photoFullSrc({ photoUrl: "https://x/full.jpg", photoThumbUrl: "https://x/thumb.jpg" }), "https://x/full.jpg");
+  assert.equal(photoFullSrc({ photoThumbUrl: "https://x/thumb.jpg" }), "https://x/thumb.jpg");
+  assert.ok(!photoFullSrc({ photoUrl: "javascript:alert(1)" }));
+  assert.ok(!photoFullSrc(undefined));
 });

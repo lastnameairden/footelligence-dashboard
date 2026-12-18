@@ -6,6 +6,7 @@ import { db } from "./firebase-init.js";
 import { icon } from "./icons.js";
 import { applyDataLabels, escapeHtml } from "./ui-utils.js";
 import { guestAgeGroupOptions, ownGroupCandidates } from "./match-lineup.js";
+import { photoSrc } from "./photo-src.js";
 import {
   COMPETITION_TYPES,
   FORMATION_PRESETS,
@@ -140,6 +141,17 @@ function positionOptions(current) {
   );
 }
 
+// รูปกลม + ตำแหน่งประจำของนักกีฬา ข้างชื่อ (รูป/ตำแหน่งดูจากรายชื่อนักกีฬาของทีมที่โหลดไว้ ไม่ใช่จากรายงานที่บันทึก)
+function rosterNameHtml(row) {
+  const p = state.pool.find((x) => x.id === row.id) || {};
+  const src = photoSrc(p);
+  const avatar = src
+    ? `<img class="roster-avatar" src="${escapeHtml(src)}" alt="" loading="lazy" decoding="async" />`
+    : '<span class="roster-avatar roster-avatar-empty"></span>';
+  const pos = String(p.position ?? row.defaultPosition ?? "").trim();
+  return `<span class="roster-cell">${avatar}<span class="roster-name"><span>${escapeHtml(row.nickname)}</span><span class="pos-tag">${escapeHtml(pos || "ไม่ระบุตำแหน่ง")}</span></span></span>`;
+}
+
 function rowHtml(row, rows, played, subs) {
   const id = escapeHtml(row.id);
   const isPlayed = played.has(row.id);
@@ -168,7 +180,7 @@ function rowHtml(row, rows, played, subs) {
   const remove = row.guest ? `<button type="button" class="btn btn-ghost btn-sm text-red-600" data-guest-remove="${id}">✕ เอาออก</button>` : "";
   return `<tr>
     <td>${row.number ?? "-"}</td>
-    <td class="emphasis">${escapeHtml(row.nickname)}${guestBadge}</td>
+    <td class="emphasis">${rosterNameHtml(row)}${guestBadge}</td>
     <td>${escapeHtml(row.fullName || "-")}</td>
     <td>${statusSel}</td>
     <td>${positionSel}</td>

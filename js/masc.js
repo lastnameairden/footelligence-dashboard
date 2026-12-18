@@ -373,7 +373,7 @@ function ageGroupNumber(ageGroup) {
 function renderPlayerOptions(ageGroup) {
   const filtered = (ageGroup ? players.filter((p) => p.ageGroup === ageGroup) : players).filter((p) => !completedPlayerIds.has(p.id));
   playerSelect.innerHTML =
-    '<option value="">-- เลือกนักกีฬา --</option>' + filtered.map((p) => `<option value="${p.id}">${escapeHtml(p.nickname || p.fullName || "-")}</option>`).join("");
+    '<option value="">-- เลือกนักกีฬา --</option>' + filtered.map((p) => `<option value="${p.id}">${escapeHtml(p.nickname || p.fullName || "-")}${p.position ? ` · ${escapeHtml(p.position)}` : ""}</option>`).join("");
 }
 
 async function loadPlayers() {

@@ -102,12 +102,12 @@ import { ageGroupsForFilter, matchesAgeFilter, validFilter } from "./age-filter.
 import { initPhysical, showAthleteResults, showInstruction, showTestingForm } from "./physical-ui.js";
 import { initProfile, showProfile } from "./coach-profile-ui.js";
 import { initPlayerDetailProgress, showPlayerProgress } from "./player-detail-ui.js";
-import { PLAYER_FEET, PLAYER_POSITIONS, contactExtraRows, healthAlertHtml, parsePlayerExtras, positionExtraRows } from "./player-profile-fields.js";
+import { PLAYER_FEET, PLAYER_POSITIONS, contactExtraRows, healthAlertHtml, parsePlayerExtras, positionExtraRows, positionText } from "./player-profile-fields.js";
 import { clearEmbedded, showEmbedded } from "./embed-frame.js";
 import { athleteResultsNotification, fitnessRoundNotification, unreadNotesNotification } from "./coach-notifications.js";
 import { initResults, showResults } from "./injury-results-ui.js";
 import { initTeamEvents, showTeamEvents } from "./team-events-ui.js";
-import { photoPathsOf, photoSrc } from "./photo-src.js";
+import { photoFullSrc, photoPathsOf, photoSrc } from "./photo-src.js";
 import { uploadPhotoWithThumb } from "./photo-upload.js";
 import { initPerfPanel } from "./perf-panel.js";
 import { bangkokStamp, deadlineLabel, eventReminder, monthLabel as eventMonthLabel } from "./team-events.js";
@@ -4767,9 +4767,19 @@ const GALLERY_PAGE_SIZE = 24;
 let galleryShown = GALLERY_PAGE_SIZE;
 let detailPlayerId = null;
 
-function playerPhotoHtml(p) {
-  const src = photoSrc(p); // รูปย่อถ้ามี (รูปเก่าก่อนมีรูปย่อใช้รูปเต็ม)
+// big = หน้ารายละเอียด (ภาพใหญ่ ใช้รูปเต็มให้คม) · ไม่ใช่ = การ์ด/รายการ ใช้รูปย่อ (รูปเก่าก่อนมีรูปย่อใช้รูปเต็ม)
+function playerPhotoHtml(p, { big = false } = {}) {
+  const src = big ? photoFullSrc(p) : photoSrc(p);
   return src ? `<img src="${src}" alt="" loading="lazy" decoding="async" />` : teamLogoFallbackHtml(p.team) || icon("user");
+}
+
+// รูปกลมเล็ก + ตำแหน่ง ข้างชื่อในรายชื่อนักกีฬา (เช็คชื่อ) — ไม่มีรูปใช้โลโก้ทีม
+function playerChipHtml(p) {
+  const src = photoSrc(p);
+  const avatar = src
+    ? `<img class="roster-avatar" src="${src}" alt="" loading="lazy" decoding="async" />`
+    : `<span class="roster-avatar roster-avatar-empty">${teamLogoFallbackHtml(p.team) || icon("user")}</span>`;
+  return `<span class="roster-cell">${avatar}<span class="roster-name"><span>${escapeHtml(p.nickname ?? p.fullName ?? "-")}</span><span class="pos-tag">${escapeHtml(String(p.position ?? "").trim() || "ไม่ระบุตำแหน่ง")}</span></span></span>`;
 }
 
 function openPlayerGallery(message = "") {
@@ -4782,9 +4792,11 @@ function openPlayerGallery(message = "") {
 
 function playerCardHtml(p) {
   return `<button type="button" class="player-card" data-player-id="${escapeHtml(p.id)}">
-    <span class="player-card-photo">${playerPhotoHtml(p)}</span>
+    <span class="player-card-photo">${playerPhotoHtml(p)}<span class="player-card-pos">${escapeHtml(String(p.position ?? "").trim() || "—")}</span></span>
     <span class="player-card-body">
       <span class="player-card-name">${escapeHtml(playerDisplayName(p))}${p.number != null ? ` <span class="badge badge-neutral">#${escapeHtml(p.number)}</span>` : ""}</span>
+      <span class="player-card-label">POSITION (ตำแหน่ง)</span>
+      <span class="player-card-value">${escapeHtml(positionText(p))}</span>
       <span class="player-card-label">FULL NAME (ชื่อจริง)</span>
       <span class="player-card-value">${escapeHtml(p.fullName ?? "-")}</span>
       <span class="player-card-label">AGE GROUP (รุ่นอายุ)</span>
@@ -4876,9 +4888,9 @@ function openPlayerDetail(id) {
   hideAllScreens();
   playerDetailSection.classList.remove("hidden");
   playerDetailBody.innerHTML = `<div class="flex gap-5 flex-wrap">
-    <div class="player-detail-photo">${playerPhotoHtml(p)}</div>
+    <div class="player-detail-photo">${playerPhotoHtml(p, { big: true })}</div>
     <div class="flex-1 min-w-[240px]">
-      <h2 class="text-xl font-bold">${escapeHtml(playerDisplayName(p))}${p.number != null ? ` <span class="badge badge-neutral">เบอร์ ${escapeHtml(p.number)}</span>` : ""}</h2>
+      <h2 class="text-xl font-bold">${escapeHtml(playerDisplayName(p))}${p.number != null ? ` <span class="badge badge-neutral">เบอร์ ${escapeHtml(p.number)}</span>` : ""} <span class="badge badge-success">${escapeHtml(positionText(p))}</span></h2>
       ${viewOnlySpace() ? "" : healthAlertHtml(p)}
       <dl class="mt-2">${playerDetailRows(p)}</dl>
       <div class="flex gap-2 flex-wrap mt-4">
@@ -5296,7 +5308,7 @@ function renderRoster(existingMap) {
 
     const nameTd = document.createElement("td");
     nameTd.className = "emphasis";
-    nameTd.textContent = p.nickname ?? p.fullName ?? "-";
+    nameTd.innerHTML = playerChipHtml(p);
     tr.appendChild(nameTd);
 
     const statusTd = document.createElement("td");
