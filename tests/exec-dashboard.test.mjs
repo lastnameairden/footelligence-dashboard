@@ -64,7 +64,7 @@ test("exec dashboard: plan on-time %, late coaches and low-attendance groups go 
   ];
   const m = execDashboardModel({ today, players, attendance, plans, injuries });
   assert.deepEqual([m.kpis.plan.total, m.kpis.plan.late, m.kpis.plan.onTimePct], [4, 3, 25]);
-  assert.deepEqual(m.kpis.injured, { active: 1, severe: 1 });
+  assert.deepEqual([m.kpis.injured.active, m.kpis.injured.severe], [1, 1]);
   assert.equal(m.groups[1].injured, 1);
   const texts = m.watch.map((w) => w.text);
   assert.ok(texts.some((t) => t.includes("บาดเจ็บรุนแรง 1")));

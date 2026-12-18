@@ -651,6 +651,9 @@ table.pro-table td.emphasis { font-weight: 600; color: var(--text-1); }
   body.printing-sheet main > *:not(.print-host) { display: none !important; }
   body.printing-sheet main { padding: 0 !important; max-width: none !important; }
   body.printing-sheet .no-print { display: none !important; }
+  body.printing-sheet .exec-dash { max-width: none; }
+  body.printing-sheet .exec-card, body.printing-sheet .exec-pill, body.printing-sheet .exec-bar-injured { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.printing-sheet .exec-card, body.printing-sheet .exec-keep { break-inside: avoid; page-break-inside: avoid; }
   body.printing-sheet .match-sheet-wrap { overflow: visible; }
   body.printing-sheet .sheet { border: 0; padding: 0; border-radius: 0; }
   body.printing-sheet .sheet-table tr { page-break-inside: avoid; }
@@ -907,6 +910,27 @@ html.booting main::before { content: "กำลังโหลด..."; display: 
 .exec-bar-cell { min-width: 7rem; }
 .exec-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.45rem 0; border-top: 1px solid var(--border); font-size: 0.875rem; }
 .exec-row:first-of-type { border-top: 0; }
+/* หน้าภาพรวมผู้บริหาร: การ์ดสถานะ 6 ใบ · กราฟ 6 เดือน · ประโยคสรุป · ปุ่ม PDF */
+.exec-dash-head .btn { margin-left: auto; flex-shrink: 0; }
+.exec-dash-title { min-width: 0; }
+.exec-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 0.5rem; }
+.exec-card { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; padding: 0.7rem 0.8rem; border-radius: 0.75rem; background: var(--surface-2); border: 1px solid var(--border); }
+.exec-card-label { font-size: 0.75rem; color: var(--text-2); }
+.exec-card-value { font-size: 1.5rem; font-weight: 600; line-height: 1.2; color: var(--text-1); }
+.exec-card-value small { font-size: 0.8rem; font-weight: 400; color: var(--text-2); }
+.exec-pill { margin-top: 0.3rem; padding: 0.1rem 0.6rem; border-radius: 999px; font-size: 0.6875rem; font-weight: 600; }
+.exec-pill-ok { background: #dcfce7; color: #166534; }
+.exec-pill-warn { background: #fef3c7; color: #92400e; }
+.exec-pill-bad { background: #fee2e2; color: #991b1b; }
+.exec-pill-none { background: #f1f5f9; color: #475569; }
+.exec-trend6-svg { display: block; max-width: 36rem; margin: 0 auto; }
+.exec-axis-text { fill: var(--text-2); font-size: 10px; }
+.exec-axis-strong { fill: var(--accent); font-weight: 600; }
+.exec-bar-injured { fill: #cbd5e1; }
+.exec-legend-bar::before { content: ""; display: inline-block; width: 0.65rem; height: 0.65rem; border-radius: 2px; margin-right: 0.3rem; background: #cbd5e1; }
+.exec-summary { margin: 0; padding-left: 1.1rem; list-style: disc; display: grid; gap: 0.3rem; font-size: 0.9rem; line-height: 1.6; color: var(--text-1); }
+.exec-more > summary { cursor: pointer; padding: 0.5rem 0; font-size: 0.85rem; color: var(--text-2); }
+.exec-more-body { padding-top: 0.5rem; }
 /* โลโก้ทุกไฟล์พื้นหลังโปร่งใส: ไม่มีกล่องขาวรอง (หัวหน้าสีเข้มใช้เงาขาวบางๆ รอบโลโก้ให้เห็นชัดแทน) */
 .team-logo-badge { background: transparent; box-shadow: none; }
 .app-header img { background: transparent; padding: 0; border-radius: 0; filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 4px rgba(255, 255, 255, 0.55)); }

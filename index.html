@@ -26,8 +26,11 @@
   <link rel="modulepreload" href="./js/exec-dashboard.js" />
   <link rel="modulepreload" href="./js/player-gallery.js" />
   <link rel="modulepreload" href="./js/admin-home.js" />
-  <link rel="modulepreload" href="./js/admin-tools.js" />
   <link rel="modulepreload" href="./js/injury-period.js" />
+  <link rel="modulepreload" href="./js/fitness-calc.js" />
+  <link rel="modulepreload" href="./js/exec-config.js" />
+  <link rel="modulepreload" href="./js/print-sheet.js" />
+  <link rel="modulepreload" href="./js/admin-tools.js" />
   <!-- modulepreload:end -->
   <!-- Tailwind สร้างเป็นไฟล์ static (ดูวิธีสร้างที่ tailwind.config.js) — ต้องอยู่ท้ายสุดของ <head> (หลังทั้ง styles.css และ <style> ในหน้า)
        เพื่อให้ cascade เหมือนตอนใช้ CDN ซึ่งฉีด <style> ต่อท้ายสุดของ head เสมอ (utility เช่น px-0 ต้องทับ .btn ได้) -->
@@ -144,7 +147,7 @@
     </section>
 
     <!-- Dashboard ของผู้บริหารทีม: ภาพรวมเดือนนี้ของทีมตัวเอง (สร้างด้วย JS: exec-dashboard-ui.js) — ใช้แทนเนื้อหา Dashboard เต็มด้านล่างเฉพาะผู้บริหาร -->
-    <div id="exec-dashboard" class="hidden"></div>
+    <div id="exec-dashboard" class="hidden print-host"></div>
 
     <!-- เนื้อหา Dashboard (แสดงหลังล็อกอินและได้รับอนุมัติแล้วเท่านั้น) -->
     <div id="dashboard-content" class="hidden space-y-10">

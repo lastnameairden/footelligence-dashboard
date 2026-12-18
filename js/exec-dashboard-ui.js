@@ -1,10 +1,12 @@
 // Dashboard ของผู้บริหารทีม: ผูก DOM + Firestore — ดึงเฉพาะข้อมูลของทีมนี้ (ตรรกะ/HTML อยู่ที่ exec-dashboard.js)
 // ดึงส่วนไหนไม่สำเร็จก็นับเป็นข้อมูลว่างและบอกผู้ใช้ว่าบางส่วนโหลดไม่ได้ ไม่ล้มทั้งหน้า
+// โหลดเป็น 2 จังหวะ: ข้อมูลเดือนนี้+เดือนก่อนขึ้นก่อน (การ์ด/สรุปเห็นทันที) แล้วค่อยดึงเช็คชื่อย้อนหลังอีก 4 เดือนมาเติมกราฟ 6 เดือน
 import { collection, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { db } from "./firebase-init.js";
 import { escapeHtml, monthQuery, teamDateRangeQuery, teamLogoImg, thisMonthBangkok, todayBangkok } from "./ui-utils.js";
-import { addMonthsToMonth } from "./coach-meetings.js";
-import { execDashboardHtml, execDashboardModel } from "./exec-dashboard.js";
+import { addDaysToDate, addMonthsToMonth } from "./coach-meetings.js";
+import { execDashboardHtml, execDashboardModel, execTrendSixHtml, TREND_MONTHS } from "./exec-dashboard.js";
+import { printSheet } from "./print-sheet.js";
 
 const THAI_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 
@@ -17,20 +19,42 @@ export function thaiMonthLabel(month) {
   return `${THAI_MONTHS[m - 1]} ${y + 543}`;
 }
 
+// รอบทดสอบสมรรถภาพล่าสุดที่เปิดแล้ว — ใช้เลือกว่าจะดึงผลของรอบไหน (ตรรกะเดียวกับ fitnessProgress)
+const latestStartedRound = (rounds, today) => rounds.filter((r) => r.openDate && r.openDate <= today).sort((a, b) => b.openDate.localeCompare(a.openDate))[0] || null;
+
 export async function showExecDashboard(body, team) {
   body.innerHTML = '<p class="text-sm text-slate-400">กำลังโหลด...</p>';
   const today = todayBangkok();
   const month = thisMonthBangkok();
   const prevMonthStart = `${addMonthsToMonth(month, -1)}-01`;
   const failures = [];
-  const [players, attendance, plans, matches, injuries] = await Promise.all([
+  const [players, attendance, plans, reports, matches, injuries, rounds] = await Promise.all([
     safely(getDocs(query(collection(db, "players"), where("team", "==", team))), failures, "นักกีฬา"),
     safely(getDocs(teamDateRangeQuery("attendance", team, prevMonthStart, today)), failures, "เช็คชื่อ"),
-    safely(getDocs(monthQuery("trainingPlans", team, month)), failures, "แผนฝึก"),
+    safely(getDocs(teamDateRangeQuery("trainingPlans", team, prevMonthStart, today)), failures, "แผนฝึก"),
+    safely(getDocs(teamDateRangeQuery("trainingReports", team, prevMonthStart, today)), failures, "รายงานการฝึกซ้อม"),
     safely(getDocs(monthQuery("matchReports", team, month)), failures, "ผลแข่งขัน"),
-    safely(getDocs(query(collection(db, "injuryReports"), where("team", "==", team))), failures, "รายงานบาดเจ็บ")
+    safely(getDocs(query(collection(db, "injuryReports"), where("team", "==", team))), failures, "รายงานบาดเจ็บ"),
+    safely(getDocs(collection(db, "fitnessRounds")), failures, "รอบทดสอบสมรรถภาพ")
   ]);
-  const model = execDashboardModel({ today, players, attendance, plans, matches, injuries });
-  const warn = failures.length ? `<div class="card card-pad text-sm text-amber-700 mb-4">โหลดข้อมูลบางส่วนไม่สำเร็จ (${escapeHtml(failures.join(", "))}) ตัวเลขที่เกี่ยวข้องอาจไม่ครบ</div>` : "";
-  body.innerHTML = warn + execDashboardHtml(model, { team, teamLogo: teamLogoImg(team, "w-10 h-10 object-contain inline-block rounded"), monthLabel: thaiMonthLabel(month) });
+  const round = latestStartedRound(rounds, today);
+  const fitnessResults = round ? await safely(getDocs(query(collection(db, "fitnessResults"), where("team", "==", team), where("roundId", "==", round.id))), failures, "ผลทดสอบสมรรถภาพ") : [];
+
+  const input = { today, players, plans, reports, matches, injuries, rounds, fitnessResults };
+  const warn = (list) => (list.length ? `<div class="card card-pad text-sm text-amber-700 mb-4">โหลดข้อมูลบางส่วนไม่สำเร็จ (${escapeHtml(list.join(", "))}) ตัวเลขที่เกี่ยวข้องอาจไม่ครบ</div>` : "");
+  const opts = { team, teamLogo: teamLogoImg(team, "w-10 h-10 object-contain inline-block rounded"), monthLabel: thaiMonthLabel(month) };
+
+  const model = execDashboardModel({ ...input, attendance });
+  body.innerHTML = warn(failures) + execDashboardHtml(model, { ...opts, trendLoading: true });
+  body.querySelector("#exec-pdf-btn")?.addEventListener("click", () => printSheet("size: A4 portrait; margin: 10mm;"));
+
+  // จังหวะที่ 2: เช็คชื่อย้อนหลัง (ก่อนเดือนก่อน) เติมกราฟ 6 เดือน — ล้มเหลวก็เหลือกราฟเท่าที่มี ไม่กระทบการ์ด
+  const olderStart = `${addMonthsToMonth(month, -(TREND_MONTHS - 1))}-01`;
+  const olderEnd = addDaysToDate(prevMonthStart, -1);
+  const olderFailures = [];
+  const older = await safely(getDocs(teamDateRangeQuery("attendance", team, olderStart, olderEnd)), olderFailures, "เช็คชื่อย้อนหลัง");
+  const trendEl = body.querySelector("#exec-trend6");
+  if (!trendEl) return; // ผู้ใช้เปลี่ยนหน้าไปแล้ว
+  const full = execDashboardModel({ ...input, attendance: [...older, ...attendance] });
+  trendEl.innerHTML = execTrendSixHtml(full.trend6) + (olderFailures.length ? '<p class="admin-chart-sub">โหลดข้อมูลย้อนหลังไม่สำเร็จ กราฟอาจแสดงไม่ครบ 6 เดือน</p>' : "");
 }
