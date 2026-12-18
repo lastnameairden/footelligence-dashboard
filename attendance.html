@@ -27,7 +27,6 @@
   <link rel="modulepreload" href="./js/athlete-windows-ui.js" />
   <link rel="modulepreload" href="./js/athlete-windows.js" />
   <link rel="modulepreload" href="./js/plan-report-data.js" />
-  <link rel="modulepreload" href="./js/curriculum-data.js" />
   <link rel="modulepreload" href="./js/admin-announcements-ui.js" />
   <link rel="modulepreload" href="./js/staff-announcements.js" />
   <link rel="modulepreload" href="./js/fitness-entry-ui.js" />
@@ -82,7 +81,7 @@
   <link rel="modulepreload" href="./js/perf-math.js" />
   <link rel="modulepreload" href="./js/injury-attendance.js" />
   <link rel="modulepreload" href="./js/screen-route.js" />
-  <!-- modulepreload:end -->
+  <!-- modulepreload:end -->
   <!-- Tailwind สร้างเป็นไฟล์ static (ดูวิธีสร้างที่ tailwind.config.js) — ต้องอยู่ท้ายสุดของ <head> (หลังทั้ง styles.css และ <style> ในหน้า)
        เพื่อให้ cascade เหมือนตอนใช้ CDN ซึ่งฉีด <style> ต่อท้ายสุดของ head เสมอ (utility เช่น px-0 ต้องทับ .btn ได้) -->
   <link rel="stylesheet" href="./css/tailwind.css" />
@@ -1961,7 +1960,7 @@
         <div class="icon-badge icon-badge-lg"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-0.15em;flex-shrink:0" aria-hidden="true" ><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1"/><path d="M9 11h6M9 15h6M9 19h3"/></svg></div>
         <div>
           <h2>Upload Training Plan</h2>
-          <p>ส่งแผนการฝึกซ้อมของวันนั้นๆ พร้อมหัวข้อตามหลักสูตร ประเภทวัน และไฟล์แผน (รูป/PDF) ที่ต้องแนบทุกครั้ง (ต้องส่งภายใน 14:00 น. ของวันนั้น)</p>
+          <p>ส่งแผนการฝึกซ้อมของวันนั้นๆ พร้อมหัวข้อหลัก จุดเน้นด้านฟิสิคอล และไฟล์แผน (รูป/PDF) ที่ต้องแนบทุกครั้ง (ต้องส่งภายใน 14:00 น. ของวันนั้น)</p>
         </div>
       </div>
 
@@ -1992,7 +1991,7 @@
             <div id="training-plan-type-segmented" class="segmented"></div>
           </div>
           <div>
-            <label class="field-label">สถานะช่วง</label>
+            <label class="field-label">Phase (ช่วงการซ้อม)</label>
             <div id="training-plan-phase-segmented" class="segmented"></div>
           </div>
 
@@ -2001,26 +2000,16 @@
             <input id="training-plan-competition-topic" type="text" class="field-input" placeholder="เช่น เตรียมทีมพบ ทีม A" />
           </div>
 
-          <!-- ตามหลักสูตร (js/curriculum-data.js): Phase + สัปดาห์ → หัวข้อของสัปดาห์นั้นถูกเลือกให้ (เปลี่ยนเองได้) -->
           <div class="sm:col-span-2">
-            <label class="field-label mb-2">Phase</label>
-            <div id="training-plan-cphase-toggle" class="chip-toggle-group"></div>
-          </div>
-          <div class="sm:col-span-2">
-            <label class="field-label">สัปดาห์ของ Phase</label>
-            <select id="training-plan-week" class="field-input"></select>
-          </div>
-          <div class="sm:col-span-2">
-            <label class="field-label">หัวข้อหลัก (Topic)</label>
+            <label class="field-label">หัวข้อหลักการฝึก (Main part)</label>
             <select id="training-plan-main-part" class="field-input">
               <option value="">-- เลือกรุ่นอายุก่อน --</option>
             </select>
-            <p id="training-plan-topic-hint" class="text-xs text-slate-500 mt-1"></p>
           </div>
 
           <div class="sm:col-span-2">
-            <label class="field-label mb-2">ประเภทวัน</label>
-            <div id="training-plan-day-type-toggle" class="chip-toggle-group"></div>
+            <label class="field-label mb-2">Physical (จุดเน้นด้านฟิสิคอล — เลือกได้หลายข้อ)</label>
+            <div id="training-plan-physical-toggle" class="chip-toggle-group"></div>
           </div>
 
           <div class="sm:col-span-2">
