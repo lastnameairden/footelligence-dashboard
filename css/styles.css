@@ -991,3 +991,27 @@ body .text-slate-500 { color: #475569; }
 .exec-done { margin: 0.6rem 0 0; font-size: 0.875rem; color: #15803d; }
 .exec-shortcuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.5rem; }
 .exec-shortcut { justify-content: center; min-height: 2.75rem; }
+
+/* การ์ดควรจับตาของผู้บริหาร (exec-dashboard.js) — ความลึกจากสีไล่ ขอบล่างหนา และเงา */
+.watch-grid { align-items: start; }
+.watch-alert { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 0.9rem; border-radius: 0.75rem; background: linear-gradient(135deg, #dc3a2e, #9b1c13); color: #fff; box-shadow: 0 6px 14px rgba(155, 28, 19, 0.3); }
+.watch-alert-icon { display: flex; align-items: center; justify-content: center; width: 2.4rem; height: 2.4rem; flex: none; border-radius: 50%; background: #fff; color: var(--danger); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
+.watch-alert-count { font-size: 1.75rem; font-weight: 700; line-height: 1; }
+.watch-heading { margin: 1rem 0 0.5rem; font-size: 0.875rem; font-weight: 600; }
+.watch-note { margin: 0.45rem 0 0; font-size: 0.75rem; color: var(--text-2); }
+.watch-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 0.6rem; }
+.watch-tile { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.55rem 0.45rem; border-radius: 0.75rem; border: 1px solid; border-bottom-width: 4px; box-shadow: 0 5px 10px rgba(15, 23, 42, 0.12); }
+.watch-tile-bad { background: linear-gradient(180deg, #fff5f4, #f9d0cc); border-color: #e59a93; color: #7d150e; }
+.watch-tile-warn { background: linear-gradient(180deg, #fffaf0, #fbe2b4); border-color: #e3b866; color: #6b3a05; }
+.watch-tile-ok { background: linear-gradient(180deg, #f4fbf6, #c9ead4); border-color: #86c59c; color: #12522f; }
+.watch-tile-none { background: var(--surface-2); border-color: var(--border); color: var(--text-2); }
+.watch-tile-age { font-size: 0.8rem; font-weight: 600; }
+.watch-tile-pct { font-size: 1.35rem; font-weight: 700; line-height: 1.15; }
+.watch-tile-bar { width: 100%; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.75); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2); overflow: hidden; }
+.watch-tile-bar span { display: block; height: 100%; border-radius: 99px; background: currentColor; }
+.watch-tile-change { font-size: 0.7rem; }
+.watch-coach { display: flex; align-items: center; gap: 0.6rem; padding: 0.25rem 0; font-size: 0.85rem; }
+.watch-coach-name { width: 5.5rem; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.watch-track { flex: 1; height: 0.9rem; border-radius: 99px; background: var(--surface-2); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.22); overflow: hidden; }
+.watch-fill { display: block; height: 100%; border-radius: 99px; background: linear-gradient(180deg, #e9a93c, #a9640a); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
+.watch-coach-count { width: 4.5rem; flex: none; text-align: right; }

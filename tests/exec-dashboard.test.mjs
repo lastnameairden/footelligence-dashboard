@@ -85,3 +85,16 @@ test("exec dashboard: 30-day trend only covers the window and html escapes names
   assert.equal(html.includes("T<h1>"), false);
   assert.ok(html.includes("<svg"));
 });
+
+test("exec dashboard: watch card draws age tiles with change from last month and late-plan bars", () => {
+  const attendance = [rec("p1", "2026-09-02", "A"), rec("p4", "2026-09-02", "A"), rec("p1", "2026-10-02", "A"), rec("p4", "2026-10-02", "ลา")];
+  const plans = [plan("2026-10-05", "โค้ชเอ", ["U15"], true), plan("2026-10-06", "โค้ชเอ", ["U15"], true), plan("2026-10-07", "โค้ชเอ", ["U15"], false), plan("2026-10-07", "โค้ชเอ", ["U15"], false), plan("2026-10-08", "โค้ชบี", ["U16"], true), plan("2026-10-09", "โค้ชบี", ["U16"], true)];
+  const m = execDashboardModel({ today, players, attendance, plans });
+  assert.deepEqual([m.groups[1].pct, m.groups[1].prevPct], [0, 100]);
+  const html = execDashboardHtml(m, { team: "T", monthLabel: "x" });
+  assert.ok(html.includes("watch-tile-bad"), "0% is below the warning level");
+  assert.ok(html.includes("watch-tile-ok"), "passing groups are shown too");
+  assert.ok(html.includes("▼ 100"));
+  assert.ok(html.indexOf("สาย 2/2") < html.indexOf("สาย 2/4"), "highest late share first");
+  assert.equal(html.includes("watch-alert"), false, "no severe injury, no alert band");
+});

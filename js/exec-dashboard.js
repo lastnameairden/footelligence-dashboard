@@ -5,6 +5,7 @@ import { computeAvgScore, escapeHtml, isReportLate, isTrainingPlanLate, todayBan
 import { ageGroupsOf } from "./player-gallery.js";
 import { addDaysToDate, addMonthsToMonth } from "./coach-meetings.js";
 import { ATTENDED_CODES, isInjuryActive } from "./admin-home.js";
+import { icon } from "./icons.js";
 import { monthShortLabel } from "./injury-period.js";
 import { completion, roundLabel, roundState, testsForRound } from "./fitness-calc.js";
 import { CURRICULUM_PHASES, CURRICULUM_WEEKS_PER_PHASE, EXEC_THRESHOLDS, PHASE_START_DATES } from "./exec-config.js";
@@ -136,6 +137,7 @@ export function execDashboardModel({ today, players = [], attendance = [], plans
       ageGroup: g,
       players: players.filter((p) => p.ageGroup === g).length,
       pct: a.pct,
+      prevPct: attendanceStats(prevRecords.filter((r) => groupOf.get(r.playerId) === g)).pct,
       score: a.score,
       plan: planStats(monthPlans.filter((p) => (p.ageGroups || []).includes(g))),
       match: tally(monthMatches.filter((m) => m.ageGroup === g)),
@@ -168,9 +170,9 @@ export function execDashboardModel({ today, players = [], attendance = [], plans
   }
 
   const watch = [
-    ...severeActive.length ? [{ tone: "bad", tag: "บาดเจ็บ", text: `นักกีฬาบาดเจ็บรุนแรง ${severeActive.length} ราย` }] : [],
-    ...groups.filter((g) => g.pct !== null && g.pct < WATCH_ATTENDANCE_PCT).map((g) => ({ tone: "warn", tag: "รุ่น", text: `${g.ageGroup} เข้าซ้อมเดือนนี้ ${g.pct}% (ต่ำกว่า ${WATCH_ATTENDANCE_PCT}%)` })),
-    ...[...coachLate.values()].filter((c) => c.late >= WATCH_LATE_PLANS).sort((a, b) => b.late - a.late).map((c) => ({ tone: "warn", tag: "โค้ช", text: `${c.name} ส่งแผนสาย ${c.late} ครั้งจาก ${c.total}` }))
+    ...severeActive.length ? [{ tone: "bad", tag: "บาดเจ็บ", kind: "injury", count: severeActive.length, text: `นักกีฬาบาดเจ็บรุนแรง ${severeActive.length} ราย` }] : [],
+    ...groups.filter((g) => g.pct !== null && g.pct < WATCH_ATTENDANCE_PCT).map((g) => ({ tone: "warn", tag: "รุ่น", kind: "group", text: `${g.ageGroup} เข้าซ้อมเดือนนี้ ${g.pct}% (ต่ำกว่า ${WATCH_ATTENDANCE_PCT}%)` })),
+    ...[...coachLate.values()].filter((c) => c.late >= WATCH_LATE_PLANS).sort((a, b) => b.late - a.late).map((c) => ({ tone: "warn", tag: "โค้ช", kind: "coach", name: c.name, late: c.late, total: c.total, text: `${c.name} ส่งแผนสาย ${c.late} ครั้งจาก ${c.total}` }))
   ];
 
   const kpis = {
@@ -351,9 +353,49 @@ function groupsHtml(groups) {
 }
 
 const WATCH_BADGE = { bad: "badge-danger", warn: "badge-warning" };
-function watchHtml(watch) {
-  if (watch.length === 0) return '<p class="text-sm text-slate-500">เดือนนี้ไม่มีเรื่องที่ต้องจับตา</p>';
-  return watch.map((w) => `<div class="exec-row"><span>${escapeHtml(w.text)}</span><span class="badge ${WATCH_BADGE[w.tone]}">${escapeHtml(w.tag)}</span></div>`).join("");
+// ช่องสีรายรุ่น: แดง = ต่ำกว่าเกณฑ์เตือน · เหลือง = ต่ำกว่าเกณฑ์จับตา · เขียว = ผ่าน — ลูกศรเทียบกับเดือนก่อน
+function groupTile(g) {
+  const tone = g.pct === null ? "none" : g.pct < EXEC_THRESHOLDS.attendance.warn ? "bad" : g.pct < WATCH_ATTENDANCE_PCT ? "warn" : "ok";
+  const delta = g.pct === null || g.prevPct === null || g.prevPct === undefined ? null : g.pct - g.prevPct;
+  const change = delta === null ? "ไม่มีเดือนก่อน" : delta === 0 ? "เท่าเดิม" : `${delta > 0 ? "▲" : "▼"} ${Math.abs(delta)}`;
+  return `<div class="watch-tile watch-tile-${tone}">
+    <span class="watch-tile-age">${escapeHtml(g.ageGroup)}</span>
+    <span class="watch-tile-pct">${pctText(g.pct)}</span>
+    <span class="watch-tile-bar"><span style="width:${g.pct ?? 0}%"></span></span>
+    <span class="watch-tile-change">${change}</span>
+  </div>`;
+}
+
+// แถบสัดส่วน: ส่วนสี = ครั้งที่ส่งแผนสาย จากแผนที่ส่งทั้งหมดของเดือน — เรียงจากสัดส่วนมากไปน้อย
+function lateCoachesHtml(items) {
+  return [...items]
+    .sort((a, b) => b.late / b.total - a.late / a.total || b.late - a.late)
+    .map(
+      (c) => `<div class="watch-coach"><span class="watch-coach-name">${escapeHtml(c.name)}</span>
+        <span class="watch-track"><span class="watch-fill" style="width:${Math.round((c.late / c.total) * 100)}%"></span></span>
+        <span class="watch-coach-count">สาย ${c.late}/${c.total}</span></div>`
+    )
+    .join("");
+}
+
+function watchHtml(watch, groups = []) {
+  const injury = watch.find((w) => w.kind === "injury");
+  const coaches = watch.filter((w) => w.kind === "coach");
+  const others = watch.filter((w) => !["injury", "group", "coach"].includes(w.kind));
+  const parts = [];
+  if (watch.length === 0) parts.push('<p class="text-sm text-slate-500">เดือนนี้ไม่มีเรื่องที่ต้องจับตา</p>');
+  if (injury) {
+    parts.push(`<div class="watch-alert"><span class="watch-alert-icon">${icon("heart-pulse")}</span><span class="watch-alert-count">${injury.count}</span><span>นักกีฬาบาดเจ็บรุนแรง</span></div>`);
+  }
+  if (groups.length > 0) {
+    parts.push(`<p class="watch-heading">การเข้าซ้อมรายรุ่น (เดือนนี้)</p><div class="watch-tiles">${groups.map(groupTile).join("")}</div>
+      <p class="watch-note">แดง ต่ำกว่า ${EXEC_THRESHOLDS.attendance.warn}% · เหลือง ${EXEC_THRESHOLDS.attendance.warn}–${WATCH_ATTENDANCE_PCT - 1}% · เขียว ${WATCH_ATTENDANCE_PCT}% ขึ้นไป · ▲▼ เทียบเดือนก่อน</p>`);
+  }
+  if (coaches.length > 0) {
+    parts.push(`<p class="watch-heading">โค้ชที่ส่งแผนสาย</p>${lateCoachesHtml(coaches)}<p class="watch-note">ส่วนสี = ครั้งที่สาย · ทั้งแถบ = แผนที่ส่งทั้งหมด</p>`);
+  }
+  parts.push(...others.map((w) => `<div class="exec-row"><span>${escapeHtml(w.text)}</span><span class="badge ${WATCH_BADGE[w.tone]}">${escapeHtml(w.tag)}</span></div>`));
+  return parts.join("");
 }
 
 const RESULT_BADGE = { ชนะ: "badge-success", แพ้: "badge-danger" };
@@ -394,8 +436,8 @@ export function execDashboardHtml(model, { team = "", teamLogo = "", monthLabel 
           <p class="exec-legend"><span class="exec-legend-att">เข้าซ้อม ${pctText(k.attendance.pct)}</span><span class="exec-legend-score">คะแนนเฉลี่ย ${k.score.value === null ? "-" : `${k.score.value} / 4`} (แสดงเป็น % ของเต็ม)</span></p>
         </div>
         <div class="card card-pad admin-chart-card"><h4 class="admin-chart-title">เปรียบเทียบรุ่นอายุ (เดือนนี้)</h4>${groupsHtml(model.groups)}</div>
-        <div class="admin-chart-grid">
-          <div class="card card-pad admin-chart-card"><h4 class="admin-chart-title">ควรจับตา</h4>${watchHtml(model.watch)}</div>
+        <div class="admin-chart-grid watch-grid">
+          <div class="card card-pad admin-chart-card"><h4 class="admin-chart-title">ควรจับตา</h4>${watchHtml(model.watch, model.groups)}</div>
           <div class="card card-pad admin-chart-card"><h4 class="admin-chart-title">ผลแข่งล่าสุด</h4>${matchesHtml(model.recentMatches)}</div>
         </div>
       </div>
