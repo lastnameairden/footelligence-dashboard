@@ -92,7 +92,7 @@ import { mainPartChoices } from "./training-plan-topics.js";
 import { describeUse, duplicateFields, otherUses, sha256Hex } from "./plan-files.js";
 import { initPlanHashBackfill } from "./plan-hash-backfill-ui.js";
 import { COACH_MENU, childMatchesScreen, menuItem, menuKeyForScreen } from "./coach-menu.js";
-import { STAFF_UNFILTERED_SCREENS, staffMenuFor } from "./staff-menu.js";
+import { staffMenuFor } from "./staff-menu.js";
 import { ADMIN_TEAM_MENU } from "./admin-menu.js";
 import { EXEC_TEAM_MENU } from "./exec-menu.js";
 import { toolGroupsFor } from "./admin-tools.js";
@@ -101,7 +101,7 @@ import { initAdminHome, showAdminHome } from "./admin-home-ui.js";
 import { COACH_CERTIFICATES, coachCardHtml, coachMiniAvatarHtml, parseCoachPersonal, splitCertificates } from "./coach-card.js";
 import { initCoachPersonal, showCoachPersonal } from "./coach-personal-ui.js";
 import { ageGroupRows, coachDetailHtml } from "./coach-profile.js";
-import { ageGroupsForFilter, matchesAgeFilter, validFilter } from "./age-filter.js";
+import { AGE_FILTER_SCREENS, ageGroupsForFilter, matchesAgeFilter, validFilter } from "./age-filter.js";
 import { initPhysical, showAthleteResults, showInstruction, showTestingForm } from "./physical-ui.js";
 import { initProfile, showProfile } from "./coach-profile-ui.js";
 import { initPlayerDetailProgress, showPlayerProgress } from "./player-detail-ui.js";
@@ -3980,8 +3980,7 @@ async function enterTeamSpace(team, mode, landing = () => openStaffHome()) {
 }
 
 function renderStaffFilter() {
-  // Home ของแอดมินมีกราฟตามรุ่นอายุ จึงแสดงตัวกรองด้วย (Home ของทีมหลังบ้านเป็นประกาศ ไม่แยกรุ่น)
-  const show = teamSpace() && staffTeamAgeGroups.length > 0 && currentScreenKey() !== "team-events" && (adminSpace() || execSpace() || !STAFF_UNFILTERED_SCREENS.includes(currentScreenKey()));
+  const show = teamSpace() && staffTeamAgeGroups.length > 0 && AGE_FILTER_SCREENS.includes(currentScreenKey());
   staffFilterNav.classList.toggle("hidden", !show);
   if (!show) {
     staffFilterInner.innerHTML = "";
@@ -4080,14 +4079,14 @@ function openStaffHome() {
   staffHomeSection.classList.remove("hidden");
   staffHomeSubtitle.textContent = execSpace() ? "ข้อความจากผู้ดูแลระบบและภาพรวมของทีมวันนี้" : adminSpace() ? "ภาพรวมของทีมวันนี้และงานที่รอตรวจ" : "แจ้งเตือนจากผู้ดูแลระบบและงานที่รอตรวจ";
   if (adminSpace()) {
-    showAdminHome(staffHomeBody, { team: myTeam, ageGroup: staffAgeFilter });
+    showAdminHome(staffHomeBody, { team: myTeam });
     return;
   }
   // ผู้บริหาร: ข้อความจากผู้ดูแลระบบ (กด "ทำเครื่องหมายว่าอ่านแล้ว" ได้เหมือนหน้าสรุปเดิม) + ภาพรวมทีมวันนี้และกราฟ ตามตัวกรองรุ่นอายุ
   if (execSpace()) {
     staffHomeBody.innerHTML = '<div id="exec-home-notes" class="space-y-3"></div><div id="exec-home-overview" class="space-y-4"></div>';
     loadExecutiveNotes(myTeam, staffHomeBody.querySelector("#exec-home-notes"));
-    showAdminHome(staffHomeBody.querySelector("#exec-home-overview"), { team: myTeam, ageGroup: staffAgeFilter, executive: true });
+    showAdminHome(staffHomeBody.querySelector("#exec-home-overview"), { team: myTeam, executive: true });
     return;
   }
   showStaffHome(staffHomeBody, { team: myTeam, uid: auth.currentUser.uid, canMeetings: staffCan(currentStaffPerms, "meetings") });
@@ -7489,7 +7488,8 @@ trainingPlanForm.addEventListener("submit", async (e) => {
 // จึงเห็นรายงานของโค้ชคนอื่นปนกันได้) myAgeGroups.length > 0 = รู้ตัวโค้ชแน่ชัดแล้ว (โค้ชจริงล็อกอินเอง หรือผู้ดูแลระบบสวมบทบาทเจาะจงคนใดคนหนึ่ง)
 // โหมด "จัดการทีมนี้" แบบกว้าง (myAgeGroups ว่าง) ยังเห็นรายงานของทุกโค้ชในทีมเหมือนเดิม
 function filterByMyCoachName(reports) {
-  return myAgeGroups.length > 0 ? reports.filter((r) => r.coachName === myCoachName) : reports;
+  // หน้าทีม: myAgeGroups มาจากปุ่มกรองรุ่น ไม่ได้บอกว่าเป็นโค้ชคนไหน (รายงานไม่แยกรุ่น) จึงต้องเห็นทุกรายงาน
+  return !teamSpace() && myAgeGroups.length > 0 ? reports.filter((r) => r.coachName === myCoachName) : reports;
 }
 
 // ---------- รายงานการฝึกซ้อม: ข้อความช่วงเวลา ----------

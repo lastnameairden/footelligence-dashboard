@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { STAFF_MENU, STAFF_UNFILTERED_SCREENS, staffMenuFor } from "../js/staff-menu.js";
+import { STAFF_MENU, staffMenuFor } from "../js/staff-menu.js";
 import { COACH_MENU, menuItem, menuKeyForScreen } from "../js/coach-menu.js";
-import { ageGroupsForFilter, matchesAgeFilter, validFilter } from "../js/age-filter.js";
+import { AGE_FILTER_SCREENS, ageGroupsForFilter, matchesAgeFilter, validFilter } from "../js/age-filter.js";
 import { COACH_SCREEN_KEYS } from "../js/screen-route.js";
 import { ADMIN_TEAM_MENU } from "../js/admin-menu.js";
 import { hasAdminTools, toolGroupsFor, toolsMenuItem } from "../js/admin-tools.js";
@@ -53,7 +53,6 @@ test("menuKeyForScreen / menuItem take an explicit menu and still default to the
   assert.equal(menuKeyForScreen("staff-coaches", COACH_MENU), null);
   assert.equal(menuItem("meeting", STAFF_MENU).screen, "staff-meeting");
   assert.equal(menuItem("meeting").screen, "meeting-menu");
-  assert.deepEqual(STAFF_UNFILTERED_SCREENS, ["staff-home", "team-events"]);
 });
 
 test("age filter: '' means all groups, a group maps to the coach-side myAgeGroups shape", () => {
@@ -131,4 +130,11 @@ test("executive menu: ten read-only items, Dashboard after Home, no Tools, only 
   for (const s of editing) assert.equal(seen.has(s), false, `${s} is a coach editing screen`);
   assert.equal(EXEC_TEAM_MENU.find((m) => m.key === "evaluation").screen, "athlete-results");
   assert.equal(menuKeyForScreen("team-dashboard", EXEC_TEAM_MENU), "dashboard");
+});
+
+test("age filter buttons only on pages whose data is filtered by age group", () => {
+  for (const s of ["players", "staff-coaches", "attendance-grid", "plan-data", "injury-results", "staff-meeting"]) assert.ok(AGE_FILTER_SCREENS.includes(s), s);
+  for (const s of ["staff-home", "team-dashboard", "report-data", "report", "plan", "training-plan", "match-data", "evaluation", "injury-menu", "staff-tools", "team-events", "player-detail", "match-sheet", "approvals", "coaches"]) {
+    assert.equal(AGE_FILTER_SCREENS.includes(s), false, s);
+  }
 });

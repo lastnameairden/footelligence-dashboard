@@ -41,7 +41,9 @@ function fillSelect(select, options, keep) {
 // ---------- Instruction ----------
 export async function showInstruction() {
   const select = el("physical-instruction-age");
-  const groups = (await groupsToShow().catch(() => api.ageGroups())).filter((g) => ageNumberOf(g) !== null);
+  // หน้าทีมไม่มีปุ่มกรองรุ่นในหน้านี้ จึงไม่ใช้รุ่นที่เลือกค้างจากหน้าอื่น
+  const all = api.ageLocked?.() ? loadPool().then(ageGroupsOf) : groupsToShow();
+  const groups = (await all.catch(() => api.ageGroups())).filter((g) => ageNumberOf(g) !== null);
   fillSelect(select, [{ value: "", label: "ทุกรุ่น" }, ...groups.map((g) => ({ value: g, label: g }))], select.value);
   renderInstruction();
 }

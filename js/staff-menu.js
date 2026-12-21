@@ -38,6 +38,3 @@ export function staffMenuFor(perms) {
   // เมนู Tools: เครื่องมือผู้ดูแลที่ทีมหลังบ้านมีสิทธิ์ (อนุมัติโค้ช พิมพ์สรุป สมุดพก ฯลฯ) — ไม่มีสิทธิ์เครื่องมือใดเลยก็ไม่แสดงเมนูนี้
   return hasAdminTools(perms) ? [...items, toolsMenuItem(false)] : items;
 }
-
-// หน้าจอที่ไม่นับว่าเป็น "ข้อมูลรายรุ่น" — ไม่แสดงตัวกรองรุ่นอายุ
-export const STAFF_UNFILTERED_SCREENS = ["staff-home", "team-events"];

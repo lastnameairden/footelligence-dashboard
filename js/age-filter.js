@@ -12,3 +12,11 @@ export const ageGroupsForFilter = (value) => (value ? [value] : []);
 export function matchesAgeFilter(ageGroups, value) {
   return !value || (Array.isArray(ageGroups) && ageGroups.includes(value));
 }
+
+// หน้าจอของหน้าทีมที่ตัวกรองรุ่นอายุมีผลกับข้อมูลจริง (คีย์ตาม ROUTE_SCREENS ใน attendance.js)
+// หน้าอื่น (Home, Dashboard, หน้าเมนู, ฟอร์มส่งแผน/รายงาน, หน้ารายการเดียว, เครื่องมือที่ไม่ผูกกับทีม) ไม่แสดงปุ่มรุ่นอายุ
+export const AGE_FILTER_SCREENS = [
+  "staff-coaches", "players", "attendance-grid", "checkin", "plan-data", "match-history", "match-form",
+  "athlete-results", "physical-form", "fitness", "footelligence-test", "injury", "injury-results",
+  "staff-meeting", "development", "print", "progress", "player-audit"
+];
