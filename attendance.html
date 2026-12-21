@@ -28,6 +28,7 @@
   <link rel="modulepreload" href="./js/athlete-windows-ui.js" />
   <link rel="modulepreload" href="./js/athlete-windows.js" />
   <link rel="modulepreload" href="./js/plan-report-data.js" />
+  <link rel="modulepreload" href="./js/plan-files.js" />
   <link rel="modulepreload" href="./js/admin-announcements-ui.js" />
   <link rel="modulepreload" href="./js/staff-announcements.js" />
   <link rel="modulepreload" href="./js/fitness-entry-ui.js" />
@@ -46,6 +47,7 @@
   <link rel="modulepreload" href="./js/player-gallery.js" />
   <link rel="modulepreload" href="./js/print-sheet.js" />
   <link rel="modulepreload" href="./js/training-plan-topics.js" />
+  <link rel="modulepreload" href="./js/plan-hash-backfill-ui.js" />
   <link rel="modulepreload" href="./js/coach-menu.js" />
   <link rel="modulepreload" href="./js/staff-menu.js" />
   <link rel="modulepreload" href="./js/staff-perms.js" />
@@ -83,7 +85,7 @@
   <link rel="modulepreload" href="./js/perf-math.js" />
   <link rel="modulepreload" href="./js/injury-attendance.js" />
   <link rel="modulepreload" href="./js/screen-route.js" />
-  <!-- modulepreload:end -->
+  <!-- modulepreload:end -->
   <!-- Tailwind สร้างเป็นไฟล์ static (ดูวิธีสร้างที่ tailwind.config.js) — ต้องอยู่ท้ายสุดของ <head> (หลังทั้ง styles.css และ <style> ในหน้า)
        เพื่อให้ cascade เหมือนตอนใช้ CDN ซึ่งฉีด <style> ต่อท้ายสุดของ head เสมอ (utility เช่น px-0 ต้องทับ .btn ได้) -->
   <link rel="stylesheet" href="./css/tailwind.css" />
@@ -1339,6 +1341,7 @@
         <p id="plan-data-status" class="text-sm text-slate-500"></p>
       </div>
       <div id="plan-data-body"></div>
+      <div id="plan-hash-backfill" class="hidden"></div>
     </section>
 
     <!-- Training Report Data: ประวัติรายงานการฝึกซ้อมย้อนหลังรายเดือน -->
@@ -2024,6 +2027,15 @@
           <div class="sm:col-span-2">
             <label class="field-label">หมายเหตุ (ถ้ามี)</label>
             <textarea id="training-plan-notes" rows="3" class="field-input" placeholder="เช่น เหตุผลที่ส่งแผนช้า หรือรายละเอียดเพิ่มเติม"></textarea>
+          </div>
+
+          <div id="training-plan-duplicate" class="hidden sm:col-span-2 card card-warning card-pad space-y-2">
+            <p class="font-semibold text-slate-900">ไฟล์นี้เคยส่งแล้ว</p>
+            <ul id="training-plan-duplicate-list" class="text-sm text-slate-600 space-y-1"></ul>
+            <div class="flex flex-wrap justify-end gap-2">
+              <button type="button" id="training-plan-duplicate-cancel" class="btn btn-secondary">ยกเลิก</button>
+              <button type="button" id="training-plan-duplicate-continue" class="btn btn-primary">ส่งต่อ และติดป้าย "ไฟล์ซ้ำ"</button>
+            </div>
           </div>
 
           <div class="sm:col-span-2 flex items-center gap-4">

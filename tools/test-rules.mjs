@@ -133,6 +133,24 @@ for (const uid of ["admin", "coachK", "pending", "stranger"]) {
 // ยังไม่แยกทีมในชั้น Storage (ขั้นถัดไป) — บันทึกไว้ให้เห็นว่าทำได้อยู่
 await expect("known gap", "coach opens another team's file when the exact path is known", true, url("coachK", FILES.playerPhotoT));
 
+// ---------- ดัชนีไฟล์แผนซ้ำ (planFileHashes) ----------
+const uses = (uid) => db(uid).collection("planFileHashes/h1/uses");
+const G4 = "plan file hashes";
+const entry = (team) => ({ team, date: "2026-12-14", fileName: "w.pdf", coachName: "c", submittedAt: new Date() });
+await expect(G4, "coach lists uses of a hash that has none", true, () => uses("coachK").get());
+await expect(G4, "coach records own team's submission", true, () => uses("coachK").doc("planK").set(entry(K), { merge: true }));
+await expect(G4, "coach of another team sees that submission", true, () => uses("coachT").get());
+await expect(G4, "coach updates own team's entry", true, () => uses("coachK").doc("planK").set({ team: K, date: "2026-12-15" }, { merge: true }));
+await expect(G4, "coach writes an entry in another team's name", false, () => uses("coachT").doc("planX").set(entry(K)));
+await expect(G4, "coach takes over another team's entry", false, () => uses("coachT").doc("planK").set(entry(T)));
+await expect(G4, "coach adds unexpected fields", false, () => uses("coachK").doc("planZ").set({ ...entry(K), note: "x" }));
+await expect(G4, "coach deletes another team's entry", false, () => uses("coachT").doc("planK").delete());
+await expect(G4, "coach deletes own team's entry", true, () => uses("coachK").doc("planK").delete());
+await expect(G4, "admin backfills an entry for any team", true, () => uses("admin").doc("planT").set(entry(T), { merge: true }));
+await expect(G4, "staff(view) reads entries", true, () => uses("staffView").get());
+for (const uid of ["execK", "staffMeet", "pending", "stranger", "nobody"]) await expect(G4, `${uid} reads entries`, false, () => uses(uid).get());
+await expect(G4, "coach cannot read other teams' plans", false, () => db("coachK").collection("trainingPlans").where("team", "==", T).get());
+
 await env.cleanup();
 
 const failed = results.filter((r) => !r.ok);

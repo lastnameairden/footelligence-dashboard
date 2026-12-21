@@ -1,6 +1,7 @@
 // ตาราง Training Plan Data (ประวัติการอัปโหลดแผน) และประวัติรายงานการฝึกซ้อม (Training Report / Training Report Data) — ตรรกะล้วนๆ + สร้าง HTML เป็นสตริง
 // (ไม่พึ่ง DOM/Firebase เพื่อเทสต์ใน Node ได้) ข้อมูลมาจาก trainingPlans และ trainingReports เดิม ไม่มีฟิลด์ใหม่
 import { addMonthsToMonth, thaiMonthLabel } from "./coach-meetings.js";
+import { duplicateSummary } from "./plan-files.js";
 import { escapeHtml, safeHttpUrl } from "./ui-utils.js";
 
 const THAI_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
@@ -67,13 +68,16 @@ export function planDataHtml(groups, { statusHtml, canEdit = true }) {
         .map((p) => {
           const file = safeHttpUrl(p.fileUrl);
           const topic = p.competitionTopic ? `<div class="text-xs text-slate-500">${escapeHtml(p.competitionTopic)}</div>` : "";
+          const duplicate = p.duplicateFile
+            ? `<div><span class="badge badge-warning">ไฟล์ซ้ำ</span></div><div class="text-xs text-slate-500">${escapeHtml(duplicateSummary(p.duplicateOf))}</div>`
+            : "";
           const actions = canEdit
             ? `<button type="button" class="btn btn-secondary btn-sm" data-plan-edit="${escapeHtml(p.id)}">แก้ไข</button> <button type="button" class="btn btn-danger-soft btn-sm" data-plan-delete="${escapeHtml(p.id)}">ลบ</button>`
             : "";
           return `<tr>
             <td class="emphasis">${escapeHtml(shortDate(p.date))}</td>
             <td>${escapeHtml(submittedLabel(p))}</td>
-            <td>${file ? `<a href="${file}" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline">เปิดไฟล์</a>` : "-"}</td>
+            <td>${file ? `<a href="${file}" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline">เปิดไฟล์</a>` : "-"}${duplicate}</td>
             <td>${escapeHtml(p.coachName ?? "-")}</td>
             <td>${escapeHtml((p.ageGroups || []).join(", ") || "-")}</td>
             <td>${escapeHtml(p.playerGroup ?? "-")}</td>

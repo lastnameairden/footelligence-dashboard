@@ -89,6 +89,8 @@ import { initMatchData, showMatchForm, showMatchHistory } from "./match-data-ui.
 import { addMonthsToMonth, thaiMonthLabel } from "./coach-meetings.js";
 import { filterPlans, filterReportsByMonths, groupByMonth, monthOptionsOf, monthsBack, planAgeGroupsOf, planDataHtml, reportHistoryHtml } from "./plan-report-data.js";
 import { mainPartChoices } from "./training-plan-topics.js";
+import { describeUse, duplicateFields, otherUses, sha256Hex } from "./plan-files.js";
+import { initPlanHashBackfill } from "./plan-hash-backfill-ui.js";
 import { COACH_MENU, childMatchesScreen, menuItem, menuKeyForScreen } from "./coach-menu.js";
 import { STAFF_UNFILTERED_SCREENS, staffMenuFor } from "./staff-menu.js";
 import { ADMIN_TEAM_MENU } from "./admin-menu.js";
@@ -6874,6 +6876,48 @@ let trainingPlanExistingFileUrl = null;
 let trainingPlanExistingFileName = null;
 let trainingPlanExistingFilePath = null;
 let trainingPlanRemoveExistingFile = false;
+let trainingPlanExistingFileHash = null;
+
+// ---------- เตือนไฟล์ซ้ำ (เทียบจากเนื้อหาไฟล์) ----------
+// ดัชนี planFileHashes เป็นส่วนเสริม: อ่าน/เขียนไม่ได้ต้องไม่ทำให้ส่งแผนไม่ได้
+const trainingPlanDuplicateBox = document.getElementById("training-plan-duplicate");
+let answerDuplicate = null;
+function closeDuplicateWarning(sendAnyway) {
+  trainingPlanDuplicateBox.classList.add("hidden");
+  const answer = answerDuplicate;
+  answerDuplicate = null;
+  answer?.(sendAnyway);
+}
+function askDuplicate(uses) {
+  closeDuplicateWarning(false);
+  document.getElementById("training-plan-duplicate-list").innerHTML = uses.slice(0, 5).map((u) => `<li>${escapeHtml(describeUse(u))}</li>`).join("");
+  trainingPlanDuplicateBox.classList.remove("hidden");
+  trainingPlanDuplicateBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  return new Promise((resolve) => (answerDuplicate = resolve));
+}
+document.getElementById("training-plan-duplicate-cancel").addEventListener("click", () => closeDuplicateWarning(false));
+document.getElementById("training-plan-duplicate-continue").addEventListener("click", () => closeDuplicateWarning(true));
+
+async function findDuplicateUses(file, excludePlanId) {
+  let hash = null;
+  try {
+    hash = await sha256Hex(await file.arrayBuffer());
+    const snap = await getDocs(collection(db, "planFileHashes", hash, "uses"));
+    return { hash, uses: otherUses(snap.docs.map((d) => ({ id: d.id, ...d.data() })), excludePlanId) };
+  } catch (err) {
+    console.warn("ตรวจไฟล์ซ้ำไม่สำเร็จ (ไม่บล็อกการส่ง):", err);
+    return { hash, uses: [] };
+  }
+}
+
+async function syncPlanFileUse(planId, { hash, oldHash, entry }) {
+  try {
+    if (oldHash && oldHash !== hash) await deleteDoc(doc(db, "planFileHashes", oldHash, "uses", planId));
+    if (hash && entry) await setDoc(doc(db, "planFileHashes", hash, "uses", planId), entry, { merge: true });
+  } catch (err) {
+    console.warn("บันทึกดัชนีไฟล์ซ้ำไม่สำเร็จ (ไม่บล็อกการทำงานหลัก):", err);
+  }
+}
 
 function renderTrainingPlanAgeGroupToggle() {
   trainingPlanAgeGroupToggleWrap.innerHTML = "";
@@ -7016,13 +7060,16 @@ function renderTrainingPlanFileStatusText() {
 
 trainingPlanMainPartSelect.addEventListener("change", updateTrainingPlanSubmitState);
 trainingPlanFileInput.addEventListener("change", () => {
+  closeDuplicateWarning(false); // เปลี่ยนไฟล์ระหว่างถาม = ยกเลิกรอบนั้น
   trainingPlanRemoveExistingFile = false;
   renderTrainingPlanFileStatus();
 });
 renderTrainingPlanFileStatus(); // ตั้งสถานะปุ่มส่ง (ปิดไว้จนกว่าจะแนบไฟล์) ตั้งแต่โหลดหน้า
 
 function stopEditTrainingPlan() {
+  closeDuplicateWarning(false);
   editingTrainingPlanId = null;
+  trainingPlanExistingFileHash = null;
   trainingPlanSavedTopic = null;
   trainingPlanForm.reset();
   trainingPlanAgeGroupsSelected = new Set();
@@ -7065,6 +7112,7 @@ function startEditTrainingPlan(plan) {
   trainingPlanExistingFileUrl = plan.fileUrl ?? null;
   trainingPlanExistingFileName = plan.fileName ?? null;
   trainingPlanExistingFilePath = plan.filePath ?? null;
+  trainingPlanExistingFileHash = plan.fileHash ?? null;
   trainingPlanRemoveExistingFile = false;
   renderTrainingPlanAgeGroupToggle();
   renderTrainingPlanMainPartOptions();
@@ -7100,6 +7148,7 @@ async function deleteTrainingPlan(plan) {
   try {
     await deleteDoc(doc(db, "trainingPlans", plan.id));
     await deleteStorageFileBestEffort(plan.filePath);
+    await syncPlanFileUse(plan.id, { hash: null, oldHash: plan.fileHash });
     if (editingTrainingPlanId === plan.id) stopEditTrainingPlan();
     trainingPlanStatus.textContent = "ลบแผนการฝึกซ้อมแล้ว";
     trainingPlanStatus.className = "text-sm text-slate-500";
@@ -7220,9 +7269,18 @@ function openTrainingPlanLanding() {
   trainingPlanMenuSection.classList.remove("hidden");
 }
 
+const planHashBackfillBox = document.getElementById("plan-hash-backfill");
+initPlanHashBackfill(planHashBackfillBox, {
+  onDone: () => {
+    invalidateCache();
+    renderTrainingPlanList();
+  }
+});
+
 function openPlanData() {
   hideAllScreens();
   planDataSection.classList.remove("hidden");
+  planHashBackfillBox.classList.toggle("hidden", !(currentIsAdmin && !isStaffSession())); // เฉพาะแอดมินหลัก
   planDataMonthSelect.value = "";
   planDataAgeSelect.value = "";
   renderTrainingPlanList();
@@ -7362,8 +7420,22 @@ trainingPlanForm.addEventListener("submit", async (e) => {
   trainingPlanSubmitting = true;
   updateTrainingPlanSubmitState();
   const oldFilePath = trainingPlanExistingFilePath;
+  const oldHash = trainingPlanExistingFileHash;
+  const oldFileName = trainingPlanExistingFileName;
+  const editingId = editingTrainingPlanId;
   try {
     if (selectedFile) {
+      trainingPlanStatus.textContent = "กำลังตรวจไฟล์ซ้ำ...";
+      trainingPlanStatus.className = "text-sm text-slate-500";
+      const { hash, uses } = await findDuplicateUses(selectedFile, editingId);
+      if (uses.length > 0) {
+        trainingPlanStatus.textContent = "ยังไม่ได้ส่ง — เลือกยกเลิกหรือส่งต่อ";
+        if (!(await askDuplicate(uses))) {
+          trainingPlanStatus.textContent = "ยกเลิกการส่งแล้ว — ยังไม่ได้บันทึก";
+          return;
+        }
+      }
+      Object.assign(payload, duplicateFields(hash, uses));
       trainingPlanStatus.textContent = "กำลังอัปโหลดไฟล์แนบ...";
       trainingPlanStatus.className = "text-sm text-slate-500";
       const uploaded = await uploadTrainingPlanFile(selectedFile, myTeam, dateStr);
@@ -7381,18 +7453,23 @@ trainingPlanForm.addEventListener("submit", async (e) => {
     trainingPlanStatus.textContent = "กำลังบันทึก...";
     trainingPlanStatus.className = "text-sm text-slate-500";
 
-    if (editingTrainingPlanId) {
-      await updateDoc(doc(db, "trainingPlans", editingTrainingPlanId), payload);
+    let planId = editingId;
+    if (editingId) {
+      await updateDoc(doc(db, "trainingPlans", editingId), payload);
       trainingPlanStatus.innerHTML = `บันทึกการแก้ไขสำเร็จ ${icon("check")}`;
       trainingPlanStatus.className = "text-sm text-emerald-600";
       stopEditTrainingPlan();
     } else {
-      await addDoc(collection(db, "trainingPlans"), { ...payload, createdAt: serverTimestamp() });
+      planId = (await addDoc(collection(db, "trainingPlans"), { ...payload, createdAt: serverTimestamp() })).id;
       stopEditTrainingPlan();
       trainingPlanDateInput.value = dateStr;
       trainingPlanStatus.innerHTML = `ส่งแผนการฝึกซ้อมสำเร็จ ${icon("check")}`;
       trainingPlanStatus.className = "text-sm text-emerald-600";
     }
+    // ดัชนีไฟล์ซ้ำ: ไฟล์ใหม่ = บันทึกครั้งส่งนี้ · แก้เฉพาะข้อมูล = อัปเดตวันที่ของรายการเดิม
+    const newHash = selectedFile ? payload.fileHash : oldHash;
+    const entry = { team: payload.team, date: payload.date, coachName: payload.coachName, fileName: selectedFile ? selectedFile.name : oldFileName };
+    await syncPlanFileUse(planId, { hash: newHash, oldHash, entry: selectedFile ? { ...entry, submittedAt: serverTimestamp() } : entry });
     // ลบไฟล์เก่าทิ้งแบบ best-effort หลังบันทึกสำเร็จแล้วเท่านั้น (เฉพาะตอนถูกแทนที่ด้วยไฟล์ใหม่ หรือถูกลบทิ้ง)
     if (oldFilePath && (selectedFile || payload.filePath === null)) {
       await deleteStorageFileBestEffort(oldFilePath);

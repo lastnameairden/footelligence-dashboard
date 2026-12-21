@@ -225,6 +225,16 @@ service cloud.firestore {
       allow delete: if canManageAll() || (canManageTeam() && ownsTeam());
     }
 
+    // ดัชนีไฟล์แผนซ้ำ: planFileHashes/{SHA-256 ของไฟล์}/uses/{planId} — โค้ชทุกทีมอ่านได้เฉพาะเมื่อรู้ hash (คือมีไฟล์เดียวกันอยู่ในมือ)
+    // จึงเห็นว่าใครเคยส่งไฟล์นั้น โดยอ่านแผนของทีมอื่นไม่ได้ · เขียน/ลบได้เฉพาะรายการของทีมตัวเอง
+    match /planFileHashes/{hash}/uses/{planId} {
+      allow read: if canViewAll() || canManageTeam();
+      allow create, update: if (canManageAll() || (canManageTeam() && request.resource.data.team == myTeam()
+                                                  && (resource == null || resource.data.team == myTeam())))
+                            && request.resource.data.keys().hasOnly(['team', 'date', 'fileName', 'coachName', 'submittedAt']);
+      allow delete: if canManageAll() || (canManageTeam() && ownsTeam());
+    }
+
     // ข้อความที่ผู้ดูแลระบบส่งถึงทีม (เช่น แจ้งนักกีฬาที่มีพัฒนาการดี หรือแจ้งปัญหาของโค้ช) — ส่งได้เฉพาะ
     // ผู้ดูแลระบบเท่านั้น โค้ช/ผู้บริหารทีมของทีมนั้นอ่านได้และแก้ไขได้แค่ทำเครื่องหมายว่าอ่านแล้ว (read: true)
     match /executiveNotes/{id} {
