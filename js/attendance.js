@@ -1471,8 +1471,6 @@ function renderCoachNav() {
   renderCoachTabs();
   document.body.classList.toggle("staff-space", viewOnlySpace());
   document.body.classList.toggle("team-space", teamSpace());
-  // ปุ่มกลับของหน้าเครื่องมือผู้ดูแล: ในหน้าทีมกลับไปเมนูเครื่องมือ ไม่ใช่ Dashboard
-  for (const btn of adminBackButtons) btn.textContent = teamSpace() ? "← กลับเมนูเครื่องมือ" : "← กลับหน้า Dashboard";
   renderStaffFilter();
 }
 
@@ -2350,9 +2348,9 @@ adminMascRoundStartBtn.addEventListener("click", async () => {
 
 // หน้าแผงควบคุมแบบการ์ด (admin-menu-section) ถูกยกเลิกไปแล้ว — ปุ่ม "← กลับหน้า Dashboard" ในแต่ละ
 // เครื่องมือของผู้ดูแลระบบจึงย้อนกลับไปหน้า Dashboard โดยตรงแทน (ซึ่งเป็นหน้าหลักของผู้ดูแลระบบอยู่แล้ว)
-// ปุ่มกลับของหน้าเครื่องมือผู้ดูแล: ในหน้าทีมกลับไปหน้าเมนู Admin/Tools ไม่ก็กลับหน้าเลือกทีมเหมือนเดิม
+// ปุ่มกลับของหน้าเครื่องมือผู้ดูแล — แสดงเฉพาะตอนไม่ได้อยู่ในหน้าทีม (ในหน้าทีมซ่อนด้วย CSS .team-space)
 for (const btn of adminBackButtons) {
-  btn.addEventListener("click", () => (teamSpace() ? openStaffTools() : goToDashboard()));
+  btn.addEventListener("click", () => goToDashboard());
 }
 
 // ล็อก/จำกัดช่องเลือกรุ่นอายุของนักกีฬาตามรุ่นที่โค้ชคนนี้รับผิดชอบ (ถ้ามีการระบุไว้ตอนลงทะเบียน)
