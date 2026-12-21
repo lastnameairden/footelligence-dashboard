@@ -4,6 +4,7 @@ import {
   filterPlans,
   filterReportsByMonths,
   groupByMonth,
+  groupReports,
   locationHtml,
   monthOptionsOf,
   monthsBack,
@@ -130,4 +131,25 @@ test("report history tables show the photo thumbnails instead of a count", () =>
     assert.match(html, /class="report-photo-thumb"/, mode);
     assert.match(html, /src="https:\/\/x\/a\.jpg"/, mode);
   }
+});
+
+test("groupReports: by date (default), by coach name, by the coach's age groups", () => {
+  const coaches = [
+    { id: "u1", name: "โค้ชบิว", ageGroups: ["U18"] },
+    { id: "u2", name: "โค้ชเบิร์ด", ageGroups: ["U16", "U9"] },
+    { id: "u3", name: "โค้ชได๋", ageGroups: [] }
+  ];
+  const rows = [
+    { id: "a", date: "2026-12-17", coachId: "u1", coachName: "โค้ชบิว" },
+    { id: "b", date: "2026-12-18", coachId: "u1", coachName: "โค้ชบิว" },
+    { id: "c", date: "2026-12-18", coachId: "u3", coachName: "โค้ชได๋" },
+    { id: "d", date: "2026-12-16", coachId: "admin", coachName: "โค้ชเบิร์ด" }
+  ];
+  const shape = (groups) => groups.map((g) => [g.title ?? g.month, g.items.map((r) => r.id).join("")]);
+  assert.deepEqual(shape(groupReports([...rows])), [["2026-12", "bcad"]]);
+  assert.deepEqual(shape(groupReports(rows, "coach", coaches)), [["โค้ชได๋", "c"], ["โค้ชบิว · U18", "ba"], ["โค้ชเบิร์ด · U9, U16", "d"]]);
+  assert.deepEqual(shape(groupReports(rows, "age", coaches)), [["รุ่น U9, U16", "d"], ["รุ่น U18", "ba"], ["ไม่ระบุรุ่น", "c"]]);
+  assert.deepEqual(shape(groupReports(rows, "age", [])), [["ไม่ระบุรุ่น", "cbad"]]);
+  assert.match(reportHistoryHtml(groupReports(rows, "age", coaches), { mode: "full" }), /รุ่น U18 · 2 รายงาน/);
+  assert.deepEqual(groupReports([], "coach", coaches), []);
 });

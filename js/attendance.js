@@ -87,7 +87,7 @@ import { initMatchDay, openMatchDay } from "./match-day-ui.js";
 import { buildAttendanceGrid, gridHtml, legendHtml } from "./attendance-grid.js";
 import { initMatchData, showMatchForm, showMatchHistory } from "./match-data-ui.js";
 import { addMonthsToMonth, thaiMonthLabel } from "./coach-meetings.js";
-import { filterPlans, filterReportsByMonths, groupByMonth, monthOptionsOf, monthsBack, planAgeGroupsOf, planDataHtml, reportHistoryHtml } from "./plan-report-data.js";
+import { filterPlans, filterReportsByMonths, groupByMonth, groupReports, monthOptionsOf, monthsBack, planAgeGroupsOf, planDataHtml, reportHistoryHtml } from "./plan-report-data.js";
 import { mainPartChoices } from "./training-plan-topics.js";
 import { describeUse, duplicateFields, otherUses, sha256Hex } from "./plan-files.js";
 import { initPlanHashBackfill } from "./plan-hash-backfill-ui.js";
@@ -180,6 +180,8 @@ const planDataStatus = document.getElementById("plan-data-status");
 const planDataBody = document.getElementById("plan-data-body");
 const reportDataSection = document.getElementById("report-data-section");
 const reportDataMonthSelect = document.getElementById("report-data-month-select");
+const reportDataSortSelect = document.getElementById("report-data-sort-select");
+const reportDataSortWrap = document.getElementById("report-data-sort-wrap");
 const reportDataStatus = document.getElementById("report-data-status");
 const reportDataBody = document.getElementById("report-data-body");
 const trainingPlanDateInput = document.getElementById("training-plan-date");
@@ -7299,15 +7301,43 @@ async function fetchMyReportsInMonths(months) {
   return filterReportsByMonths(filterByMyCoachName(all), months);
 }
 
+// หน้าทีมเรียงได้ 3 แบบ (วันที่/ชื่อโค้ช/รุ่นอายุ) · บัญชีโค้ชเห็นแต่รายงานตัวเอง จึงเรียงตามวันที่อย่างเดียว
+let reportDataRequest = 0;
+let reportDataRows = [];
+let reportDataCoaches = []; // null = โหลดข้อมูลโค้ชไม่สำเร็จ
+
+async function fetchReportCoaches() {
+  try {
+    const snap = await getDocs(query(collection(db, "coaches"), where("team", "==", myTeam)));
+    const coaches = [];
+    snap.forEach((d) => coaches.push({ id: d.id, ...d.data() }));
+    return coaches;
+  } catch (err) {
+    console.warn(err);
+    return null;
+  }
+}
+
+function showReportData() {
+  const mode = teamSpace() ? reportDataSortSelect.value : "date";
+  reportDataBody.innerHTML = reportHistoryHtml(groupReports(reportDataRows, mode, reportDataCoaches || []), { mode: "full" });
+  applyDataLabels(reportDataBody.querySelector("tbody"));
+  const noAges = mode === "age" && reportDataCoaches === null;
+  reportDataStatus.textContent = noAges ? "โหลดข้อมูลโค้ชไม่สำเร็จ จึงยังแยกตามรุ่นอายุไม่ได้" : "";
+  reportDataStatus.className = noAges ? "text-sm text-red-600" : "text-sm text-slate-500";
+}
+
 async function renderReportData() {
+  const request = ++reportDataRequest;
   const month = reportDataMonthSelect.value || thisMonthBangkok();
   reportDataStatus.textContent = "กำลังโหลด...";
   reportDataStatus.className = "text-sm text-slate-500";
   try {
-    const reports = await fetchMyReportsInMonths([month]);
-    reportDataBody.innerHTML = reportHistoryHtml(groupByMonth(reports), { mode: "full" });
-    applyDataLabels(reportDataBody.querySelector("tbody"));
-    reportDataStatus.textContent = "";
+    const [reports, coaches] = await Promise.all([fetchMyReportsInMonths([month]), teamSpace() ? fetchReportCoaches() : []]);
+    if (request !== reportDataRequest) return; // เปลี่ยนเดือนหรือสลับทีมไปแล้ว
+    reportDataRows = reports;
+    reportDataCoaches = coaches;
+    showReportData();
   } catch (err) {
     console.error(err);
     reportDataStatus.textContent = "โหลดไม่สำเร็จ: " + err.message;
@@ -7321,9 +7351,14 @@ function openReportData() {
   const thisMonth = thisMonthBangkok();
   reportDataMonthSelect.innerHTML = monthsBack(thisMonth, 12).map((m) => `<option value="${m}">${escapeHtml(thaiMonthLabel(m))}</option>`).join("");
   reportDataMonthSelect.value = thisMonth;
+  reportDataSortSelect.value = "date"; // เปิดหน้ามาเรียงตามวันที่เสมอ
+  reportDataSortWrap.classList.toggle("hidden", !teamSpace());
+  reportDataRows = [];
+  reportDataBody.innerHTML = "";
   renderReportData();
 }
 reportDataMonthSelect.addEventListener("change", renderReportData);
+reportDataSortSelect.addEventListener("change", showReportData);
 
 // กด "เปิด / แก้ไข" ที่แถวรายงาน → ไปหน้า Training Report ของวันนั้นแล้วโหลดรายงาน
 function openReportOfDate(date) {

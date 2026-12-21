@@ -47,6 +47,36 @@ export function groupByMonth(records) {
     .sort((a, b) => b.month.localeCompare(a.month));
 }
 
+// ---------- การเรียงรายงาน (Training Report Data) ----------
+const ageNumber = (g) => Number(String(g).replace(/\D/g, "")) || 0;
+const byDateThenCoach = (a, b) => String(b.date).localeCompare(String(a.date)) || String(a.coachName ?? "").localeCompare(String(b.coachName ?? ""), "th");
+
+// รุ่นของผู้ส่งรายงานตามข้อมูลโค้ชปัจจุบัน (รายงานไม่ได้เก็บรุ่น) — หาด้วย coachId ก่อน แล้วค่อยชื่อ (กรณีแอดมินส่งแทน)
+function agesOfReport(report, coaches) {
+  const withAges = coaches.filter((c) => (c.ageGroups || []).length > 0);
+  const coach = withAges.find((c) => c.id === report.coachId) ?? withAges.find((c) => c.name === report.coachName);
+  return coach ? [...coach.ageGroups].sort((a, b) => ageNumber(a) - ageNumber(b)) : [];
+}
+
+// mode "date" (ค่าเริ่มต้น) = จัดกลุ่มตามเดือนแบบเดิม · "coach" = กลุ่มละโค้ช (ก–ฮ) · "age" = กลุ่มละชุดรุ่น (น้อยไปมาก ไม่ระบุรุ่นอยู่ท้าย)
+export function groupReports(reports, mode = "date", coaches = []) {
+  if (mode !== "coach" && mode !== "age") return groupByMonth(reports);
+  const map = new Map();
+  for (const r of reports) {
+    const ages = agesOfReport(r, coaches);
+    const name = r.coachName || "-";
+    const key = mode === "coach" ? name : ages.join(", ");
+    if (!map.has(key)) {
+      const title = mode === "coach" ? [name, ages.join(", ")].filter(Boolean).join(" · ") : ages.length ? `รุ่น ${key}` : "ไม่ระบุรุ่น";
+      map.set(key, { key, title, order: ages.length ? ageNumber(ages[0]) : Infinity, items: [] });
+    }
+    map.get(key).items.push(r);
+  }
+  const groups = [...map.values()];
+  groups.sort((a, b) => (mode === "age" && a.order !== b.order ? (a.order < b.order ? -1 : 1) : a.key.localeCompare(b.key, "th", { numeric: true })));
+  return groups.map(({ title, items }) => ({ title, items: items.sort(byDateThenCoach) }));
+}
+
 // ---------- แผนการฝึกซ้อม ----------
 // plans ของรุ่นที่ดูแลถูกกรองมาก่อนแล้ว (ageGroups ของแผนเป็น array) — ที่นี่กรองตามเดือนและรุ่นที่เลือกในตาราง
 export function filterPlans(plans, { month = "", ageGroup = "" } = {}) {
@@ -156,7 +186,7 @@ export function reportHistoryHtml(groups, { mode = "compact", highlightDate = nu
             : `<tr${mark}><td class="emphasis">${escapeHtml(shortDate(r.date))}</td><td>${attend}</td><td>${escapeHtml(reportPeriodLabel(r))}</td><td>${escapeHtml(r.notes ?? "-")}</td><td>${photos}</td><td>${open}</td></tr>`;
         })
         .join("");
-      return `<tr class="match-divider"><td colspan="${cols}">${escapeHtml(thaiMonthLabel(g.month))} · ${g.items.length} รายงาน</td></tr>${rows}`;
+      return `<tr class="match-divider"><td colspan="${cols}">${escapeHtml(g.title ?? thaiMonthLabel(g.month))} · ${g.items.length} รายงาน</td></tr>${rows}`;
     })
     .join("");
   return `<div class="card table-wrap"><table class="pro-table report-history-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
