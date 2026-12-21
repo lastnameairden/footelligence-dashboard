@@ -87,6 +87,7 @@ import { buildAttendanceGrid, gridHtml, legendHtml } from "./attendance-grid.js"
 import { initMatchData, showMatchForm, showMatchHistory } from "./match-data-ui.js";
 import { addMonthsToMonth, thaiMonthLabel } from "./coach-meetings.js";
 import { filterPlans, filterReportsByMonths, groupByMonth, monthOptionsOf, monthsBack, planAgeGroupsOf, planDataHtml, reportHistoryHtml } from "./plan-report-data.js";
+import { mainPartChoices } from "./training-plan-topics.js";
 import { COACH_MENU, childMatchesScreen, menuItem, menuKeyForScreen } from "./coach-menu.js";
 import { STAFF_UNFILTERED_SCREENS, staffMenuFor } from "./staff-menu.js";
 import { ADMIN_TEAM_MENU } from "./admin-menu.js";
@@ -186,6 +187,7 @@ const trainingPlanPhaseSegmentedWrap = document.getElementById("training-plan-ph
 const trainingPlanCompetitionTopicWrap = document.getElementById("training-plan-competition-topic-wrap");
 const trainingPlanCompetitionTopicInput = document.getElementById("training-plan-competition-topic");
 const trainingPlanMainPartSelect = document.getElementById("training-plan-main-part");
+const trainingPlanMainPartHint = document.getElementById("training-plan-main-part-hint");
 const trainingPlanPhysicalToggleWrap = document.getElementById("training-plan-physical-toggle");
 const trainingPlanNotesInput = document.getElementById("training-plan-notes");
 const trainingPlanFileInput = document.getElementById("training-plan-file-input");
@@ -6831,60 +6833,7 @@ const TRAINING_PLAN_AGE_GROUPS = ["U9", "U10", "U11", "U12", "U13", "U14", "U15"
 const TRAINING_PLAN_PLAYER_GROUP_OPTIONS = ["A", "B", "ไม่ระบุ"];
 const TRAINING_PLAN_TYPE_OPTIONS = ["Player", "Goalkeeper", "Circuit training"];
 const TRAINING_PLAN_PHASE_OPTIONS = ["Learning Phase (ช่วงเรียนรู้)", "Competition Phase (ช่วงแข่งขัน)", "Rest"];
-// หัวข้อหลักการฝึก (Main part) แยกตามช่วงอายุจริงเหมือนใน Airtable — ระบบนี้รองรับ U9-U18 เท่านั้น
-// (ไม่มีรุ่น U6-U8 ในระบบ) จึงตัดชุดตัวเลือกของ U6-U8 ออก เหลือ 3 ช่วงอายุ
-const TRAINING_PLAN_MAIN_PART_BY_BRACKET = {
-  "U9-12": [
-    "Passing",
-    "Directional first touch",
-    "Support",
-    "Dribbling & Driving",
-    "Pressing",
-    "Covering & Marking",
-    "Positioning (Width&Depth)",
-    "Switching play",
-    "Finishing"
-  ],
-  "U13-14": [
-    "Structure & Switching play",
-    "Build up vs Mid block",
-    "Build up vs High pressing",
-    "Playing between the line",
-    "Zonal defense",
-    "Pressing (Trap & Trigger)",
-    "Forcing wide & Box defending",
-    "Offensive transition",
-    "Defensive transition",
-    "Attacking movement & Final third"
-  ],
-  "U15-18": [
-    "Structure & Switching play",
-    "Pressing (Trap & Trigger & Intensity)",
-    "Build up (Playing through high press)",
-    "Mid block compactness & Shifting",
-    "Defensive transition",
-    "Offensive transition",
-    "Adapting Build-up to Opponent's Shape",
-    "Verticality & Direct Penetration",
-    "Low block & Box defending",
-    "Line breaking & Third man run",
-    "Attacking in movement & Final third"
-  ]
-};
-// หัวข้อหลักเฉพาะผู้รักษาประตู — เหมือนกันทุกรุ่นอายุ (ต่างจากหัวข้อของผู้เล่นทั่วไปที่แยกตาม bracket) เพิ่มเข้าไป
-// ต่อท้ายหัวข้อของ bracket นั้นๆ เมื่อเลือกประเภทการฝึกเป็น "Goalkeeper" (ดู renderTrainingPlanMainPartOptions)
-const TRAINING_PLAN_GOALKEEPER_MAIN_PARTS = [
-  "Handling & Catching",
-  "Diving",
-  "Shot Stopping",
-  "Positioning",
-  "Angle Play",
-  "Footwork",
-  "Agility & Coordination",
-  "Mental Toughness",
-  "Decision Making",
-  "Distribution"
-];
+// หัวข้อหลักการฝึก (Main part) และหัวข้อผู้รักษาประตูอยู่ที่ training-plan-topics.js
 const TRAINING_PLAN_PHYSICAL_OPTIONS = [
   "Strength Endurance", "Explosive Strength", "Maximal Strength", "Core Strength",
   "Aerobic Capacity", "Aerobic Power", "Anaerobic Lactic", "Anaerobic Alactic",
@@ -6922,17 +6871,6 @@ let trainingPlanExistingFileName = null;
 let trainingPlanExistingFilePath = null;
 let trainingPlanRemoveExistingFile = false;
 
-// รุ่นอายุที่เลือกอาจคาบเกี่ยวหลายช่วง (bracket) — ใช้ช่วงอายุของรุ่นที่เด็กที่สุดที่เลือกไว้เป็นตัวกำหนด
-// ชุดตัวเลือก Main part ที่จะแสดง (ลดความซับซ้อนจาก Airtable ที่มีฟิลด์แยกต่อ bracket)
-function bracketForAgeGroups(ageGroupsSet) {
-  if (ageGroupsSet.size === 0) return null;
-  const nums = Array.from(ageGroupsSet).map((g) => Number(g.replace("U", "")));
-  const youngest = Math.min(...nums);
-  if (youngest <= 12) return "U9-12";
-  if (youngest <= 14) return "U13-14";
-  return "U15-18";
-}
-
 function renderTrainingPlanAgeGroupToggle() {
   trainingPlanAgeGroupToggleWrap.innerHTML = "";
   trainingPlanAgeGroupToggleWrap.appendChild(
@@ -6948,28 +6886,23 @@ function renderTrainingPlanAgeGroupToggle() {
   );
 }
 
-// อัปเดตตัวเลือกในช่อง Main part ให้ตรงกับ bracket ของรุ่นอายุที่เลือกไว้ ถ้าเปลี่ยนรุ่นอายุจนตัวเลือกเดิม
-// ไม่อยู่ในชุดใหม่แล้ว จะล้างค่าที่เลือกไว้ก่อนหน้าทิ้ง (กันไม่ให้ค่าที่บันทึกไม่ตรงกับรุ่นอายุจริง) — ถ้าเลือก
-// ประเภทการฝึกเป็น "Goalkeeper" จะเพิ่มหัวข้อเฉพาะผู้รักษาประตูต่อท้ายหัวข้อของ bracket นั้นด้วย (เหมือนกันทุกรุ่นอายุ)
+// อัปเดตตัวเลือกในช่อง Main part ตามรุ่นอายุ/ประเภทการฝึก — โค้ชผู้รักษาประตูเห็นเฉพาะหัวข้อ GK
+// ถ้าค่าที่เลือกไว้ไม่อยู่ในชุดใหม่จะถูกล้าง (หัวข้อที่บันทึกไว้ของแผนที่กำลังแก้ยังอยู่ในชุดเสมอเมื่อรุ่นอายุช่วงเดิม)
+let trainingPlanSavedTopic = null; // { mainPart, ageGroups } ของแผนที่กำลังแก้ไข
 function renderTrainingPlanMainPartOptions() {
-  const bracket = bracketForAgeGroups(trainingPlanAgeGroupsSelected);
   const currentValue = trainingPlanMainPartSelect.value;
-  if (!bracket) {
-    trainingPlanMainPartSelect.innerHTML = '<option value="">-- เลือกรุ่นอายุก่อน --</option>';
-    trainingPlanMainPartSelect.disabled = true;
-    return;
-  }
-  const options =
-    trainingPlanType === "Goalkeeper"
-      ? [...TRAINING_PLAN_MAIN_PART_BY_BRACKET[bracket], ...TRAINING_PLAN_GOALKEEPER_MAIN_PARTS]
-      : TRAINING_PLAN_MAIN_PART_BY_BRACKET[bracket];
-  trainingPlanMainPartSelect.disabled = false;
+  const choices = mainPartChoices({
+    ageGroups: trainingPlanAgeGroupsSelected,
+    trainingType: trainingPlanType,
+    gkCoach: myCoachPosition === "gk_coach",
+    saved: trainingPlanSavedTopic
+  });
+  trainingPlanMainPartSelect.disabled = choices.disabled;
   trainingPlanMainPartSelect.innerHTML =
-    `<option value="">-- เลือกหัวข้อหลัก (${bracket}) --</option>` +
-    options.map((o) => `<option value="${o}">${o}</option>`).join("");
-  if (options.includes(currentValue)) {
-    trainingPlanMainPartSelect.value = currentValue;
-  }
+    `<option value="">${choices.placeholder}</option>` +
+    choices.options.map((o) => `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join("");
+  if (choices.options.some((o) => o.value === currentValue)) trainingPlanMainPartSelect.value = currentValue;
+  updateTrainingPlanSubmitState();
 }
 
 function renderTrainingPlanPhysicalToggle() {
@@ -7040,8 +6973,10 @@ function trainingPlanCanSubmit() {
 }
 function updateTrainingPlanSubmitState() {
   const hasFile = trainingPlanCanSubmit();
-  trainingPlanSubmitBtn.disabled = trainingPlanSubmitting || !hasFile;
-  trainingPlanSubmitBtn.title = hasFile ? "" : "ต้องแนบไฟล์แผนการฝึก (รูป/PDF) ก่อนจึงจะส่งได้";
+  const hasTopic = Boolean(trainingPlanMainPartSelect.value);
+  trainingPlanSubmitBtn.disabled = trainingPlanSubmitting || !hasFile || !hasTopic;
+  trainingPlanSubmitBtn.title = !hasTopic ? "เลือกหัวข้อหลักก่อนจึงจะส่งได้" : hasFile ? "" : "ต้องแนบไฟล์แผนการฝึก (รูป/PDF) ก่อนจึงจะส่งได้";
+  trainingPlanMainPartHint.classList.toggle("hidden", hasTopic);
   trainingPlanFileStatus.classList.toggle("text-red-600", !hasFile);
   trainingPlanFileStatus.classList.toggle("text-slate-500", hasFile);
 }
@@ -7075,6 +7010,7 @@ function renderTrainingPlanFileStatusText() {
     : "ยังไม่ได้แนบไฟล์ — ต้องแนบไฟล์แผนการฝึก (รูป/PDF) ก่อนจึงจะส่งแผนได้";
 }
 
+trainingPlanMainPartSelect.addEventListener("change", updateTrainingPlanSubmitState);
 trainingPlanFileInput.addEventListener("change", () => {
   trainingPlanRemoveExistingFile = false;
   renderTrainingPlanFileStatus();
@@ -7083,10 +7019,11 @@ renderTrainingPlanFileStatus(); // ตั้งสถานะปุ่มส่
 
 function stopEditTrainingPlan() {
   editingTrainingPlanId = null;
+  trainingPlanSavedTopic = null;
   trainingPlanForm.reset();
   trainingPlanAgeGroupsSelected = new Set();
   trainingPlanPlayerGroup = null;
-  trainingPlanType = null;
+  trainingPlanType = myCoachPosition === "gk_coach" ? "Goalkeeper" : null; // โค้ชผู้รักษาประตูตั้งประเภทให้เลย เปลี่ยนได้
   trainingPlanPhase = null;
   trainingPlanPhysicalSelected = new Set();
   trainingPlanExistingFileUrl = null;
@@ -7111,6 +7048,7 @@ cancelEditTrainingPlanBtn.addEventListener("click", () => {
 
 function startEditTrainingPlan(plan) {
   editingTrainingPlanId = plan.id;
+  trainingPlanSavedTopic = { mainPart: plan.mainPart ?? null, ageGroups: plan.ageGroups || [] };
   trainingPlanDateInput.value = plan.date ?? "";
   trainingPlanAgeGroupsSelected = new Set(plan.ageGroups || []);
   trainingPlanPlayerGroup = plan.playerGroup ?? null;
@@ -7127,6 +7065,7 @@ function startEditTrainingPlan(plan) {
   renderTrainingPlanAgeGroupToggle();
   renderTrainingPlanMainPartOptions();
   trainingPlanMainPartSelect.value = plan.mainPart ?? "";
+  updateTrainingPlanSubmitState();
   renderTrainingPlanPhysicalToggle();
   renderTrainingPlanPlayerGroupSegmented();
   renderTrainingPlanTypeSegmented();
@@ -7369,6 +7308,12 @@ trainingPlanForm.addEventListener("submit", async (e) => {
   }
   if (!trainingPlanPhase) {
     trainingPlanStatus.textContent = "กรุณาเลือก Phase (ช่วงการซ้อม)";
+    trainingPlanStatus.className = "text-sm text-red-600";
+    return;
+  }
+
+  if (!trainingPlanMainPartSelect.value) {
+    trainingPlanStatus.textContent = "กรุณาเลือกหัวข้อหลักการฝึก";
     trainingPlanStatus.className = "text-sm text-red-600";
     return;
   }

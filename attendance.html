@@ -44,6 +44,7 @@
   <link rel="modulepreload" href="./js/match-sheets.js" />
   <link rel="modulepreload" href="./js/player-gallery.js" />
   <link rel="modulepreload" href="./js/print-sheet.js" />
+  <link rel="modulepreload" href="./js/training-plan-topics.js" />
   <link rel="modulepreload" href="./js/coach-menu.js" />
   <link rel="modulepreload" href="./js/staff-menu.js" />
   <link rel="modulepreload" href="./js/staff-perms.js" />
@@ -81,7 +82,7 @@
   <link rel="modulepreload" href="./js/perf-math.js" />
   <link rel="modulepreload" href="./js/injury-attendance.js" />
   <link rel="modulepreload" href="./js/screen-route.js" />
-  <!-- modulepreload:end -->
+  <!-- modulepreload:end -->
   <!-- Tailwind สร้างเป็นไฟล์ static (ดูวิธีสร้างที่ tailwind.config.js) — ต้องอยู่ท้ายสุดของ <head> (หลังทั้ง styles.css และ <style> ในหน้า)
        เพื่อให้ cascade เหมือนตอนใช้ CDN ซึ่งฉีด <style> ต่อท้ายสุดของ head เสมอ (utility เช่น px-0 ต้องทับ .btn ได้) -->
   <link rel="stylesheet" href="./css/tailwind.css" />
@@ -2001,10 +2002,11 @@
           </div>
 
           <div class="sm:col-span-2">
-            <label class="field-label">หัวข้อหลักการฝึก (Main part)</label>
+            <label class="field-label">หัวข้อหลักการฝึก (Main part) <span class="text-red-600">*</span></label>
             <select id="training-plan-main-part" class="field-input">
               <option value="">-- เลือกรุ่นอายุก่อน --</option>
             </select>
+            <p id="training-plan-main-part-hint" class="text-xs text-red-600 mt-1">กรุณาเลือกหัวข้อหลักก่อนส่ง</p>
           </div>
 
           <div class="sm:col-span-2">
