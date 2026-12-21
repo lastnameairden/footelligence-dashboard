@@ -1038,7 +1038,7 @@ body .text-slate-500 { color: #475569; }
 .coach-hero { display: flex; align-items: center; gap: 1rem; padding: 1.15rem 1.35rem; border-radius: 1.5rem; color: #fff; background: linear-gradient(120deg, #e5484d, #9b1c1c 70%, #6e1423); box-shadow: 0 12px 28px rgba(155, 28, 28, 0.28); }
 .coach-hero-text { flex: 1; min-width: 0; }
 .coach-hero-name { margin: 0.1rem 0; font-size: 1.4rem; font-weight: 600; }
-.coach-hero-line { margin: 0; font-size: 0.8125rem; opacity: 0.92; }
+.coach-hero-line { margin: 0; font-size: 0.875rem; }
 .coach-ring { flex: none; fill: none; }
 .coach-ring-track { stroke: rgba(255, 255, 255, 0.25); stroke-width: 7; }
 .coach-ring-fill { stroke: #fff; stroke-width: 7; stroke-linecap: round; animation: coach-ring 0.9s ease-out; }
@@ -1054,7 +1054,7 @@ button.coach-step { cursor: pointer; }
 button.coach-step:hover .coach-step-dot { transform: scale(1.08); }
 .coach-step-text { display: flex; flex-direction: column; min-width: 0; }
 .coach-step-title { font-weight: 600; font-size: 0.9375rem; }
-.coach-step-detail { font-size: 0.75rem; color: var(--text-2); }
+.coach-step-detail { font-size: 0.8125rem; color: var(--text-2); }
 .coach-step-done .coach-step-detail { color: var(--success); }
 .coach-step-go { padding: 0.4rem 1.1rem; border-radius: 999px; background: var(--accent); color: #fff; font-size: 0.8125rem; font-weight: 500; }
 .coach-step-line { flex: 0 1 6rem; height: 3px; margin-top: 1.6rem; border-radius: 99px; background: var(--surface-2); }
@@ -1077,7 +1077,7 @@ button.coach-step:hover .coach-step-dot { transform: scale(1.08); }
 .coach-other-meta { font-size: 0.75rem; color: var(--text-3); }
 .coach-other-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .coach-pill { border-radius: 999px; }
-.coach-chip { flex: none; padding: 0.15rem 0.65rem; border-radius: 999px; font-size: 0.72rem; white-space: nowrap; }
+.coach-chip { flex: none; padding: 0.2rem 0.7rem; border-radius: 999px; font-size: 0.8rem; white-space: nowrap; }
 .coach-chip-warn { background: var(--warning-bg); color: var(--warning); }
 .coach-chip-bad { background: var(--danger-bg); color: var(--danger); }
 .coach-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 0.75rem; }
@@ -1085,9 +1085,23 @@ button.coach-step:hover .coach-step-dot { transform: scale(1.08); }
 .coach-stat:hover { transform: translateY(-2px); }
 .coach-stat > svg { font-size: 1.25rem; color: var(--accent); }
 .coach-stat-value { font-size: 1.6rem; font-weight: 600; line-height: 1.2; }
-.coach-stat-label { font-size: 0.75rem; color: var(--text-2); }
+.coach-stat-label { font-size: 0.8125rem; color: var(--text-2); }
 .coach-shortcuts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
 .coach-shortcut { display: flex; flex-direction: column; align-items: center; gap: 0.4rem; padding: 0.8rem 0.25rem; border: 0; border-radius: 1.25rem; background: var(--surface); font: inherit; font-size: 0.8125rem; color: var(--text-1); cursor: pointer; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px rgba(15, 23, 42, 0.07); transition: transform 0.15s; }
 .coach-shortcut:hover { transform: translateY(-2px); }
 .coach-shortcut-icon { display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--accent-tint); color: var(--accent); font-size: 1.15rem; }
+/* ข้อความไม่ชนขอบการ์ดและไม่ล้นกรอบ */
+.home-card { padding: 1.25rem 1.5rem; }
+.coach-hero-text, .coach-step-text, .coach-other-text, .coach-stat { min-width: 0; overflow-wrap: break-word; }
+@media (max-width: 640px) {
+  .home-card { padding: 1rem; }
+  .coach-hero { padding: 1rem; gap: 0.75rem; }
+  .coach-hero-name { font-size: 1.2rem; }
+  /* จอแคบ: ป้ายเวลาลงไปใต้ข้อความ ให้หัวข้อได้ความกว้างเต็ม */
+  .coach-other-link { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 0.3rem; }
+  .coach-other-link > .coach-other-icon { grid-column: 1; grid-row: 1; }
+  .coach-other-link > .coach-other-text { grid-column: 2; grid-row: 1; }
+  .coach-other-link > svg { grid-column: 3; grid-row: 1; }
+  .coach-other-link > .coach-chip { grid-column: 2; grid-row: 2; justify-self: start; }
+}
 @media (prefers-reduced-motion: reduce) { .coach-ring-fill { animation: none; } .coach-stat, .coach-shortcut, .coach-step-dot { transition: none; } }

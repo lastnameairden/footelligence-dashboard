@@ -5,11 +5,15 @@ import { thaiLongDate } from "./exec-home.js";
 import { icon } from "./icons.js";
 import { escapeHtml, isPlayerFullyEvaluated, isTrainingPlanLate } from "./ui-utils.js";
 
-// งานของ "วันนี้" ของโค้ชคนนี้ — คืนเฉพาะขั้นที่เกี่ยวกับวันนี้ [{ key, state: "done"|"todo", title, detail }]
+// งานของ "วันนี้" ของโค้ชคนนี้ เรียง แผน → เช็คชื่อ → รายงาน — คืนเฉพาะขั้นที่เกี่ยวกับวันนี้ [{ key, state: "done"|"todo", title, detail }]
 // roster = นักกีฬาที่โค้ชคนนี้ดูแล, attendance = Map(playerId → { status, scores }) ของการซ้อมวันนี้
 export function todaySteps({ trainsToday = false, session = null, roster = [], attendance = new Map(), hasMyPlan = false, hasMyReport = false }) {
   const noTraining = !!session?.noTraining;
   const steps = [];
+
+  // แผนฝึกเตือนเฉพาะวันซ้อมปกติของทีมที่ไม่ได้กดว่าไม่มีซ้อม (ส่งไว้แล้วก็ขึ้นว่าส่งแล้วเสมอ)
+  if (hasMyPlan) steps.push({ key: "plan", state: "done", title: "แผนฝึกซ้อม", detail: "ส่งแล้ว" });
+  else if (trainsToday && !noTraining) steps.push({ key: "plan", state: "todo", title: "แผนฝึกซ้อม", detail: "ยังไม่ได้ส่ง" });
 
   const records = roster.map((p) => attendance.get(p.id)).filter((r) => r?.status);
   if (noTraining) {
@@ -23,10 +27,6 @@ export function todaySteps({ trainsToday = false, session = null, roster = [], a
     const detail = records.length > 0 ? `เช็คแล้ว ${records.length} จาก ${roster.length} คน` : "ยังไม่ได้เช็คชื่อ";
     steps.push({ key: "checkin", state: "todo", title: "เช็คชื่อ", detail });
   }
-
-  // แผนฝึกเตือนเฉพาะวันซ้อมปกติของทีมที่ไม่ได้กดว่าไม่มีซ้อม (ส่งไว้แล้วก็ขึ้นว่าส่งแล้วเสมอ)
-  if (hasMyPlan) steps.push({ key: "plan", state: "done", title: "แผนฝึกซ้อม", detail: "ส่งแล้ว" });
-  else if (trainsToday && !noTraining) steps.push({ key: "plan", state: "todo", title: "แผนฝึกซ้อม", detail: "ยังไม่ได้ส่ง" });
 
   if (hasMyReport) steps.push({ key: "report", state: "done", title: "รายงานการซ้อม", detail: "ส่งแล้ว" });
   else if (!noTraining) steps.push({ key: "report", state: "todo", title: "รายงานการซ้อม", detail: "ส่งหลังซ้อมเสร็จ" });

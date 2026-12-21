@@ -7,7 +7,7 @@ const scores = { technique: 3, tactic: 3, physical: 3, mental: 3 };
 const states = (steps) => steps.map((s) => `${s.key}:${s.state}`);
 
 test("todaySteps: training day with nothing done → three to-dos; rest day drops the plan", () => {
-  assert.deepEqual(states(todaySteps({ trainsToday: true, roster })), ["checkin:todo", "plan:todo", "report:todo"]);
+  assert.deepEqual(states(todaySteps({ trainsToday: true, roster })), ["plan:todo", "checkin:todo", "report:todo"]);
   assert.deepEqual(states(todaySteps({ roster })), ["checkin:todo", "report:todo"]);
 });
 
