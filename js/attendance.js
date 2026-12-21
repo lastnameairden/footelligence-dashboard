@@ -98,6 +98,7 @@ import { EXEC_TEAM_MENU } from "./exec-menu.js";
 import { toolGroupsFor } from "./admin-tools.js";
 import { initStaffHome, showStaffHome } from "./staff-home-ui.js";
 import { initAdminHome, showAdminHome } from "./admin-home-ui.js";
+import { execHeroHtml, execNotesHtml } from "./exec-home.js";
 import { COACH_CERTIFICATES, coachCardHtml, coachMiniAvatarHtml, parseCoachPersonal, splitCertificates } from "./coach-card.js";
 import { initCoachPersonal, showCoachPersonal } from "./coach-personal-ui.js";
 import { ageGroupRows, coachDetailHtml } from "./coach-profile.js";
@@ -4075,18 +4076,21 @@ for (const btn of document.querySelectorAll("[data-staff-att-nav]")) btn.addEven
 // Home ของหน้าทีม — ประกาศจากผู้ดูแลระบบ + (สิทธิ์ meetings) งาน Meeting ที่รอตรวจ (staff-home-ui.js)
 initStaffHome(staffHomeBody, () => openCoachMenuItem("meeting"));
 // Home ของแอดมิน: ภาพรวมของทีมที่เลือกวันนี้ (admin-home-ui.js) — กดการ์ดคำขอลงทะเบียน/บาดเจ็บไปหน้านั้น
-initAdminHome(staffHomeBody, (go) => (go === "approvals" ? TOOL_OPENERS.approvals() : openInjuryResults()));
+const HOME_TARGETS = { approvals: () => TOOL_OPENERS.approvals(), injury: () => openInjuryResults(), dashboard: () => openStaffDashboard(), coaches: () => openStaffCoaches(), players: () => openPlayerGallery() };
+initAdminHome(staffHomeBody, (go) => HOME_TARGETS[go]?.());
 function openStaffHome() {
   hideAllScreens();
   staffHomeSection.classList.remove("hidden");
+  staffHomeSection.querySelector(".page-heading").classList.toggle("hidden", execSpace()); // ผู้บริหารใช้แถบทีมแทนหัวเรื่อง
   staffHomeSubtitle.textContent = execSpace() ? "ข้อความจากผู้ดูแลระบบและภาพรวมของทีมวันนี้" : adminSpace() ? "ภาพรวมของทีมวันนี้และงานที่รอตรวจ" : "แจ้งเตือนจากผู้ดูแลระบบและงานที่รอตรวจ";
   if (adminSpace()) {
     showAdminHome(staffHomeBody, { team: myTeam });
     return;
   }
-  // ผู้บริหาร: ข้อความจากผู้ดูแลระบบ (กด "ทำเครื่องหมายว่าอ่านแล้ว" ได้เหมือนหน้าสรุปเดิม) + ภาพรวมทีมวันนี้และกราฟ ตามตัวกรองรุ่นอายุ
+  // ผู้บริหาร: แถบทีม → ข้อความจากผู้ดูแลระบบ (ย่อไว้) → ภาพรวมวันนี้ (exec-home.js)
   if (execSpace()) {
-    staffHomeBody.innerHTML = '<div id="exec-home-notes" class="space-y-3"></div><div id="exec-home-overview" class="space-y-4"></div>';
+    execNotesExpanded = false;
+    staffHomeBody.innerHTML = `${execHeroHtml({ team: myTeam, today: todayBangkok(), logoHtml: teamLogoFallbackHtml(myTeam) })}<div id="exec-home-notes" class="space-y-3"></div><div id="exec-home-overview" class="space-y-4"></div>`;
     loadExecutiveNotes(myTeam, staffHomeBody.querySelector("#exec-home-notes"));
     showAdminHome(staffHomeBody.querySelector("#exec-home-overview"), { team: myTeam, executive: true });
     return;
@@ -4204,6 +4208,13 @@ function executiveNoteCardHtml(n) {
           </div>`;
 }
 
+let currentExecutiveNotes = [];
+let execNotesExpanded = false;
+
+function renderExecutiveNotes() {
+  currentExecutiveNotesListEl.innerHTML = execNotesHtml(currentExecutiveNotes, { expanded: execNotesExpanded, cardsHtml: currentExecutiveNotes.map(executiveNoteCardHtml).join("") });
+}
+
 async function loadExecutiveNotes(team, listEl) {
   currentExecutiveNotesTeam = team;
   currentExecutiveNotesListEl = listEl;
@@ -4213,13 +4224,8 @@ async function loadExecutiveNotes(team, listEl) {
     const notes = [];
     snap.forEach((d) => notes.push({ id: d.id, ...d.data() }));
     notes.sort((a, b) => noteTime(b) - noteTime(a));
-
-    if (notes.length === 0) {
-      listEl.innerHTML = '<p class="text-sm text-slate-400">ยังไม่มีข้อความจากผู้ดูแลระบบ</p>';
-      return;
-    }
-
-    listEl.innerHTML = notes.map(executiveNoteCardHtml).join("");
+    currentExecutiveNotes = notes;
+    renderExecutiveNotes();
   } catch (err) {
     console.error(err);
     listEl.innerHTML = `<p class="text-sm text-red-600">โหลดข้อความไม่สำเร็จ: ${escapeHtml(err.message)}</p>`;
@@ -4239,6 +4245,11 @@ async function handleExecutiveNoteMarkRead(e) {
   }
 }
 staffHomeBody.addEventListener("click", handleExecutiveNoteMarkRead);
+staffHomeBody.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-exec-notes-toggle]")) return;
+  execNotesExpanded = !execNotesExpanded;
+  renderExecutiveNotes();
+});
 
 adminViewDashboardBtn.addEventListener("click", () => {
   const team = adminDashboardTeamSelect.value;

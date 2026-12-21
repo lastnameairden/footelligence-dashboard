@@ -4,7 +4,8 @@ import { collection, getDocs, query, where } from "https://www.gstatic.com/fireb
 import { db } from "./firebase-init.js";
 import { TEAM_TRAINING_WEEKDAYS, escapeHtml, teamDateRangeQuery, todayBangkok } from "./ui-utils.js";
 import { addDaysToDate } from "./coach-meetings.js";
-import { TREND_DAYS, adminChartsHtml, adminChartsModel, adminHomeHtml, adminHomeModel } from "./admin-home.js";
+import { DAY_KIND_LABEL, TREND_DAYS, adminChartsHtml, adminChartsModel, adminHomeHtml, adminHomeModel } from "./admin-home.js";
+import { execHomeHtml } from "./exec-home.js";
 import { meetingCardHtml } from "./staff-home-ui.js";
 
 const docsOf = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -13,7 +14,7 @@ const safely = (promise, failures, what) => promise.then(docsOf).catch((err) => 
 
 let requestId = 0;
 
-// executive = Home ของผู้บริหาร: ไม่มีการ์ดคำขอลงทะเบียน (ไม่ดึงข้อมูลนั้น) และไม่มีการ์ด Meeting
+// executive = Home ของผู้บริหาร (exec-home.js): ไม่ดึงคำขอลงทะเบียน ประวัติเช็คชื่อ (กราฟอยู่ที่ Dashboard) และ Meeting
 export async function showAdminHome(body, { team, ageGroup = "", executive = false }) {
   const id = ++requestId;
   body.innerHTML = '<p class="text-sm text-slate-400">กำลังโหลด...</p>';
@@ -32,7 +33,7 @@ export async function showAdminHome(body, { team, ageGroup = "", executive = fal
     safely(getDocs(todayOf("trainingPlans")), failures, "แผนฝึก"),
     safely(getDocs(todayOf("trainingReports")), failures, "รายงานฝึก"),
     safely(getDocs(query(collection(db, "injuryReports"), where("team", "==", team))), failures, "รายงานบาดเจ็บ"),
-    safely(getDocs(teamDateRangeQuery("attendance", team, addDaysToDate(today, -(TREND_DAYS * 2 - 1)), today)), failures, "ประวัติเช็คชื่อ"),
+    executive ? Promise.resolve([]) : safely(getDocs(teamDateRangeQuery("attendance", team, addDaysToDate(today, -(TREND_DAYS * 2 - 1)), today)), failures, "ประวัติเช็คชื่อ"),
     executive ? Promise.resolve("") : meetingCardHtml(team).catch((err) => (console.error(err), `<div class="card card-pad text-sm text-red-600">โหลดงานประชุมไม่สำเร็จ: ${escapeHtml(err.message)}</div>`))
   ]);
   if (id !== requestId) return; // เปิดหน้าอื่น/สลับทีมไปแล้ว
@@ -49,12 +50,18 @@ export async function showAdminHome(body, { team, ageGroup = "", executive = fal
     pendingApprovals: (pending ?? []).length,
     ageGroup
   });
+  const warn = failures.length ? `<div class="card card-pad text-sm text-amber-700">โหลดข้อมูลบางส่วนไม่สำเร็จ (${escapeHtml(failures.join(", "))}) ตัวเลขอาจไม่ครบ</div>` : "";
+  if (executive) {
+    body.innerHTML = `${warn}${execHomeHtml(model)}`;
+    const badge = body.parentElement?.querySelector("[data-exec-day]");
+    if (badge) badge.textContent = DAY_KIND_LABEL[model.kind];
+    return;
+  }
   const charts = adminChartsModel({ players: players ?? [], attendance: history ?? [], today, ageGroup });
-  const warn = failures.length ? `<div class="card card-pad text-sm text-amber-700">โหลดข้อมูลบางส่วนไม่สำเร็จ (${escapeHtml(failures.join(", "))}) ตัวเลขที่เกี่ยวข้องอาจไม่ครบ</div>` : "";
-  body.innerHTML = `${warn}${adminHomeHtml(model, { team, showApprovals: !executive })}${adminChartsHtml(charts)}${meeting}`;
+  body.innerHTML = `${warn}${adminHomeHtml(model, { team, showApprovals: true })}${adminChartsHtml(charts)}${meeting}`;
 }
 
-// ปุ่มบนการ์ดสรุป (data-home-go) — go = "approvals" | "injury" ผู้เรียกกำหนดว่าจะเปิดหน้าไหน
+// ปุ่มบนการ์ด (data-home-go) — go = "approvals" | "injury" | "dashboard" | "coaches" | "players" ผู้เรียกกำหนดว่าจะเปิดหน้าไหน
 export function initAdminHome(body, go) {
   body.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-home-go]");

@@ -44,6 +44,7 @@ export function adminHomeModel({ today, trainsToday = false, players: allPlayers
       coaches: groupCoaches.map((c) => c.name ?? "-"),
       playerCount: roster.length,
       checkedCount: checked,
+      attendedCount: roster.filter((p) => ATTENDED_CODES.has(String(statusByPlayer.get(p.id)))).length,
       checkin,
       plan,
       report,
