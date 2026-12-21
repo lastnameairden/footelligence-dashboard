@@ -281,6 +281,16 @@ export function computeDailyAvgScores(records, days = 30) {
 
 // เส้นแนวโน้มขนาดเล็ก (sparkline) สำหรับการ์ดสรุป — ไม่มีแกน/ตัวเลขกำกับ (มีตัวเลขสรุปแยกอยู่นอกการ์ดแล้ว)
 // สีเส้นรับจาก currentColor ของ element ที่ห่อ (ใส่ class/style กำหนดสีจากภายนอกได้ เหมือน icon())
+// วงแหวนความคืบหน้าบนแถบหัวหน้า Home (โค้ช/แอดมิน) — สีและการเคลื่อนไหวอยู่ที่คลาส .coach-ring
+const RING_LENGTH = 175.93; // เส้นรอบวงของรัศมี 28
+export function buildProgressRingSvg(done, total, text, label) {
+  return `<svg class="coach-ring" width="68" height="68" viewBox="0 0 68 68" role="img" aria-label="${escapeHtml(label)}">
+    <circle class="coach-ring-track" cx="34" cy="34" r="28"/>
+    <circle class="coach-ring-fill" cx="34" cy="34" r="28" stroke-dasharray="${RING_LENGTH}" stroke-dashoffset="${(RING_LENGTH * (1 - done / total)).toFixed(2)}" transform="rotate(-90 34 34)"/>
+    <text x="34" y="39" text-anchor="middle">${escapeHtml(text)}</text>
+  </svg>`;
+}
+
 export function buildAvgScoreSparklineSvg(points, { width = 360, height = 78 } = {}) {
   if (points.length < 2) {
     return '<p class="text-xs text-slate-400 text-center py-4">ยังไม่มีข้อมูลเพียงพอสำหรับแสดงแนวโน้ม</p>';

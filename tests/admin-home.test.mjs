@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { adminChartsHtml, adminChartsModel, adminHomeHtml, adminHomeModel, dayKind, isInjuryActive } from "../js/admin-home.js";
+import { adminChartsHtml, adminChartsModel, adminHomeHtml, adminHomeModel, dayKind, dayProgress, isInjuryActive } from "../js/admin-home.js";
 
 const players = [
   { id: "p1", ageGroup: "U13" }, { id: "p2", ageGroup: "U13" },
@@ -67,7 +67,9 @@ test("adminHomeModel: no-training and rest days require nothing; injuries and ap
 
 test("adminHomeHtml: tiles, per-group rows, escaped text, dashes on off days", () => {
   const html = adminHomeHtml(adminHomeModel({ ...base, coaches: [{ id: "c13", name: "<b>ปิ</b>", ageGroups: ["U13"] }], pendingApprovals: 1 }), { team: "THAWEE SC" });
-  assert.match(html, /ภาพรวม THAWEE SC · วันนี้/);
+  assert.match(html, /coach-hero-name">THAWEE SC</);
+  assert.match(html, /สถานะวันนี้รายรุ่น/);
+  assert.match(html, /งานวันนี้ของทุกรุ่น ครบแล้ว \d+ จาก \d+/);
   assert.match(html, /วันซ้อม/);
   assert.match(html, /&lt;b&gt;ปิ&lt;\/b&gt;/);
   assert.match(html, /ยังไม่เช็คชื่อ/);
@@ -141,4 +143,13 @@ test("adminChartsHtml: sparkline, bars per group with escaped labels, trend text
   assert.match(html, /class="admin-bar-label">U13</);
   assert.match(html, /width:100%/);
   assert.match(html, /class="admin-bar-value">100%</);
+});
+
+test("dayProgress: counts only what is due today", () => {
+  const rows = [
+    { checkin: "done", plan: "ok", report: "missing" },
+    { checkin: "partial", plan: "missing", report: "nocoach" },
+    { checkin: "off", plan: "off", report: "off" }
+  ];
+  assert.deepEqual(dayProgress(rows), { done: 2, total: 5 });
 });

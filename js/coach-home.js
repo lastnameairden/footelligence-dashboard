@@ -3,7 +3,7 @@
 import { ATTENDED_CODES, isInjuryActive } from "./admin-home.js";
 import { thaiLongDate } from "./exec-home.js";
 import { icon } from "./icons.js";
-import { escapeHtml, isPlayerFullyEvaluated, isTrainingPlanLate } from "./ui-utils.js";
+import { buildProgressRingSvg, escapeHtml, isPlayerFullyEvaluated, isTrainingPlanLate } from "./ui-utils.js";
 
 // งานของ "วันนี้" ของโค้ชคนนี้ เรียง แผน → เช็คชื่อ → รายงาน — คืนเฉพาะขั้นที่เกี่ยวกับวันนี้ [{ key, state: "done"|"todo", title, detail }]
 // roster = นักกีฬาที่โค้ชคนนี้ดูแล, attendance = Map(playerId → { status, scores }) ของการซ้อมวันนี้
@@ -48,15 +48,8 @@ export function coachMonth({ plans = null, reports = null, injuries = null, rost
   };
 }
 
-const RING = 175.93; // เส้นรอบวงของวงแหวน r=28
-
 function ringHtml(done, total) {
-  const label = done === total ? "งานวันนี้ครบแล้ว" : `งานวันนี้เสร็จ ${done} จาก ${total}`;
-  return `<svg class="coach-ring" width="68" height="68" viewBox="0 0 68 68" role="img" aria-label="${label}">
-    <circle class="coach-ring-track" cx="34" cy="34" r="28"/>
-    <circle class="coach-ring-fill" cx="34" cy="34" r="28" stroke-dasharray="${RING}" stroke-dashoffset="${(RING * (1 - done / total)).toFixed(2)}" transform="rotate(-90 34 34)"/>
-    <text x="34" y="39" text-anchor="middle">${done}/${total}</text>
-  </svg>`;
+  return buildProgressRingSvg(done, total, `${done}/${total}`, done === total ? "งานวันนี้ครบแล้ว" : `งานวันนี้เสร็จ ${done} จาก ${total}`);
 }
 
 export function coachHeroHtml({ name, team, logoHtml = "", ageGroups = [], today, dayLabel = "", steps = null }) {

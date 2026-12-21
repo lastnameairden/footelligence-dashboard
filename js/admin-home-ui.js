@@ -2,7 +2,7 @@
 // ไฟล์นี้ผูก DOM + Firestore: ดึงเฉพาะข้อมูลของทีมนี้ (และจำนวนคำขอลงทะเบียนที่ค้าง) อ่านส่วนไหนไม่สำเร็จก็แสดงข้อความของส่วนนั้นต่อหัวเรื่อง ไม่ล้มทั้งหน้า
 import { collection, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { db } from "./firebase-init.js";
-import { TEAM_TRAINING_WEEKDAYS, escapeHtml, teamDateRangeQuery, todayBangkok } from "./ui-utils.js";
+import { TEAM_TRAINING_WEEKDAYS, escapeHtml, teamDateRangeQuery, teamLogoFallbackHtml, todayBangkok } from "./ui-utils.js";
 import { addDaysToDate } from "./coach-meetings.js";
 import { DAY_KIND_LABEL, TREND_DAYS, adminChartsHtml, adminChartsModel, adminHomeHtml, adminHomeModel } from "./admin-home.js";
 import { execHomeHtml } from "./exec-home.js";
@@ -58,7 +58,7 @@ export async function showAdminHome(body, { team, ageGroup = "", executive = fal
     return;
   }
   const charts = adminChartsModel({ players: players ?? [], attendance: history ?? [], today, ageGroup });
-  body.innerHTML = `${warn}${adminHomeHtml(model, { team, showApprovals: true })}${adminChartsHtml(charts)}${meeting}`;
+  body.innerHTML = `<div class="space-y-4">${warn}${adminHomeHtml(model, { team, logoHtml: teamLogoFallbackHtml(team), showApprovals: true })}${adminChartsHtml(charts)}<div class="admin-meeting">${meeting}</div></div>`;
 }
 
 // ปุ่มบนการ์ด (data-home-go) — go = "approvals" | "injury" | "dashboard" | "coaches" | "players" ผู้เรียกกำหนดว่าจะเปิดหน้าไหน

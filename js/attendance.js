@@ -4095,7 +4095,7 @@ initAdminHome(staffHomeBody, (go) => HOME_TARGETS[go]?.());
 function openStaffHome() {
   hideAllScreens();
   staffHomeSection.classList.remove("hidden");
-  staffHomeSection.querySelector(".page-heading").classList.toggle("hidden", execSpace()); // ผู้บริหารใช้แถบทีมแทนหัวเรื่อง
+  staffHomeSection.querySelector(".page-heading").classList.toggle("hidden", execSpace() || adminSpace()); // ผู้บริหาร/แอดมินใช้แถบทีมแทนหัวเรื่อง
   staffHomeSubtitle.textContent = execSpace() ? "ข้อความจากผู้ดูแลระบบและภาพรวมของทีมวันนี้" : adminSpace() ? "ภาพรวมของทีมวันนี้และงานที่รอตรวจ" : "แจ้งเตือนจากผู้ดูแลระบบและงานที่รอตรวจ";
   if (adminSpace()) {
     showAdminHome(staffHomeBody, { team: myTeam });

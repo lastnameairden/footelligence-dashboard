@@ -1104,4 +1104,30 @@ button.coach-step:hover .coach-step-dot { transform: scale(1.08); }
   .coach-other-link > svg { grid-column: 3; grid-row: 1; }
   .coach-other-link > .coach-chip { grid-column: 2; grid-row: 2; justify-self: start; }
 }
+/* Home ของแอดมิน (admin-home.js) — ใช้แถบทีม/การ์ดตัวเลขชุดเดียวกับ Home ของโค้ช */
+.coach-stat { border: 0; text-align: left; font: inherit; color: var(--text-1); }
+button.coach-stat { cursor: pointer; }
+.coach-stat-bad .coach-stat-value { color: var(--danger); }
+.coach-stat-warn .coach-stat-value { color: var(--warning); }
+.coach-stat-ok .coach-stat-value { color: var(--success); }
+.coach-chip-ok { background: var(--success-bg); color: var(--success); }
+.coach-chip-off { background: var(--surface-2); color: var(--text-2); }
+.admin-day-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 8rem); gap: 0.5rem; align-items: center; padding: 0.55rem 0; border-top: 1px solid var(--border); text-align: center; }
+.admin-day-head { border-top: 0; padding-bottom: 0.25rem; font-size: 0.8125rem; color: var(--text-2); }
+.admin-day-head span:first-child { text-align: left; }
+.admin-day-who { display: flex; align-items: center; gap: 0.75rem; min-width: 0; text-align: left; }
+.admin-day-age { display: inline-flex; align-items: center; justify-content: center; width: 2.6rem; height: 2.6rem; flex: none; border-radius: 50%; background: var(--accent-tint); color: var(--accent); font-weight: 600; font-size: 0.875rem; }
+.admin-day-coaches { min-width: 0; font-size: 0.875rem; overflow-wrap: break-word; }
+.admin-cell-label { display: none; }
+@media (max-width: 640px) {
+  .admin-day-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .coach-stats > .coach-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .admin-day-head { display: none; }
+  .admin-day-who { grid-column: 1 / -1; }
+  .admin-cell { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; }
+  .admin-cell-label { display: block; font-size: 0.75rem; color: var(--text-2); }
+}
+.admin-home-charts { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); margin-bottom: 0; }
+.admin-home-charts .admin-bar-fill { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, #fff), var(--accent)); opacity: 1; }
+.admin-meeting .card { border: 0; border-radius: 1.25rem; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px rgba(15, 23, 42, 0.07); }
 @media (prefers-reduced-motion: reduce) { .coach-ring-fill { animation: none; } .coach-stat, .coach-shortcut, .coach-step-dot { transition: none; } }

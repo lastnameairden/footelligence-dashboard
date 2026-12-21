@@ -1,7 +1,9 @@
 // Home ของแอดมินในหน้าทีม: ภาพรวมของทีมที่เลือก "วันนี้" (ตรรกะล้วนๆ + HTML เป็นสตริง ไม่พึ่ง DOM/Firebase เพื่อเทสต์ใน Node ได้)
 // ต่อรุ่นอายุ: เช็คชื่อวันนี้ครบไหม · ส่งแผนฝึกซ้อมแล้วไหม · โค้ชของรุ่นนั้นส่งรายงานแล้วไหม · นักกีฬาบาดเจ็บอยู่กี่คน
 // กติกาเดียวกับเตือนในหน้า Home ของโค้ช (checkTodayReminders): แผนต้องส่งเฉพาะวันซ้อมของทีมที่ไม่ได้กดวันไม่มีซ้อม
-import { buildAvgScoreSparklineSvg, computeAvgScore, escapeHtml, isRecordOfCoach } from "./ui-utils.js";
+import { buildAvgScoreSparklineSvg, buildProgressRingSvg, computeAvgScore, escapeHtml, isRecordOfCoach } from "./ui-utils.js";
+import { icon } from "./icons.js";
+import { thaiLongDate } from "./exec-home.js";
 import { ageGroupsOf } from "./player-gallery.js";
 import { addDaysToDate } from "./coach-meetings.js";
 
@@ -66,49 +68,71 @@ export function adminHomeModel({ today, trainsToday = false, players: allPlayers
   };
 }
 
-const TONE = { done: "success", ok: "success", partial: "warning", missing: "warning", none: "danger", nocoach: "neutral", off: "neutral" };
-const pill = (state, text) => `<span class="badge badge-${TONE[state]}">${escapeHtml(text)}</span>`;
-
+const CHIP = { done: "ok", ok: "ok", partial: "warn", missing: "warn", none: "bad", nocoach: "off", off: "off" };
 const CHECKIN_TEXT = { done: "เช็คชื่อแล้ว", partial: "เช็คบางส่วน", none: "ยังไม่เช็คชื่อ", off: "-" };
 const PLAN_TEXT = { ok: "ส่งแผนแล้ว", missing: "ยังไม่ส่งแผน", off: "-" };
 const REPORT_TEXT = { ok: "ส่งรายงานแล้ว", missing: "ยังไม่ส่งรายงาน", nocoach: "ไม่มีโค้ช", off: "-" };
+const SENT_SHORT = { ok: "✓ ส่งแล้ว", missing: "ยังไม่ส่ง", nocoach: "ไม่มีโค้ช", off: "-" };
 
-const tile = (label, value, tone, go = "") => {
-  const cls = tone ? `admin-home-tile admin-home-tile-${tone}` : "admin-home-tile";
-  const body = `<span class="admin-home-tile-label">${escapeHtml(label)}</span><span class="admin-home-tile-value">${value}</span>`;
+const statTile = (iconName, label, value, tone, go = "") => {
+  const cls = `coach-stat${tone ? ` coach-stat-${tone}` : ""}${go ? " coach-stat-link" : ""}`;
+  const body = `${icon(iconName)}<span class="coach-stat-value">${value}</span><span class="coach-stat-label">${escapeHtml(label)}${go ? " ›" : ""}</span>`;
   return go ? `<button type="button" class="${cls}" data-home-go="${escapeHtml(go)}">${body}</button>` : `<div class="${cls}">${body}</div>`;
 };
 
-export function adminHomeHtml(model, { team = "", showApprovals = true } = {}) {
+// ความคืบหน้าของวันนี้รวมทุกรุ่น: เช็คชื่อครบ + ส่งแผน + ส่งรายงาน (นับเฉพาะช่องที่ต้องทำ)
+export function dayProgress(rows) {
+  const states = rows.flatMap((r) => [r.checkin, r.plan, r.report]).filter((s) => s !== "off" && s !== "nocoach");
+  return { done: states.filter((s) => s === "done" || s === "ok").length, total: states.length };
+}
+
+function heroHtml(model, team, logoHtml) {
+  const { done, total } = dayProgress(model.rows);
+  const percent = total ? Math.round((done / total) * 100) : 0;
+  return `<div class="coach-hero">
+    ${logoHtml ? `<span class="exec-hero-logo">${logoHtml}</span>` : ""}
+    <div class="coach-hero-text">
+      <p class="coach-hero-line">${escapeHtml([thaiLongDate(model.today), DAY_KIND_LABEL[model.kind]].join(" · "))}</p>
+      <p class="coach-hero-name">${escapeHtml(team)}</p>
+      ${total ? `<p class="coach-hero-line">งานวันนี้ของทุกรุ่น ครบแล้ว ${done} จาก ${total}</p>` : ""}
+    </div>
+    ${total ? buildProgressRingSvg(done, total, `${percent}%`, `งานวันนี้ครบแล้ว ${percent} เปอร์เซ็นต์`) : ""}
+  </div>`;
+}
+
+const cell = (label, state, text, title) =>
+  `<span class="admin-cell"><span class="admin-cell-label">${label}</span><span class="coach-chip coach-chip-${CHIP[state]}" title="${escapeHtml(title)}">${escapeHtml(text)}</span></span>`;
+
+function rowHtml(r) {
+  const who = r.coaches.length ? escapeHtml(r.coaches.join(", ")) : '<span class="text-slate-400">ยังไม่มีโค้ช</span>';
+  const injured = r.injured > 0 ? ` <span class="coach-chip coach-chip-warn">บาดเจ็บ ${r.injured}</span>` : "";
+  const count = r.checkin === "off" ? "-" : `${r.checkin === "done" ? "✓ " : ""}${r.checkedCount}/${r.playerCount}`;
+  return `<div class="admin-day-row">
+    <div class="admin-day-who"><span class="admin-day-age">${escapeHtml(r.ageGroup)}</span><span class="admin-day-coaches">${who}${injured}</span></div>
+    ${cell("เช็คชื่อ", r.checkin, count, CHECKIN_TEXT[r.checkin])}
+    ${cell("แผนฝึก", r.plan, SENT_SHORT[r.plan], PLAN_TEXT[r.plan])}
+    ${cell("รายงาน", r.report, SENT_SHORT[r.report], REPORT_TEXT[r.report])}
+  </div>`;
+}
+
+export function adminHomeHtml(model, { team = "", logoHtml = "", showApprovals = true } = {}) {
   const { summary: s, rows, kind } = model;
   const off = kind !== "training";
   const tone = (n) => (off ? "" : n > 0 ? "warn" : "ok");
   const tiles = [
-    tile("รุ่นที่ยังเช็คชื่อไม่ครบ", off ? "-" : s.notChecked, off ? "" : s.notChecked > 0 ? "bad" : "ok"),
-    tile("รุ่นที่ยังไม่ส่งแผนฝึก", off ? "-" : s.plansMissing, tone(s.plansMissing)),
-    tile("รุ่นที่ยังไม่ส่งรายงานฝึก", off ? "-" : s.reportsMissing, tone(s.reportsMissing)),
-    tile("นักกีฬาบาดเจ็บอยู่", s.injured, s.injured > 0 ? "warn" : "ok", "injury"),
-    showApprovals ? tile("คำขอลงทะเบียนรออนุมัติ", s.pendingApprovals, s.pendingApprovals > 0 ? "warn" : "ok", "approvals") : ""
+    statTile("users", "รุ่นที่เช็คชื่อไม่ครบ", off ? "-" : s.notChecked, off ? "" : s.notChecked > 0 ? "bad" : "ok"),
+    statTile("clipboard-list", "รุ่นที่ยังไม่ส่งแผน", off ? "-" : s.plansMissing, tone(s.plansMissing)),
+    statTile("file-text", "รุ่นที่ยังไม่ส่งรายงาน", off ? "-" : s.reportsMissing, tone(s.reportsMissing)),
+    statTile("heart-pulse", "นักกีฬาบาดเจ็บอยู่", s.injured, s.injured > 0 ? "warn" : "ok", "injury"),
+    showApprovals ? statTile("user-plus", "คำขอลงทะเบียนรออนุมัติ", s.pendingApprovals, s.pendingApprovals > 0 ? "warn" : "ok", "approvals") : ""
   ].join("");
   const body =
     rows.length === 0
       ? '<p class="text-sm text-slate-400">ยังไม่มีนักกีฬาในทีมนี้</p>'
-      : rows
-          .map((r) => {
-            const who = r.coaches.length ? escapeHtml(r.coaches.join(", ")) : '<span class="text-slate-400">ยังไม่มีโค้ช</span>';
-            const injured = r.injured > 0 ? ` <span class="badge badge-warning">บาดเจ็บ ${r.injured}</span>` : "";
-            const done = r.checkin === "off" ? "" : ` <span class="text-xs text-slate-400">${r.checkedCount}/${r.playerCount}</span>`;
-            return `<div class="admin-home-row">
-          <div class="admin-home-row-who"><strong>${escapeHtml(r.ageGroup)}</strong> <span class="text-sm text-slate-500">${who}</span>${injured}</div>
-          <div class="admin-home-row-state">${pill(r.checkin, CHECKIN_TEXT[r.checkin])}${done} ${pill(r.plan, PLAN_TEXT[r.plan])} ${pill(r.report, REPORT_TEXT[r.report])}</div>
-        </div>`;
-          })
-          .join("");
-  return `<div class="card card-pad space-y-3">
-    <div class="flex items-center justify-between flex-wrap gap-2"><h3 class="section-title">ภาพรวม ${escapeHtml(team)} · วันนี้</h3><span class="badge badge-neutral">${escapeHtml(DAY_KIND_LABEL[kind])}</span></div>
-    <div class="admin-home-tiles">${tiles}</div>
-    <div class="admin-home-rows">${body}</div>
-  </div>`;
+      : `<div class="admin-day-row admin-day-head"><span>รุ่น · โค้ช</span><span>เช็คชื่อ</span><span>แผนฝึก</span><span>รายงาน</span></div>${rows.map(rowHtml).join("")}`;
+  return `${heroHtml(model, team, logoHtml)}
+    <div class="coach-stats">${tiles}</div>
+    <div class="card card-pad home-card"><h3 class="section-title">สถานะวันนี้รายรุ่น</h3><div>${body}</div></div>`;
 }
 
 // ---------- กราฟที่ย้ายมาจาก Dashboard (ตามตัวกรองรุ่นอายุ) ----------
@@ -164,19 +188,19 @@ export function adminChartsHtml(model) {
   const empty = '<p class="admin-chart-sub">ยังไม่มีข้อมูลเดือนนี้</p>';
   const pctRows = groups.filter((g) => g.pct !== null).map((g) => barRow(g.ageGroup, g.pct, `${g.pct}%`)).join("");
   const scoreRows = groups.filter((g) => g.avgScore !== null).map((g) => barRow(g.ageGroup, (g.avgScore / 4) * 100, String(g.avgScore))).join("");
-  return `<div class="admin-chart-grid">
-    <div class="card card-pad admin-chart-card">
+  return `<div class="admin-chart-grid admin-home-charts">
+    <div class="card card-pad home-card admin-chart-card">
       <h4 class="admin-chart-title">คะแนนประเมินเฉลี่ย 30 วัน</h4>
       <div class="admin-chart-line">${buildAvgScoreSparklineSvg(trend.points)}</div>
       <p class="admin-chart-sub">${escapeHtml(trendSub)}</p>
     </div>
-    <div class="card card-pad admin-chart-card">
+    <div class="card card-pad home-card admin-chart-card">
       <h4 class="admin-chart-title">% เข้าร่วมฝึกซ้อมแต่ละรุ่น (เดือนนี้)</h4>
       ${pctRows || empty}
     </div>
-  </div>
-  <div class="card card-pad admin-chart-card">
-    <h4 class="admin-chart-title">คะแนนเฉลี่ยแต่ละรุ่น (เต็ม 4 · เดือนนี้)</h4>
-    ${scoreRows || empty}
+    <div class="card card-pad home-card admin-chart-card">
+      <h4 class="admin-chart-title">คะแนนเฉลี่ยแต่ละรุ่น (เต็ม 4 · เดือนนี้)</h4>
+      ${scoreRows || empty}
+    </div>
   </div>`;
 }
