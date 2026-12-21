@@ -23,6 +23,10 @@
   <link rel="modulepreload" href="./js/coach-meetings.js" />
   <link rel="modulepreload" href="./js/meeting-message.js" />
   <link rel="modulepreload" href="./js/home-todo.js" />
+  <link rel="modulepreload" href="./js/coach-home.js" />
+  <link rel="modulepreload" href="./js/admin-home.js" />
+  <link rel="modulepreload" href="./js/player-gallery.js" />
+  <link rel="modulepreload" href="./js/exec-home.js" />
   <link rel="modulepreload" href="./js/fitness-rounds-ui.js" />
   <link rel="modulepreload" href="./js/fitness-calc.js" />
   <link rel="modulepreload" href="./js/athlete-windows-ui.js" />
@@ -44,7 +48,6 @@
   <link rel="modulepreload" href="./js/match-data-ui.js" />
   <link rel="modulepreload" href="./js/match-history.js" />
   <link rel="modulepreload" href="./js/match-sheets.js" />
-  <link rel="modulepreload" href="./js/player-gallery.js" />
   <link rel="modulepreload" href="./js/print-sheet.js" />
   <link rel="modulepreload" href="./js/training-plan-topics.js" />
   <link rel="modulepreload" href="./js/plan-hash-backfill-ui.js" />
@@ -56,8 +59,6 @@
   <link rel="modulepreload" href="./js/exec-menu.js" />
   <link rel="modulepreload" href="./js/staff-home-ui.js" />
   <link rel="modulepreload" href="./js/admin-home-ui.js" />
-  <link rel="modulepreload" href="./js/admin-home.js" />
-  <link rel="modulepreload" href="./js/exec-home.js" />
   <link rel="modulepreload" href="./js/coach-card.js" />
   <link rel="modulepreload" href="./js/player-profile-fields.js" />
   <link rel="modulepreload" href="./js/coach-personal-ui.js" />
@@ -86,7 +87,7 @@
   <link rel="modulepreload" href="./js/perf-math.js" />
   <link rel="modulepreload" href="./js/injury-attendance.js" />
   <link rel="modulepreload" href="./js/screen-route.js" />
-  <!-- modulepreload:end -->
+  <!-- modulepreload:end -->
   <!-- Tailwind สร้างเป็นไฟล์ static (ดูวิธีสร้างที่ tailwind.config.js) — ต้องอยู่ท้ายสุดของ <head> (หลังทั้ง styles.css และ <style> ในหน้า)
        เพื่อให้ cascade เหมือนตอนใช้ CDN ซึ่งฉีด <style> ต่อท้ายสุดของ head เสมอ (utility เช่น px-0 ต้องทับ .btn ได้) -->
   <link rel="stylesheet" href="./css/tailwind.css" />
@@ -2106,22 +2107,14 @@
     </section>
 
     <!-- Home (เมนู 1): หน้าแรกหลังล็อกอิน — สิ่งที่ยังไม่ได้ทำวันนี้ + นัดประชุม/งานหลังประชุม + ข้อความจากผู้ดูแลระบบ (แทนหน้าสรุปประจำวัน Daily เดิม) -->
-    <section id="daily-section" class="hidden space-y-6">
-      <div class="page-heading">
-        <div class="icon-badge icon-badge-lg"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-0.15em;flex-shrink:0" aria-hidden="true" ><path d="M4 11.5 12 5l8 6.5"/><path d="M6 10.5V20h12v-9.5"/><path d="M10 20v-5h4v5"/></svg></div>
-        <div>
-          <h2>Home</h2>
-          <p id="home-date-line">สิ่งที่ต้องทำวันนี้ นัดประชุม และข้อความจากผู้ดูแลระบบ</p>
-        </div>
-      </div>
-
-      <!-- งานที่ต้องดำเนินการ: เช็คชื่อ/แผน/รายงานของวันนี้ + Event ประจำเดือน + งานหลังประชุม + ข้อความที่ยังไม่อ่าน เป็นการ์ดใบละงานในแถบเลื่อน
-           (โค้ชเลื่อนเอง) ทำเสร็จแล้วการ์ดหายเมื่อกลับมาหน้านี้ — สร้างโดย refreshHomeTodo ใน attendance.js (ตรรกะที่ js/home-todo.js) -->
-      <div id="home-todo" class="hidden space-y-2"></div>
+    <section id="daily-section" class="hidden space-y-4">
+      <!-- แถบทีม + งานวันนี้ + เรื่องอื่นที่รออยู่ + ตัวเลขของเดือนนี้ — สร้างโดย refreshHomeTodo ใน attendance.js (coach-home.js / home-todo.js) -->
+      <div id="home-todo" class="hidden space-y-4"></div>
 
       <!-- นัดประชุมโค้ชครั้งถัดไป (ซ่อนไว้จนกว่าจะมีนัด) -->
       <div id="daily-meeting-card" class="hidden"></div>
 
+      <div id="home-shortcuts"></div>
     </section>
   </main>
 

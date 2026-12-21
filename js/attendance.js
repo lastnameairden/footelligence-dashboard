@@ -74,7 +74,8 @@ import {
   isRecordOfCoach
 } from "./ui-utils.js";
 import { openAdminMeetings, renderCoachMeetingCard, renderCoachMeetingTasks, renderCoachNextMeeting, renderCoachMeetingHistory, loadCoachMeetingNotifications, loadCoachMeetingOverview, coachMeetingTodoItems } from "./coach-meetings-ui.js";
-import { buildTodoItems, todoCarouselHtml, todoIndex, todoCountText } from "./home-todo.js";
+import { buildTodoItems, todoListHtml } from "./home-todo.js";
+import { coachHeroHtml, coachMonth, coachMonthHtml, coachShortcutsHtml, coachStepsHtml, todaySteps } from "./coach-home.js";
 import { openAdminFitnessRounds } from "./fitness-rounds-ui.js";
 import { openAdminAthleteWindows } from "./athlete-windows-ui.js";
 import { openAdminAnnouncements } from "./admin-announcements-ui.js";
@@ -272,7 +273,7 @@ const injuryMenuSection = document.getElementById("injury-menu-section");
 const injuryResultsSection = document.getElementById("injury-results-section");
 const teamEventsSection = document.getElementById("team-events-section");
 const homeTodo = document.getElementById("home-todo");
-const homeDateLine = document.getElementById("home-date-line");
+const homeShortcuts = document.getElementById("home-shortcuts");
 const dailyMeetingCard = document.getElementById("daily-meeting-card");
 const reportDateInput = document.getElementById("report-date");
 const reportLoadBtn = document.getElementById("report-load-btn");
@@ -931,7 +932,6 @@ function showDaily() {
   if (teamSpace()) return openStaffHome();
   hideAllScreens();
   dailySection.classList.remove("hidden");
-  homeDateLine.textContent = formatThaiDate(todayBangkok());
   refreshHomeTodo();
   renderCoachMeetingCard(dailyMeetingCard, myTeam, meetingCoachId(), { position: myCoachPosition });
 }
@@ -944,29 +944,61 @@ function formatThaiDate(dateStr) {
 // รวมงานค้างทุกชนิดเป็นการ์ดในแถบเลื่อน (home-todo.js) ทำเสร็จแล้วไม่ต้องแสดง = ดึงเฉพาะที่ยังค้างทุกครั้งที่เปิด/กลับมาหน้า Home
 // แต่ละแหล่งข้อมูลล้มเหลวได้โดยไม่กระทบแหล่งอื่น (เป็นตัวเตือนเสริม ไม่แสดง error ให้กวนใจ)
 
-// งานประจำวันของ "วันนี้" ที่ยังไม่ได้ทำ → ["checkin","plan","report"] เฉพาะที่ค้าง — ตรวจแค่ "เริ่มทำหรือยัง" ไม่ตรวจความครบถ้วน
-// (มีระบบแจ้งเตือนของผู้ดูแลระบบดูแลส่วนนั้นอยู่แล้ว) แผนฝึกเตือนเฉพาะวันซ้อมปกติของทีมที่ไม่ได้ถูกทำเครื่องหมาย "ไม่มีซ้อม"
-// และยังไม่มีแผนของรุ่นที่ดูแลในวันนี้
-async function collectTodayReminders() {
-  if (!myTeam) return [];
-  const todayStr = todayBangkok();
-  const [session, reportSnap, planSnap] = await Promise.all([
-    findSession(todayStr),
-    getDocs(query(collection(db, "trainingReports"), where("team", "==", myTeam), where("date", "==", todayStr))),
-    getDocs(query(collection(db, "trainingPlans"), where("team", "==", myTeam), where("date", "==", todayStr)))
+// งานของ "วันนี้" + ตัวเลขของเดือนนี้ เฉพาะของโค้ชคนนี้ — นักกีฬาตามรุ่น/ตำแหน่งที่ดูแล, แผนนับตามรุ่น, รายงานนับของตัวเอง
+// ส่วนสถานะวันนี้โหลดไม่สำเร็จ = steps เป็น null (ไม่เดาว่ายังไม่ได้ทำ) · ตัวเลขเดือนนี้ล้มเหลวทีละช่องได้
+async function collectCoachDay() {
+  const today = todayBangkok();
+  const month = thisMonthBangkok();
+  const me = { id: meetingCoachId(), name: myCoachName };
+  const [y, m, d] = today.split("-").map(Number);
+  const trainsToday = (TEAM_TRAINING_WEEKDAYS[myTeam] || []).includes(new Date(Date.UTC(y, m - 1, d)).getUTCDay());
+  const mineByAge = (groups) => myAgeGroups.length === 0 || (groups || []).some((g) => myAgeGroups.includes(g));
+  const soft = (promise) =>
+    promise.then(
+      (snap) => snap.docs.map((x) => ({ id: x.id, ...x.data() })),
+      (err) => {
+        console.error(err);
+        return null;
+      }
+    );
+  const matchStart = `${addMonthsToMonth(month, -5)}-01`;
+  const [session, roster, plans, reports, injuries, matches] = await Promise.all([
+    findSession(today).catch((err) => err),
+    fetchMyPlayers().catch((err) => err),
+    soft(getDocs(teamDateRangeQuery("trainingPlans", myTeam, `${month}-01`, today))),
+    soft(getDocs(teamDateRangeQuery("trainingReports", myTeam, `${month}-01`, today))),
+    soft(getDocs(query(collection(db, "injuryReports"), where("team", "==", myTeam)))),
+    soft(getDocs(teamDateRangeQuery("matchReports", myTeam, matchStart, today)))
   ]);
-  const daily = [];
-  if (!session) daily.push("checkin");
-  const [y, m, d] = todayStr.split("-").map(Number);
-  const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  const trainsToday = (TEAM_TRAINING_WEEKDAYS[myTeam] || []).includes(weekday);
-  const hasMyPlan = planSnap.docs.some((p) => {
-    const groups = p.data().ageGroups || [];
-    return myAgeGroups.length === 0 || groups.some((g) => myAgeGroups.includes(g));
-  });
-  if (trainsToday && !session?.noTraining && !hasMyPlan) daily.push("plan");
-  if (reportSnap.empty) daily.push("report");
-  return daily;
+  const rosterList = Array.isArray(roster) ? roster : [];
+  const myReports = reports?.filter((r) => isRecordOfCoach(r, me)) ?? null;
+
+  let steps = null;
+  if (!(session instanceof Error) && Array.isArray(roster) && plans && myReports) {
+    const attendance = session ? await loadExistingAttendance(session.id).catch(() => null) : new Map();
+    if (attendance) {
+      steps = todaySteps({
+        trainsToday,
+        session: session?.data ?? null,
+        roster: rosterList,
+        attendance,
+        hasMyPlan: plans.some((p) => p.date === today && mineByAge(p.ageGroups)),
+        hasMyReport: myReports.some((r) => r.date === today)
+      });
+    }
+  }
+  return {
+    today,
+    steps,
+    dayLabel: session?.data?.noTraining ? "ไม่มีซ้อม" : trainsToday ? "วันซ้อม" : "วันพัก",
+    month: coachMonth({
+      plans: plans?.filter((p) => isRecordOfCoach(p, me)) ?? null,
+      reports: myReports,
+      injuries: Array.isArray(roster) ? injuries : null,
+      roster: rosterList,
+      matches: matches?.filter((x) => mineByAge([x.ageGroup])) ?? null
+    })
+  };
 }
 
 // Event ประจำเดือนถัดไปที่ยังไม่แจ้ง (ก่อนกำหนดส่ง 7 วัน — ดู eventReminder) ส่งแล้วหรือยังไม่ถึงช่วงเตือน = null
@@ -1003,22 +1035,29 @@ async function refreshHomeTodo() {
     console.error(err);
     return fallback;
   };
-  const [daily, event, meetingTasks, notes] = await Promise.all([
-    collectTodayReminders().catch(quiet([])),
+  const hero = (day) =>
+    coachHeroHtml({ name: myCoachName, team: myTeam, logoHtml: teamLogoImg(myTeam), ageGroups: myAgeGroups, today: day?.today ?? todayBangkok(), dayLabel: day?.dayLabel, steps: day?.steps });
+  homeTodo.innerHTML = `${hero(null)}<p class="text-sm text-slate-400">กำลังโหลดงานวันนี้...</p>`;
+  homeTodo.classList.remove("hidden");
+  homeShortcuts.innerHTML = coachShortcutsHtml();
+  const [day, event, meetingTasks, notes] = await Promise.all([
+    collectCoachDay().catch(quiet(null)),
     collectEventReminder().catch(quiet(null)),
     coachMeetingTodoItems(myTeam, meetingCoachId(), myCoachPosition).catch(quiet([])),
     collectHomeNotes().catch(quiet([]))
   ]);
   if (seq !== homeTodoSeq) return;
   const items = buildTodoItems({
-    daily,
     event,
     meetingTasks,
     notes: notes.map((n) => ({ id: n.id, refLabel: n.refLabel, message: n.message, type: n.type, createdBy: n.createdBy, postedAt: notePostedAt(n) }))
   });
-  homeTodo.innerHTML = todoCarouselHtml(items);
-  homeTodo.classList.remove("hidden");
+  homeTodo.innerHTML = [hero(day), coachStepsHtml(day?.steps ?? null), todoListHtml(items), day ? coachMonthHtml(day.month) : ""].join("");
 }
+homeShortcuts.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-coach-go]");
+  if (btn) COACH_SCREEN_OPENERS[btn.dataset.coachGo]?.();
+});
 
 const HOME_TODO_ACTIONS = {
   checkin: () => openCheckinSection(),
@@ -1029,30 +1068,7 @@ const HOME_TODO_ACTIONS = {
   masc: () => openFootelligenceTest()
 };
 
-function syncHomeTodoPosition() {
-  const track = homeTodo.querySelector("[data-todo-track]");
-  const first = track?.querySelector(".todo-card");
-  if (!track || !first) return;
-  const count = track.querySelectorAll(".todo-card").length;
-  const step = first.offsetWidth + parseFloat(getComputedStyle(track).columnGap || "0");
-  const index = todoIndex(track.scrollLeft, step, count);
-  const counter = homeTodo.querySelector("[data-todo-count]");
-  if (counter) counter.textContent = todoCountText(index, count);
-  homeTodo.querySelectorAll(".todo-dot").forEach((dot, i) => dot.classList.toggle("todo-dot-on", i === index));
-}
-// scroll ไม่ bubble — ใช้ capture เพื่อฟังที่กล่อง (แถบเลื่อนถูกสร้างใหม่ทุกครั้งที่ refresh)
-homeTodo.addEventListener("scroll", syncHomeTodoPosition, true);
-
 homeTodo.addEventListener("click", async (e) => {
-  const stepBtn = e.target.closest("[data-todo-step]");
-  if (stepBtn) {
-    const track = homeTodo.querySelector("[data-todo-track]");
-    const first = track?.querySelector(".todo-card");
-    if (!first) return;
-    const step = first.offsetWidth + parseFloat(getComputedStyle(track).columnGap || "0");
-    track.scrollBy({ left: Number(stepBtn.dataset.todoStep) * step, behavior: "smooth" });
-    return;
-  }
   const goBtn = e.target.closest("[data-todo-go]");
   if (goBtn) {
     HOME_TODO_ACTIONS[goBtn.dataset.todoGo]?.();
@@ -4753,23 +4769,28 @@ onAuthChanged(async (user) => {
 // ถ้ารู้รุ่นอายุที่รับผิดชอบแน่ชัด (myAgeGroups ไม่ว่าง — โค้ชจริงล็อกอินเอง หรือผู้ดูแลระบบสวมบทบาทเป็นโค้ช
 // คนใดคนหนึ่งเจาะจง) กรองให้เห็นเฉพาะนักกีฬารุ่นที่ดูแลจริงเท่านั้น ส่วนโหมด "จัดการทีมนี้" แบบกว้าง (ไม่ผูกกับ
 // โค้ชคนใดคนหนึ่ง) myAgeGroups จะว่างเปล่า จึงยังเห็นนักกีฬาทุกรุ่นของทีมเหมือนเดิม
-async function loadPlayers() {
+// นักกีฬาที่โค้ชคนนี้ดูแล (รุ่นอายุ + ตำแหน่ง) เรียงตามเบอร์ — ใช้ทั้งหน้าเช็คชื่อ/แกลเลอรี และหน้า Home
+async function fetchMyPlayers() {
   const clauses = [where("team", "==", myTeam)];
   if (myAgeGroups.length > 0) {
     clauses.push(where("ageGroup", "in", myAgeGroups));
   }
   const q = query(collection(db, "players"), ...clauses);
   const snapshot = await getDocs(q);
-  players = [];
-  snapshot.forEach((docSnap) => players.push({ id: docSnap.id, ...docSnap.data() }));
+  let list = [];
+  snapshot.forEach((docSnap) => list.push({ id: docSnap.id, ...docSnap.data() }));
   // GK Coach ดูแลเฉพาะผู้เล่นตำแหน่งผู้รักษาประตู (GK) ส่วน Head Coach/Assistant Coach จะไม่เห็นผู้เล่น
   // ตำแหน่ง GK เลย เพื่อไม่ให้ต้องเช็คชื่อ/ให้คะแนนซ้ำซ้อนกับ GK Coach
   if (myCoachPosition === "gk_coach") {
-    players = players.filter((p) => p.position === "GK");
+    list = list.filter((p) => p.position === "GK");
   } else if (myCoachPosition === "head_coach" || myCoachPosition === "assistant_coach") {
-    players = players.filter((p) => p.position !== "GK");
+    list = list.filter((p) => p.position !== "GK");
   }
-  players.sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
+  return list.sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
+}
+
+async function loadPlayers() {
+  players = await fetchMyPlayers();
 }
 
 // ---------- Player Data (เมนู 2): แกลเลอรี → รายละเอียดรายคน → เพิ่ม/แก้ไข/ลบ ----------
