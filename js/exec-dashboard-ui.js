@@ -3,7 +3,7 @@
 // โหลดเป็น 2 จังหวะ: ข้อมูลเดือนนี้+เดือนก่อนขึ้นก่อน (การ์ด/สรุปเห็นทันที) แล้วค่อยดึงเช็คชื่อย้อนหลังอีก 4 เดือนมาเติมกราฟ 6 เดือน
 import { collection, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { db } from "./firebase-init.js";
-import { escapeHtml, monthQuery, teamDateRangeQuery, teamLogoImg, thisMonthBangkok, todayBangkok } from "./ui-utils.js";
+import { escapeHtml, teamDateRangeQuery, teamLogoImg, thisMonthBangkok, todayBangkok } from "./ui-utils.js";
 import { addDaysToDate, addMonthsToMonth } from "./coach-meetings.js";
 import { execDashboardHtml, execDashboardModel, execTrendSixHtml, TREND_MONTHS } from "./exec-dashboard.js";
 import { printSheet } from "./print-sheet.js";
@@ -33,7 +33,7 @@ export async function showExecDashboard(body, team) {
     safely(getDocs(teamDateRangeQuery("attendance", team, prevMonthStart, today)), failures, "เช็คชื่อ"),
     safely(getDocs(teamDateRangeQuery("trainingPlans", team, prevMonthStart, today)), failures, "แผนฝึก"),
     safely(getDocs(teamDateRangeQuery("trainingReports", team, prevMonthStart, today)), failures, "รายงานการฝึกซ้อม"),
-    safely(getDocs(monthQuery("matchReports", team, month)), failures, "ผลแข่งขัน"),
+    safely(getDocs(teamDateRangeQuery("matchReports", team, `${addMonthsToMonth(month, -(TREND_MONTHS - 1))}-01`, today)), failures, "ผลแข่งขัน"),
     safely(getDocs(query(collection(db, "injuryReports"), where("team", "==", team))), failures, "รายงานบาดเจ็บ"),
     safely(getDocs(collection(db, "fitnessRounds")), failures, "รอบทดสอบสมรรถภาพ")
   ]);

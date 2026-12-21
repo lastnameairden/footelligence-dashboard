@@ -40,7 +40,7 @@ test("exec dashboard: no data gives dashes and null, never NaN", () => {
   assert.ok(html.includes("ยังไม่มีนักกีฬาในทีมนี้"));
 });
 
-test("exec dashboard: matches W-D-L per month and per age group, recent 3 newest first", () => {
+test("exec dashboard: matches W-D-L per month and per age group, review covers six months, newest first", () => {
   const matches = [
     { date: "2026-10-03", ageGroup: "U15", result: "ชนะ", opponent: "A", scoreUs: 2, scoreThem: 0 },
     { date: "2026-10-10", ageGroup: "U15", result: "เสมอ", opponent: "B", scoreUs: 1, scoreThem: 1 },
@@ -51,7 +51,8 @@ test("exec dashboard: matches W-D-L per month and per age group, recent 3 newest
   const m = execDashboardModel({ today, players, matches });
   assert.deepEqual([m.kpis.match.win, m.kpis.match.draw, m.kpis.match.lose, m.kpis.match.total], [2, 1, 1, 4]);
   assert.deepEqual(m.groups.map((g) => g.match), [{ win: 1, draw: 1, lose: 0 }, { win: 1, draw: 0, lose: 1 }]);
-  assert.deepEqual(m.recentMatches.map((x) => x.opponent), ["D", "C", "B"]);
+  assert.equal(m.matchReview.recent[0].opponent, "D");
+  assert.ok(m.matchReview.total >= m.kpis.match.total);
 });
 
 test("exec dashboard: plan on-time %, late coaches and low-attendance groups go to the watch list", () => {

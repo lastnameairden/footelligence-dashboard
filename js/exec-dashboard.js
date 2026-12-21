@@ -6,6 +6,7 @@ import { ageGroupsOf } from "./player-gallery.js";
 import { addDaysToDate, addMonthsToMonth } from "./coach-meetings.js";
 import { ATTENDED_CODES, isInjuryActive } from "./admin-home.js";
 import { icon } from "./icons.js";
+import { matchReview, matchReviewHtml } from "./exec-matches.js";
 import { monthShortLabel } from "./injury-period.js";
 import { completion, roundLabel, roundState, testsForRound } from "./fitness-calc.js";
 import { CURRICULUM_PHASES, CURRICULUM_WEEKS_PER_PHASE, EXEC_THRESHOLDS, PHASE_START_DATES } from "./exec-config.js";
@@ -14,7 +15,6 @@ export const TREND_DAYS = 30;
 export const TREND_MONTHS = 6;
 export const WATCH_ATTENDANCE_PCT = 85; // รุ่นที่ % เข้าซ้อมเดือนนี้ต่ำกว่านี้ขึ้นในรายการควรจับตา
 export const WATCH_LATE_PLANS = 2; // โค้ชที่ส่งแผนสายตั้งแต่กี่ครั้งขึ้นในรายการควรจับตา
-export const RECENT_MATCHES = 3;
 
 const mean = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
 const round1 = (v) => Math.round(v * 10) / 10;
@@ -103,7 +103,7 @@ export function fitnessProgress({ today, rounds = [], results = [], players = []
 }
 
 // input: today ("YYYY-MM-DD"), players ของทีม, attendance (ย้อนหลังถึง 6 เดือน — ถ้ามาแค่ 2 เดือนกราฟก็แสดงเท่าที่มี), plans/reports (เดือนก่อน+เดือนนี้),
-// matches (เดือนนี้), injuries (ทั้งหมดของทีม), rounds/fitnessResults (สมรรถภาพ), config สำหรับเทสต์ (เกณฑ์สี/วันเริ่ม Phase)
+// matches (6 เดือนล่าสุด), injuries (ทั้งหมดของทีม), rounds/fitnessResults (สมรรถภาพ), config สำหรับเทสต์ (เกณฑ์สี/วันเริ่ม Phase)
 export function execDashboardModel({ today, players = [], attendance = [], plans = [], reports = [], matches = [], injuries = [], rounds = [], fitnessResults = [], thresholds = EXEC_THRESHOLDS, phaseStarts = PHASE_START_DATES }) {
   const month = monthOf(today);
   const prevMonth = addMonthsToMonth(month, -1);
@@ -205,7 +205,8 @@ export function execDashboardModel({ today, players = [], attendance = [], plans
     trend,
     groups,
     watch,
-    recentMatches: [...monthMatches].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, RECENT_MATCHES)
+    // ผลแข่งย้อนหลังเท่ากราฟแนวโน้ม (เดือนนี้ + 5 เดือนก่อน) — การ์ดตัวเลข "ผลแข่งเดือนนี้" ยังนับเฉพาะเดือนนี้
+    matchReview: matchReview(matches.filter((m) => monthOf(m.date) >= addMonthsToMonth(month, -(TREND_MONTHS - 1)) && monthOf(m.date) <= month))
   };
 }
 
@@ -357,7 +358,7 @@ const WATCH_BADGE = { bad: "badge-danger", warn: "badge-warning" };
 function groupTile(g) {
   const tone = g.pct === null ? "none" : g.pct < EXEC_THRESHOLDS.attendance.warn ? "bad" : g.pct < WATCH_ATTENDANCE_PCT ? "warn" : "ok";
   const delta = g.pct === null || g.prevPct === null || g.prevPct === undefined ? null : g.pct - g.prevPct;
-  const change = delta === null ? "ไม่มีเดือนก่อน" : delta === 0 ? "เท่าเดิม" : `${delta > 0 ? "▲" : "▼"} ${Math.abs(delta)}`;
+  const change = g.pct === null ? "ไม่มีข้อมูลเดือนนี้" : delta === null ? "ไม่มีเดือนก่อน" : delta === 0 ? "เท่าเดิม" : `${delta > 0 ? "▲" : "▼"} ${Math.abs(delta)}`;
   return `<div class="watch-tile watch-tile-${tone}">
     <span class="watch-tile-age">${escapeHtml(g.ageGroup)}</span>
     <span class="watch-tile-pct">${pctText(g.pct)}</span>
@@ -398,14 +399,6 @@ function watchHtml(watch, groups = []) {
   return parts.join("");
 }
 
-const RESULT_BADGE = { ชนะ: "badge-success", แพ้: "badge-danger" };
-function matchesHtml(matches) {
-  if (matches.length === 0) return '<p class="text-sm text-slate-500">เดือนนี้ยังไม่มีการแข่งขัน</p>';
-  return matches
-    .map((m) => `<div class="exec-row"><span>${escapeHtml(m.ageGroup ?? "-")} vs ${escapeHtml(m.opponent ?? "-")}</span><span><span class="badge ${RESULT_BADGE[m.result] || "badge-neutral"}">${escapeHtml(m.result ?? "-")}</span> ${escapeHtml(String(m.scoreUs ?? "-"))}-${escapeHtml(String(m.scoreThem ?? "-"))}</span></div>`)
-    .join("");
-}
-
 const THAI_MONTHS_FULL = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 // "2026-12-18" -> "18 ธันวาคม 2569"
 function thaiFullDate(dateStr) {
@@ -436,10 +429,8 @@ export function execDashboardHtml(model, { team = "", teamLogo = "", monthLabel 
           <p class="exec-legend"><span class="exec-legend-att">เข้าซ้อม ${pctText(k.attendance.pct)}</span><span class="exec-legend-score">คะแนนเฉลี่ย ${k.score.value === null ? "-" : `${k.score.value} / 4`} (แสดงเป็น % ของเต็ม)</span></p>
         </div>
         <div class="card card-pad admin-chart-card"><h4 class="admin-chart-title">เปรียบเทียบรุ่นอายุ (เดือนนี้)</h4>${groupsHtml(model.groups)}</div>
-        <div class="admin-chart-grid watch-grid">
-          <div class="card card-pad admin-chart-card"><h4 class="admin-chart-title">ควรจับตา</h4>${watchHtml(model.watch, model.groups)}</div>
-          <div class="card card-pad admin-chart-card"><h4 class="admin-chart-title">ผลแข่งล่าสุด</h4>${matchesHtml(model.recentMatches)}</div>
-        </div>
+        <div class="card card-pad admin-chart-card"><h4 class="admin-chart-title">ควรจับตา</h4>${watchHtml(model.watch, model.groups)}</div>
+        <div class="card card-pad admin-chart-card"><h4 class="admin-chart-title">ผลการแข่งขัน · ${TREND_MONTHS} เดือนล่าสุด</h4>${matchReviewHtml(model.matchReview)}</div>
       </div>
     </details>
   </div>`;
