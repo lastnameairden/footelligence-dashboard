@@ -5,7 +5,7 @@
 import { escapeHtml } from "./ui-utils.js";
 import { icon } from "./icons.js";
 
-// event = { monthLabel, deadlineLabel, leftText } หรือ null
+// event = { monthLabel, deadlineLabel, leftText, overdue } หรือ null
 // meetingTasks = [{ dateLabel, deadlineLabel, leftText, overdue }] · notes = [{ id, refLabel, message, type, createdBy, postedAt }] (ยังไม่อ่าน)
 // ลำดับ: Event → งานหลังประชุม → ข้อความที่ยังไม่อ่าน
 export function buildTodoItems({ event = null, meetingTasks = [], notes = [] } = {}) {
@@ -16,7 +16,8 @@ export function buildTodoItems({ event = null, meetingTasks = [], notes = [] } =
       tone: "warning",
       icon: "trophy",
       title: `ยังไม่ได้แจ้ง Event ของเดือน${event.monthLabel}`,
-      detail: `กรอกภายใน ${event.deadlineLabel} · ${event.leftText}`,
+      detail: `กรอกภายใน ${event.deadlineLabel}`,
+      chip: { text: event.leftText, tone: event.overdue ? "bad" : "warn" },
       meta: "",
       actions: [{ label: "ไปกรอกเลย →", go: "event" }]
     });
@@ -27,7 +28,8 @@ export function buildTodoItems({ event = null, meetingTasks = [], notes = [] } =
       tone: "warning",
       icon: "users",
       title: `งานหลังประชุมเมื่อ ${t.dateLabel}`,
-      detail: `ยังไม่ส่ง · ${t.overdue ? "เลยกำหนดแล้ว" : t.leftText} (ส่งได้ถึง ${t.deadlineLabel})`,
+      detail: `ยังไม่ส่ง · ส่งได้ถึง ${t.deadlineLabel}`,
+      chip: { text: t.overdue ? "เลยกำหนด" : t.leftText, tone: t.overdue ? "bad" : "warn" },
       meta: "",
       actions: [{ label: "ไปกรอกเลย →", go: "meeting" }]
     });
@@ -49,27 +51,34 @@ export function buildTodoItems({ event = null, meetingTasks = [], notes = [] } =
   return items;
 }
 
+// Event/งานหลังประชุม กดได้ทั้งแถว · ข้อความมีปุ่มของตัวเอง (อ่านแล้ว / ไปประเมิน)
 function rowHtml(item) {
-  const buttons = item.actions
-    .map((a) =>
-      a.readId !== undefined
-        ? `<button type="button" class="btn btn-ghost btn-sm" data-todo-read="${escapeHtml(a.readId)}">อ่านแล้ว</button>`
-        : `<button type="button" class="btn btn-secondary btn-sm" data-todo-go="${escapeHtml(a.go)}">${escapeHtml(a.label)}</button>`
-    )
-    .join("");
-  return `<div class="coach-other coach-other-${item.tone}" data-todo-key="${escapeHtml(item.key)}">
-    <span class="coach-other-icon">${icon(item.icon)}</span>
-    <div class="coach-other-text">
-      <p class="coach-other-title">${escapeHtml(item.title)}</p>
-      <p class="coach-other-detail">${escapeHtml(item.detail)}</p>
-      ${item.meta ? `<p class="coach-other-meta">${escapeHtml(item.meta)}</p>` : ""}
-    </div>
-    <div class="coach-other-actions">${buttons}</div>
-  </div>`;
+  const isNote = item.tone === "info";
+  const chip = item.chip ? `<span class="coach-chip coach-chip-${item.chip.tone}">${escapeHtml(item.chip.text)}</span>` : "";
+  const buttons = isNote
+    ? item.actions
+        .map((a) =>
+          a.readId !== undefined
+            ? `<button type="button" class="btn btn-ghost btn-sm" data-todo-read="${escapeHtml(a.readId)}">อ่านแล้ว</button>`
+            : `<button type="button" class="btn btn-secondary btn-sm coach-pill" data-todo-go="${escapeHtml(a.go)}">${escapeHtml(a.label)}</button>`
+        )
+        .join("")
+    : "";
+  const tone = item.chip?.tone === "bad" ? "bad" : item.tone;
+  const inner = `<span class="coach-other-icon">${icon(item.icon)}</span>
+    <span class="coach-other-text">
+      <span class="coach-other-title">${escapeHtml(item.title)}</span>
+      <span class="coach-other-detail">${escapeHtml(item.detail)}</span>
+      ${item.meta ? `<span class="coach-other-meta">${escapeHtml(item.meta)}</span>` : ""}
+    </span>`;
+  const cls = `coach-other coach-other-${tone}`;
+  return isNote
+    ? `<div class="${cls}" data-todo-key="${escapeHtml(item.key)}">${inner}<span class="coach-other-actions">${buttons}</span></div>`
+    : `<button type="button" class="${cls} coach-other-link" data-todo-key="${escapeHtml(item.key)}" data-todo-go="${escapeHtml(item.actions[0].go)}">${inner}${chip}${icon("chevron-right")}</button>`;
 }
 
 // ไม่มีเรื่องรอ = ไม่แสดงกล่องเลย (ความคืบหน้างานวันนี้อยู่ที่แถบทีมแล้ว)
 export function todoListHtml(items) {
   if (items.length === 0) return "";
-  return `<div class="card card-pad"><h3 class="section-title">เรื่องอื่นที่รออยู่ (${items.length})</h3>${items.map(rowHtml).join("")}</div>`;
+  return `<div class="card card-pad home-card"><h3 class="section-title">รออยู่ ${items.length} เรื่อง</h3>${items.map(rowHtml).join("")}</div>`;
 }

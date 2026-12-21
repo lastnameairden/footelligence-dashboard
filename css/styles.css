@@ -1034,28 +1034,60 @@ body .text-slate-500 { color: #475569; }
 @media screen { main.max-w-5xl, main.max-w-6xl, header.app-header > .max-w-5xl, header.app-header > .max-w-6xl { max-width: var(--page-max); } }
 @media screen { .exec-dash .exec-trend6-svg { max-width: 48rem; } }
 
-/* Home ของโค้ช (coach-home.js / home-todo.js) */
-.coach-hero { flex-wrap: wrap; background: linear-gradient(135deg, #dc2626, #7f1d1d); box-shadow: 0 8px 18px rgba(127, 29, 29, 0.25); }
-.coach-progress { display: flex; flex-direction: column; gap: 0.35rem; min-width: 12rem; font-size: 0.8125rem; }
-.coach-progress-track { height: 0.6rem; border-radius: 99px; background: rgba(255, 255, 255, 0.3); overflow: hidden; }
-.coach-progress-track span { display: block; height: 100%; background: #fff; border-radius: 99px; }
-@media (max-width: 640px) { .coach-progress { flex-basis: 100%; } }
-.coach-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.75rem; }
-.coach-step { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; padding: 0.9rem 1rem; border-radius: 0.75rem; border: 1px solid; border-bottom-width: 4px; box-shadow: 0 5px 10px rgba(15, 23, 42, 0.1); }
-.coach-step-done { background: linear-gradient(180deg, #f4fbf6, #c9ead4); border-color: #86c59c; color: #12522f; }
-.coach-step-todo { background: linear-gradient(180deg, #fffaf0, #fbe2b4); border-color: #e3b866; color: #6b3a05; }
-.coach-step-no { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 50%; font-weight: 700; color: #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2); }
-.coach-step-done .coach-step-no { background: var(--success); }
-.coach-step-todo .coach-step-no { background: var(--warning); }
-.coach-step-title { margin: 0; font-weight: 600; }
-.coach-step-detail { margin: 0; font-size: 0.8125rem; }
-.coach-step .btn { margin-top: auto; }
-.coach-other { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.65rem 0; border-top: 1px solid var(--border); }
-.coach-other:first-of-type { border-top: 0; }
-.coach-other-icon { display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; flex: none; border-radius: 0.6rem; background: var(--warning-bg); color: var(--warning); }
+/* Home ของโค้ช (coach-home.js / home-todo.js) — การ์ดมุมโค้ง เงาบาง ไม่มีกรอบ */
+.coach-hero { display: flex; align-items: center; gap: 1rem; padding: 1.15rem 1.35rem; border-radius: 1.5rem; color: #fff; background: linear-gradient(120deg, #e5484d, #9b1c1c 70%, #6e1423); box-shadow: 0 12px 28px rgba(155, 28, 28, 0.28); }
+.coach-hero-text { flex: 1; min-width: 0; }
+.coach-hero-name { margin: 0.1rem 0; font-size: 1.4rem; font-weight: 600; }
+.coach-hero-line { margin: 0; font-size: 0.8125rem; opacity: 0.92; }
+.coach-ring { flex: none; fill: none; }
+.coach-ring-track { stroke: rgba(255, 255, 255, 0.25); stroke-width: 7; }
+.coach-ring-fill { stroke: #fff; stroke-width: 7; stroke-linecap: round; animation: coach-ring 0.9s ease-out; }
+.coach-ring text { fill: #fff; font-size: 15px; font-weight: 600; }
+@keyframes coach-ring { from { stroke-dashoffset: 175.93; } }
+.home-card, #daily-meeting-card .card { border: 0; border-radius: 1.25rem; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px rgba(15, 23, 42, 0.07); }
+.coach-steps { display: flex; align-items: flex-start; gap: 0.4rem; margin-top: 0.9rem; }
+.coach-step { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 0.35rem 0.25rem; border: 0; background: none; font: inherit; color: var(--text-1); text-align: center; border-radius: 1rem; }
+button.coach-step { cursor: pointer; }
+.coach-step-dot { display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; flex: none; border-radius: 50%; font-size: 1.15rem; background: var(--surface-2); color: var(--text-2); transition: transform 0.15s; }
+.coach-step-done .coach-step-dot { background: var(--success-bg); color: var(--success); }
+.coach-step-next .coach-step-dot { background: var(--accent); color: #fff; box-shadow: 0 0 0 6px var(--accent-tint); }
+button.coach-step:hover .coach-step-dot { transform: scale(1.08); }
+.coach-step-text { display: flex; flex-direction: column; min-width: 0; }
+.coach-step-title { font-weight: 600; font-size: 0.9375rem; }
+.coach-step-detail { font-size: 0.75rem; color: var(--text-2); }
+.coach-step-done .coach-step-detail { color: var(--success); }
+.coach-step-go { padding: 0.4rem 1.1rem; border-radius: 999px; background: var(--accent); color: #fff; font-size: 0.8125rem; font-weight: 500; }
+.coach-step-line { flex: 0 1 6rem; height: 3px; margin-top: 1.6rem; border-radius: 99px; background: var(--surface-2); }
+@media (max-width: 640px) {
+  .coach-steps { flex-direction: column; align-items: stretch; }
+  .coach-step { flex-direction: row; text-align: left; }
+  .coach-step-text { flex: 1; }
+  .coach-step-line { display: none; }
+}
+.coach-other { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; width: 100%; padding: 0.65rem 0.5rem; border: 0; border-radius: 0.9rem; background: none; font: inherit; color: var(--text-1); text-align: left; }
+.coach-other-link { flex-wrap: nowrap; cursor: pointer; transition: background 0.15s; }
+.coach-other-link:hover { background: var(--surface-2); }
+.coach-other-icon { display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; flex: none; border-radius: 50%; background: var(--warning-bg); color: var(--warning); }
 .coach-other-info .coach-other-icon { background: var(--info-bg); color: var(--info); }
-.coach-other-text { flex: 1 1 14rem; min-width: 0; }
-.coach-other-title { margin: 0; font-size: 0.875rem; font-weight: 600; }
-.coach-other-detail { margin: 0; font-size: 0.8125rem; color: var(--text-2); white-space: pre-line; overflow-wrap: anywhere; }
-.coach-other-meta { margin: 0; font-size: 0.75rem; color: var(--text-3); }
+.coach-other-bad .coach-other-icon { background: var(--danger-bg); color: var(--danger); }
+.coach-other-text { display: flex; flex-direction: column; flex: 1 1 12rem; min-width: 0; }
+.coach-other-link .coach-other-text { flex-basis: 0; }
+.coach-other-title { font-size: 0.875rem; font-weight: 600; }
+.coach-other-detail { font-size: 0.8125rem; color: var(--text-2); white-space: pre-line; overflow-wrap: anywhere; }
+.coach-other-meta { font-size: 0.75rem; color: var(--text-3); }
 .coach-other-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.coach-pill { border-radius: 999px; }
+.coach-chip { flex: none; padding: 0.15rem 0.65rem; border-radius: 999px; font-size: 0.72rem; white-space: nowrap; }
+.coach-chip-warn { background: var(--warning-bg); color: var(--warning); }
+.coach-chip-bad { background: var(--danger-bg); color: var(--danger); }
+.coach-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 0.75rem; }
+.coach-stat { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.95rem 1.1rem; border-radius: 1.25rem; background: var(--surface); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px rgba(15, 23, 42, 0.07); transition: transform 0.15s; }
+.coach-stat:hover { transform: translateY(-2px); }
+.coach-stat > svg { font-size: 1.25rem; color: var(--accent); }
+.coach-stat-value { font-size: 1.6rem; font-weight: 600; line-height: 1.2; }
+.coach-stat-label { font-size: 0.75rem; color: var(--text-2); }
+.coach-shortcuts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
+.coach-shortcut { display: flex; flex-direction: column; align-items: center; gap: 0.4rem; padding: 0.8rem 0.25rem; border: 0; border-radius: 1.25rem; background: var(--surface); font: inherit; font-size: 0.8125rem; color: var(--text-1); cursor: pointer; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px rgba(15, 23, 42, 0.07); transition: transform 0.15s; }
+.coach-shortcut:hover { transform: translateY(-2px); }
+.coach-shortcut-icon { display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--accent-tint); color: var(--accent); font-size: 1.15rem; }
+@media (prefers-reduced-motion: reduce) { .coach-ring-fill { animation: none; } .coach-stat, .coach-shortcut, .coach-step-dot { transition: none; } }

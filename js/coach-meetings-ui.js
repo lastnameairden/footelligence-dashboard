@@ -1130,6 +1130,10 @@ export async function renderCoachMeetingCard(el, team, coachId, opts = {}) {
   }
 }
 
+// วันที่แบบ พ.ศ. สำหรับหน้า Home ของโค้ช (ให้ตรงกับแถบหัวหน้า)
+const homeDateLabel = (dateStr) =>
+  new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${dateStr}T00:00:00Z`));
+
 // งานหลังประชุมที่ยังไม่ส่ง (ยังไม่ถึงกำหนดหรือเลยกำหนดแล้ว) ของโค้ชคนนี้ ในรูปที่แถบ "งานที่ต้องดำเนินการ" บนหน้า Home ใช้ (home-todo.js)
 export async function coachMeetingTodoItems(team, coachId, position) {
   if (!coachId) return [];
@@ -1140,8 +1144,8 @@ export async function coachMeetingTodoItems(team, coachId, position) {
     .map((t) => {
       const left = daysUntil(t.status.deadline, today);
       return {
-        dateLabel: thaiMeetingDateLabel(t.meeting.date),
-        deadlineLabel: thaiMeetingDateLabel(t.status.deadline),
+        dateLabel: homeDateLabel(t.meeting.date),
+        deadlineLabel: homeDateLabel(t.status.deadline),
         leftText: left <= 0 ? "ครบกำหนดวันนี้" : `เหลือ ${left} วัน`,
         overdue: t.status.state === "overdue"
       };

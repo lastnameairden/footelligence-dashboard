@@ -35,7 +35,7 @@ test("coachMonth: own counts, injuries of own players, newest match; failed sour
     matches: [{ date: "2026-12-01", opponent: "X", result: "แพ้" }, { date: "2026-12-10", opponent: "Y", result: "ชนะ", scoreUs: 2, scoreThem: 0 }]
   });
   assert.deepEqual([month.plans.total, month.reports, month.injured, month.lastMatch.opponent], [2, 1, 1, "Y"]);
-  assert.match(coachMonthHtml(month), /ชนะ 2–0/);
+  assert.match(coachMonthHtml(month), />2–0<\/span><span class="coach-stat-label">นัดล่าสุด · ชนะ · พบ Y</);
   const failed = coachMonth({ roster });
   assert.deepEqual([failed.plans, failed.reports, failed.injured], [null, null, null]);
   assert.doesNotMatch(coachMonthHtml(failed), /ยังไม่มีผลแข่ง/);
@@ -45,9 +45,12 @@ test("coach home html: progress, buttons only on to-dos, names escaped", () => {
   const steps = todaySteps({ trainsToday: true, roster, hasMyPlan: true });
   const hero = coachHeroHtml({ name: "<b>x</b>", team: "T", ageGroups: ["U13"], today: "2026-12-21", steps });
   assert.match(hero, /งานวันนี้เสร็จ 1 จาก 3/);
+  assert.match(hero, /stroke-dashoffset="117\.29"/);
   assert.match(hero, /รุ่น U13/);
   assert.doesNotMatch(hero, /<b>/);
   const html = coachStepsHtml(steps);
   assert.equal((html.match(/data-todo-go/g) || []).length, 2);
+  assert.equal((html.match(/class="coach-step-go"/g) || []).length, 1, "only the next step gets the button");
+  assert.match(html, /coach-step-next" data-todo-go="checkin"/);
   assert.match(coachStepsHtml(null), /ไม่สำเร็จ/);
 });

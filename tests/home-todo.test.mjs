@@ -23,9 +23,11 @@ test("buildTodoItems: Event and meeting wording", () => {
     ]
   });
   assert.equal(ev.title, "ยังไม่ได้แจ้ง Event ของเดือนธันวาคม 2569");
-  assert.equal(ev.detail, "กรอกภายใน 25 พ.ย. · เหลืออีก 2 วัน");
-  assert.equal(mt.detail, "ยังไม่ส่ง · เหลือ 5 วัน (ส่งได้ถึง 28 พ.ย.)");
-  assert.match(od.detail, /เลยกำหนดแล้ว/);
+  assert.equal(ev.detail, "กรอกภายใน 25 พ.ย.");
+  assert.deepEqual(ev.chip, { text: "เหลืออีก 2 วัน", tone: "warn" });
+  assert.equal(mt.detail, "ยังไม่ส่ง · ส่งได้ถึง 28 พ.ย.");
+  assert.deepEqual(mt.chip, { text: "เหลือ 5 วัน", tone: "warn" });
+  assert.deepEqual(od.chip, { text: "เลยกำหนด", tone: "bad" });
   assert.deepEqual(mt.actions, [{ label: "ไปกรอกเลย →", go: "meeting" }]);
 });
 
@@ -40,7 +42,7 @@ test("buildTodoItems: only MASC notes get a go-to-evaluate action; every note ca
 test("todoListHtml: nothing waiting = no box; otherwise a counted list with its buttons", () => {
   assert.equal(todoListHtml([]), "");
   const html = todoListHtml(buildTodoItems({ notes: [note, { id: "n2", message: "ทั่วไป" }] }));
-  assert.match(html, /เรื่องอื่นที่รออยู่ \(2\)/);
+  assert.match(html, /รออยู่ 2 เรื่อง/);
   assert.equal((html.match(/data-todo-read/g) || []).length, 2);
   assert.equal((html.match(/data-todo-go/g) || []).length, 1);
 });

@@ -13,23 +13,23 @@ export function todaySteps({ trainsToday = false, session = null, roster = [], a
 
   const records = roster.map((p) => attendance.get(p.id)).filter((r) => r?.status);
   if (noTraining) {
-    steps.push({ key: "checkin", state: "done", title: "วันนี้ไม่มีการซ้อม", detail: "บันทึกไว้แล้ว" });
+    steps.push({ key: "checkin", state: "done", title: "ไม่มีการซ้อม", detail: "บันทึกไว้แล้ว" });
   } else if (roster.length > 0 ? records.length === roster.length : !!session) {
     const attended = records.filter((r) => ATTENDED_CODES.has(String(r.status))).length;
     const unscored = records.filter((r) => !isPlayerFullyEvaluated(r)).length;
     const detail = roster.length === 0 ? "" : `มา ${attended} จาก ${roster.length} คน${unscored > 0 ? ` · ยังให้คะแนนไม่ครบ ${unscored} คน` : ""}`;
-    steps.push({ key: "checkin", state: "done", title: "เช็คชื่อแล้ว", detail });
+    steps.push({ key: "checkin", state: "done", title: "เช็คชื่อ", detail: detail || "เช็คแล้ว" });
   } else {
     const detail = records.length > 0 ? `เช็คแล้ว ${records.length} จาก ${roster.length} คน` : "ยังไม่ได้เช็คชื่อ";
-    steps.push({ key: "checkin", state: "todo", title: "เช็คชื่อและให้คะแนน", detail });
+    steps.push({ key: "checkin", state: "todo", title: "เช็คชื่อ", detail });
   }
 
   // แผนฝึกเตือนเฉพาะวันซ้อมปกติของทีมที่ไม่ได้กดว่าไม่มีซ้อม (ส่งไว้แล้วก็ขึ้นว่าส่งแล้วเสมอ)
-  if (hasMyPlan) steps.push({ key: "plan", state: "done", title: "ส่งแผนฝึกซ้อมแล้ว", detail: "" });
-  else if (trainsToday && !noTraining) steps.push({ key: "plan", state: "todo", title: "ส่งแผนฝึกซ้อม", detail: "ยังไม่ได้ส่ง" });
+  if (hasMyPlan) steps.push({ key: "plan", state: "done", title: "แผนฝึกซ้อม", detail: "ส่งแล้ว" });
+  else if (trainsToday && !noTraining) steps.push({ key: "plan", state: "todo", title: "แผนฝึกซ้อม", detail: "ยังไม่ได้ส่ง" });
 
-  if (hasMyReport) steps.push({ key: "report", state: "done", title: "ส่งรายงานการซ้อมแล้ว", detail: "" });
-  else if (!noTraining) steps.push({ key: "report", state: "todo", title: "ส่งรายงานการซ้อม", detail: "ส่งหลังซ้อมเสร็จ" });
+  if (hasMyReport) steps.push({ key: "report", state: "done", title: "รายงานการซ้อม", detail: "ส่งแล้ว" });
+  else if (!noTraining) steps.push({ key: "report", state: "todo", title: "รายงานการซ้อม", detail: "ส่งหลังซ้อมเสร็จ" });
 
   return steps;
 }
@@ -48,47 +48,63 @@ export function coachMonth({ plans = null, reports = null, injuries = null, rost
   };
 }
 
+const RING = 175.93; // เส้นรอบวงของวงแหวน r=28
+
+function ringHtml(done, total) {
+  const label = done === total ? "งานวันนี้ครบแล้ว" : `งานวันนี้เสร็จ ${done} จาก ${total}`;
+  return `<svg class="coach-ring" width="68" height="68" viewBox="0 0 68 68" role="img" aria-label="${label}">
+    <circle class="coach-ring-track" cx="34" cy="34" r="28"/>
+    <circle class="coach-ring-fill" cx="34" cy="34" r="28" stroke-dasharray="${RING}" stroke-dashoffset="${(RING * (1 - done / total)).toFixed(2)}" transform="rotate(-90 34 34)"/>
+    <text x="34" y="39" text-anchor="middle">${done}/${total}</text>
+  </svg>`;
+}
+
 export function coachHeroHtml({ name, team, logoHtml = "", ageGroups = [], today, dayLabel = "", steps = null }) {
-  const done = steps?.filter((s) => s.state === "done").length ?? 0;
-  const progress = steps?.length
-    ? `<div class="coach-progress"><span>${done === steps.length ? "งานวันนี้ครบแล้ว" : `งานวันนี้เสร็จ ${done} จาก ${steps.length}`}</span><span class="coach-progress-track"><span style="width:${Math.round((done / steps.length) * 100)}%"></span></span></div>`
-    : "";
-  const line = [team, ageGroups.length ? `รุ่น ${ageGroups.join(", ")}` : "", thaiLongDate(today)].filter(Boolean).join(" · ");
-  return `<div class="exec-hero coach-hero">
+  const dateLine = [thaiLongDate(today), dayLabel].filter(Boolean).join(" · ");
+  const teamLine = [team, ageGroups.length ? `รุ่น ${ageGroups.join(", ")}` : ""].filter(Boolean).join(" · ");
+  return `<div class="coach-hero">
     ${logoHtml ? `<span class="exec-hero-logo">${logoHtml}</span>` : ""}
-    <div class="exec-hero-text"><p class="exec-hero-team">สวัสดี ${escapeHtml(name || "โค้ช")}</p><p class="exec-hero-date">${escapeHtml(line)}</p></div>
-    <span class="exec-hero-badge">${escapeHtml(dayLabel)}</span>
-    ${progress}
+    <div class="coach-hero-text">
+      <p class="coach-hero-line">${escapeHtml(dateLine)}</p>
+      <p class="coach-hero-name">สวัสดี ${escapeHtml(name || "โค้ช")}</p>
+      <p class="coach-hero-line">${escapeHtml(teamLine)}</p>
+    </div>
+    ${steps?.length ? ringHtml(steps.filter((s) => s.state === "done").length, steps.length) : ""}
   </div>`;
 }
 
+const STEP_ICONS = { checkin: "users", plan: "clipboard-list", report: "file-text" };
+const STEP_ACTIONS = { checkin: "เช็คชื่อเลย", plan: "ส่งแผนเลย", report: "ส่งรายงานเลย" };
+
+// เส้นขั้นตอนในการ์ดเดียว: ขั้นที่ยังไม่ทำกดได้ทั้งก้อน · ขั้นแรกที่ค้างเป็นขั้น "ทำต่อ" มีปุ่มสีทีม
 export function coachStepsHtml(steps) {
-  if (!steps) return '<p class="card card-pad text-sm text-slate-500">โหลดสถานะงานวันนี้ไม่สำเร็จ ลองเปิดหน้านี้ใหม่</p>';
-  return `<div class="coach-steps">${steps
-    .map(
-      (s, i) => `<div class="coach-step coach-step-${s.state}">
-      <span class="coach-step-no">${s.state === "done" ? icon("check") : i + 1}</span>
-      <p class="coach-step-title">${escapeHtml(s.title)}</p>
-      ${s.detail ? `<p class="coach-step-detail">${escapeHtml(s.detail)}</p>` : ""}
-      ${s.state === "todo" ? `<button type="button" class="btn btn-secondary btn-sm" data-todo-go="${s.key}">ไปทำเลย →</button>` : ""}
-    </div>`
-    )
-    .join("")}</div>`;
+  if (!steps) return '<p class="card card-pad home-card text-sm text-slate-500">โหลดสถานะงานวันนี้ไม่สำเร็จ ลองเปิดหน้านี้ใหม่</p>';
+  const next = steps.find((s) => s.state === "todo");
+  const items = steps.map((s) => {
+    const state = s.state === "done" ? "done" : s === next ? "next" : "todo";
+    const body = `<span class="coach-step-dot">${icon(s.state === "done" ? "check" : STEP_ICONS[s.key])}</span>
+      <span class="coach-step-text"><span class="coach-step-title">${escapeHtml(s.title)}</span><span class="coach-step-detail">${escapeHtml(s.detail)}</span></span>
+      ${state === "next" ? `<span class="coach-step-go">${STEP_ACTIONS[s.key]}</span>` : ""}`;
+    return state === "done"
+      ? `<div class="coach-step coach-step-done">${body}</div>`
+      : `<button type="button" class="coach-step coach-step-${state}" data-todo-go="${s.key}">${body}</button>`;
+  });
+  return `<div class="card card-pad home-card"><h3 class="section-title">วันนี้ของฉัน</h3><div class="coach-steps">${items.join('<span class="coach-step-line" aria-hidden="true"></span>')}</div></div>`;
 }
 
-const tile = (label, value, sub = "") =>
-  `<div class="admin-home-tile"><span class="admin-home-tile-label">${escapeHtml(label)}</span><span class="admin-home-tile-value">${escapeHtml(value)}</span>${sub ? `<span class="admin-home-tile-sub">${escapeHtml(sub)}</span>` : ""}</div>`;
+const stat = (iconName, value, label) =>
+  `<div class="coach-stat">${icon(iconName)}<span class="coach-stat-value">${escapeHtml(value)}</span><span class="coach-stat-label">${escapeHtml(label)}</span></div>`;
 
 export function coachMonthHtml(month) {
   const m = month.lastMatch;
-  const score = m && Number.isFinite(m.scoreUs) && Number.isFinite(m.scoreThem) ? ` ${m.scoreUs}–${m.scoreThem}` : "";
-  const tiles = [
-    tile("ส่งแผนแล้ว", month.plans ? `${month.plans.total} ครั้ง` : "-", month.plans ? `ตรงเวลา ${month.plans.onTime}` : ""),
-    tile("ส่งรายงานแล้ว", month.reports === null ? "-" : `${month.reports} ครั้ง`),
-    tile("บาดเจ็บอยู่", month.injured === null ? "-" : `${month.injured} คน`),
-    tile("นัดล่าสุด", m ? `${m.result ?? ""}${score}`.trim() || "-" : "-", m ? `พบ ${m.opponent ?? "-"}` : month.matchesLoaded ? "ยังไม่มีผลแข่ง" : "")
-  ];
-  return `<div class="card card-pad"><h3 class="section-title">ทีมของฉันเดือนนี้</h3><div class="admin-home-tiles">${tiles.join("")}</div></div>`;
+  const score = m && Number.isFinite(m.scoreUs) && Number.isFinite(m.scoreThem) ? `${m.scoreUs}–${m.scoreThem}` : "";
+  const matchLabel = m ? ["นัดล่าสุด", m.result, `พบ ${m.opponent ?? "-"}`].filter(Boolean).join(" · ") : month.matchesLoaded ? "ยังไม่มีผลแข่ง" : "นัดล่าสุด";
+  return `<div class="coach-stats">${[
+    stat("clipboard-list", month.plans ? String(month.plans.total) : "-", month.plans ? `แผนที่ส่งเดือนนี้ · ตรงเวลา ${month.plans.onTime}` : "แผนที่ส่งเดือนนี้"),
+    stat("file-text", month.reports === null ? "-" : String(month.reports), "รายงานเดือนนี้"),
+    stat("heart-pulse", month.injured === null ? "-" : String(month.injured), "บาดเจ็บอยู่"),
+    stat("football", score || "-", matchLabel)
+  ].join("")}</div>`;
 }
 
 const SHORTCUTS = [
@@ -99,4 +115,4 @@ const SHORTCUTS = [
 ];
 
 export const coachShortcutsHtml = () =>
-  `<div class="exec-shortcuts">${SHORTCUTS.map((s) => `<button type="button" class="btn btn-secondary exec-shortcut" data-coach-go="${s.go}">${icon(s.icon)} ${s.label}</button>`).join("")}</div>`;
+  `<div class="coach-shortcuts">${SHORTCUTS.map((s) => `<button type="button" class="coach-shortcut" data-coach-go="${s.go}"><span class="coach-shortcut-icon">${icon(s.icon)}</span>${s.label}</button>`).join("")}</div>`;

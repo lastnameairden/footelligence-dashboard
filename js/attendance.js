@@ -1014,7 +1014,7 @@ async function collectEventReminder() {
   const submitted = snap.docs.some((d) => !d.data().coachId || d.data().coachId === meId);
   if (!eventReminder({ now, submitted })) return null;
   const leftText = probe.state === "overdue" ? "เลยกำหนดแล้ว" : probe.daysLeft > 0 ? `เหลืออีก ${probe.daysLeft} วัน` : "ครบกำหนดวันนี้";
-  return { monthLabel: eventMonthLabel(probe.month), deadlineLabel: deadlineLabel(probe.month), leftText };
+  return { monthLabel: eventMonthLabel(probe.month), deadlineLabel: deadlineLabel(probe.month), leftText, overdue: probe.state === "overdue" };
 }
 
 // ข้อความจากผู้ดูแลระบบถึงทีมนี้ที่ยังไม่อ่าน (ขึ้นเป็นการ์ดในแถบงาน) — ที่อ่านแล้วไม่แสดงบนหน้า Home
