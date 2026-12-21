@@ -2,6 +2,7 @@ import { addDoc, collection, doc, getDocs, query, serverTimestamp, setDoc, where
 import { db } from "./firebase-init.js";
 import { icon } from "./icons.js";
 import { buildAdminNotifications } from "./admin-notifications.js";
+import { MISSED_PLAN_WINDOW_DAYS, missedPlanStreaks, monthsBetween } from "./missed-plans.js";
 
 // ---------- วันที่/เวลาตามเขตเวลาไทย (Asia/Bangkok, UTC+7 ไม่มี DST) ----------
 // เดิมหลายหน้าหา "วันนี้" ด้วย new Date().toISOString().slice(0, 10) ซึ่งเป็นวันที่ตาม UTC — ช่วง 00:00–07:00 น. เวลาไทย
@@ -661,13 +662,54 @@ export function computeMissingPlanDaysByTeam(sessions, plans, { windowStart, tod
 // (พอวันเปลี่ยน "วันนี้" ของเมื่อวานก็หายไปจากเงื่อนไขทันที) จึงมองย้อนหลัง 14 วันแทน โดยยังนับเฉพาะวันที่ "มีการ
 // ฝึกซ้อมจริง" (มี sessions และไม่ได้ติ๊ก "วันนี้ไม่มีฝึกซ้อม") ไม่ใช่ทุกวันตามปฏิทิน กันเสียงรบกวนจากวันหยุดที่ไม่มี
 // ซ้อมอยู่แล้วซึ่งไม่ควรนับว่า "ขาดส่งแผน/ประเมิน"
+// ข้อมูลที่ใช้ตรวจ "ไม่ส่งแผนเกิน 3 วันซ้อม" ของทุกทีม (แอดมินหลัก และทีมหลังบ้านที่มีสิทธิ์ดูทุกทีม)
+function dateRangeDocs(name, from, to) {
+  return getDocs(query(collection(db, name), where("date", ">=", from), where("date", "<=", to))).then((snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+}
+function calendarDocs(from, to) {
+  return Promise.all([
+    dateRangeDocs("matchReports", from, to),
+    getDocs(query(collection(db, "monthlyEvents"), where("month", "in", monthsBetween(from, to)))).then((snap) => snap.docs.map((d) => d.data()))
+  ]);
+}
+const missedStreaksFrom = ({ today, from, plans, sessions, matchReports, eventDocs, coaches }) =>
+  missedPlanStreaks({ today, from, currentHour: bangkokHour(), deadlineHour: TRAINING_PLAN_DEADLINE_HOUR, weekdaysByTeam: TEAM_TRAINING_WEEKDAYS, plans, sessions, matchReports, eventDocs, coaches });
+
+// กระดิ่งของทีมหลังบ้าน: เฉพาะเรื่องทีมไม่ส่งแผน — สถานะ "อ่านแล้ว" จำในเครื่องของแต่ละคน (adminNotificationReads เป็นของแอดมินหลัก)
+const STAFF_READ_KEY = "staffNotifRead";
+function readStaffMarks() {
+  try {
+    return JSON.parse(localStorage.getItem(STAFF_READ_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+export async function loadStaffNotifications() {
+  const today = todayBangkok();
+  const from = daysAgoBangkok(MISSED_PLAN_WINDOW_DAYS - 1);
+  const [plans, sessions, [matchReports, eventDocs], coachSnap] = await Promise.all([
+    dateRangeDocs("trainingPlans", from, today),
+    dateRangeDocs("sessions", from, today),
+    calendarDocs(from, today),
+    getDocs(collection(db, "coaches"))
+  ]);
+  const coaches = coachSnap.docs.map((d) => d.data());
+  const marks = readStaffMarks();
+  return buildAdminNotifications({ missedPlanStreaks: missedStreaksFrom({ today, from, plans, sessions, matchReports, eventDocs, coaches }), as: "staff" }).map((n) => ({
+    ...n,
+    local: true,
+    read: marks[n.key] === n.detail
+  }));
+}
+
 export async function loadAdminNotifications() {
   const todayStr = todayBangkok();
   const thisMonth = todayStr.slice(0, 7);
   const windowStart = daysAgoBangkok(13); // รวมวันนี้ = ย้อนหลัง 14 วัน
+  const streakFrom = daysAgoBangkok(MISSED_PLAN_WINDOW_DAYS - 1); // เก่ากว่าทั้ง 14 วันและต้นเดือนเสมอ
   const notifications = [];
 
-  const [coachSnap, injurySnap, planSnap, sessionSnap] = await Promise.all([
+  const [coachSnap, injurySnap, planSnap, sessionSnap, [matchReports, eventDocs]] = await Promise.all([
     getDocs(collection(db, "coaches")),
     getDocs(collection(db, "injuryReports")),
     // แผนที่ใช้ตรวจ ต้องครอบทั้งช่วง 14 วันย้อนหลัง (ข้อ 3) และทั้งเดือนปฏิทินนี้ (ข้อ 4) พร้อมกัน — สองช่วงนี้ไม่ทับกัน
@@ -677,11 +719,12 @@ export async function loadAdminNotifications() {
     getDocs(
       query(
         collection(db, "trainingPlans"),
-        where("date", ">=", windowStart < `${thisMonth}-01` ? windowStart : `${thisMonth}-01`),
+        where("date", ">=", streakFrom),
         where("date", "<=", todayStr)
       )
     ),
-    getDocs(query(collection(db, "sessions"), where("date", ">=", windowStart), where("date", "<=", todayStr)))
+    getDocs(query(collection(db, "sessions"), where("date", ">=", streakFrom), where("date", "<=", todayStr))),
+    calendarDocs(streakFrom, todayStr)
   ]);
 
   // รวมข้อมูลของทุกทีมไว้ในกระดิ่งเดียว แต่ละรายการแยกตามทีม (ตรรกะสร้างรายการอยู่ที่ admin-notifications.js)
@@ -751,7 +794,8 @@ export async function loadAdminNotifications() {
     if (!team) continue;
     incompleteDaysByTeam.set(team, (incompleteDaysByTeam.get(team) || 0) + 1);
   }
-  notifications.push(...buildAdminNotifications({ pendingNames, fallbackTeam: Object.keys(TEAM_COLORS)[0], activeInjuries, missingPlanDaysByTeam, lateCoaches, incompleteDaysByTeam }));
+  const streaks = missedStreaksFrom({ today: todayStr, from: streakFrom, plans, sessions: sessionsInWindow, matchReports, eventDocs, coaches: coachSnap.docs.map((d) => d.data()) });
+  notifications.push(...buildAdminNotifications({ pendingNames, fallbackTeam: Object.keys(TEAM_COLORS)[0], activeInjuries, missingPlanDaysByTeam, lateCoaches, incompleteDaysByTeam, missedPlanStreaks: streaks }));
   // อ่านสถานะ "อ่านแล้ว" ต่อรายการ — เทียบ contentHash (ใช้ detail ตรงๆ) กับครั้งล่าสุดที่กดอ่าน ถ้าเนื้อหา
   // เปลี่ยนไป (เช่น มีคนเพิ่มเข้ามาอีก) ถือว่า "ยังไม่อ่าน" ใหม่โดยอัตโนมัติ ไม่ต้องรอผู้ดูแลระบบมากดอ่านซ้ำเอง
   const readSnap = await getDocs(collection(db, "adminNotificationReads"));
@@ -772,7 +816,15 @@ export async function loadAdminNotifications() {
 
 // บันทึกว่า "อ่านแล้ว" สำหรับรายการแจ้งเตือนหมวดนี้ (เทียบเนื้อหาปัจจุบัน ถ้าเนื้อหาเปลี่ยนภายหลังจะกลับมา
 // เป็น "ยังไม่อ่าน" เองอัตโนมัติ) ผู้ดูแลระบบทุกคนเห็นสถานะอ่านร่วมกัน ไม่แยกเป็นรายบุคคล
-export async function markNotificationRead(key, contentHash) {
+export async function markNotificationRead(key, contentHash, local = false) {
+  if (local) {
+    try {
+      localStorage.setItem(STAFF_READ_KEY, JSON.stringify({ ...readStaffMarks(), [key]: contentHash }));
+    } catch {
+      // จำสถานะอ่านไม่ได้ (โหมดส่วนตัว) = ครั้งหน้าขึ้นว่ายังไม่อ่านอีกครั้ง
+    }
+    return;
+  }
   await setDoc(doc(db, "adminNotificationReads", key), { contentHash, readAt: serverTimestamp() });
 }
 
@@ -780,7 +832,7 @@ export async function markNotificationRead(key, contentHash) {
 // เหมือน markNotificationRead ปกติทุกประการ แค่ยิงพร้อมกันทีเดียวแทนการกดทีละรายการ ข้ามรายการที่อ่านแล้วอยู่ก่อน
 // (n.read) เพื่อไม่ต้องเขียนทับด้วยค่าเดิมโดยไม่จำเป็น
 export async function markAllNotificationsRead(notifications) {
-  await Promise.all(notifications.filter((n) => !n.read).map((n) => markNotificationRead(n.key, n.detail)));
+  await Promise.all(notifications.filter((n) => !n.read).map((n) => markNotificationRead(n.key, n.detail, n.local)));
 }
 
 const NOTIFICATION_LEVEL_CLASS = {

@@ -40,6 +40,7 @@ import {
   injuryStatusBadge,
   sendExecutiveNote,
   loadAdminNotifications,
+  loadStaffNotifications,
   renderAdminNotifications,
   markNotificationRead,
   markAllNotificationsRead,
@@ -1695,10 +1696,10 @@ let currentNotifications = [];
 // วาดผลลงทั้งกระดิ่งบนหัว (notificationList) และการ์ดแจ้งเตือนในภาพรวมทุกทีม (dashboardNotificationsListEl) เสมอ
 // จากข้อมูลชุดเดียวกัน — วาดลง element ที่สองแบบไม่มีอันตรายแม้กำลังถูกซ่อนอยู่ (ดูทีมเดียว/ยังไม่โหลด Dashboard)
 async function refreshNotifications() {
-  if (currentViewerRole !== "admin") return;
+  if (currentViewerRole !== "admin" && currentViewerRole !== "staff") return;
   notificationList.innerHTML = '<p class="text-slate-400 text-sm text-center py-6">กำลังโหลด...</p>';
   try {
-    currentNotifications = await loadAdminNotifications();
+    currentNotifications = await (currentViewerRole === "staff" ? loadStaffNotifications() : loadAdminNotifications());
     renderAdminNotifications(notificationList, currentNotifications);
     renderAdminNotifications(dashboardNotificationsListEl, currentNotifications);
     const unreadCount = currentNotifications.filter((n) => !n.read).length;
@@ -1721,7 +1722,7 @@ async function handleMarkReadClick(e) {
   const n = currentNotifications[Number(btn.dataset.markReadIndex)];
   if (!n) return;
   try {
-    await markNotificationRead(n.key, n.detail);
+    await markNotificationRead(n.key, n.detail, n.local);
     refreshNotifications();
   } catch (err) {
     console.error(err);
@@ -1889,7 +1890,7 @@ onAuthStateChanged(auth, async (user) => {
     }
     // ทีมหลังบ้าน (ที่ผ่านด่านสิทธิ์ดูด้านบนแล้ว) เห็นภาพรวมทุกทีมเหมือนแอดมิน แต่ปุ่มส่งข้อความ/แจ้งเตือน/ค้นหาเป็นของแอดมินหลักเท่านั้น
     const seesAllTeams = isAdmin || data.role === "staff";
-    if (data.role === "staff") notificationBellBtn.classList.add("hidden");
+    if (data.role === "staff") refreshNotifications(); // ถึงตรงนี้ได้ = มีสิทธิ์ดูทุกทีมแล้ว
     // ปุ่มค้นหาโค้ช/นักกีฬาข้างกระดิ่ง แสดงเฉพาะผู้ดูแลระบบ (โค้ช/ผู้บริหารทีมมีทีมเดียวอยู่แล้ว ไม่จำเป็นต้องค้นข้ามทีม
     // และ Firestore rules ก็จำกัดให้เห็นผู้เล่นแค่ทีมตัวเองด้วย ค้นข้ามทีมจะได้ผลลัพธ์ไม่ครบ)
     adminSearchBtn.classList.toggle("hidden", !isAdmin);

@@ -1,14 +1,15 @@
 // การแจ้งเตือนของผู้ดูแลระบบ (กระดิ่ง): รายการแยกตามทีม รวมทุกทีมไว้ในกระดิ่งเดียว — กดรายการของทีมไหนก็เข้าหน้าทีมนั้นตรงหน้าที่เกี่ยวข้อง
 // ตรรกะล้วนๆ (ไม่พึ่ง DOM/Firebase) เทสต์ใน Node ได้ — ui-utils.js ดึงข้อมูลจาก Firestore แล้วส่งเข้ามาที่นี่
 import { icon } from "./icons.js";
+import { missedStreakDetail } from "./missed-plans.js";
 
 // ลิงก์เข้าหน้าทีมแบบใหม่ของแอดมิน (screen = หน้าในเมนูของหน้าทีม หรือเครื่องมือในเมนู Admin เช่น approvals / progress)
-export const teamSpaceLink = (team, screen) => `attendance.html#admin=team&team=${encodeURIComponent(team)}&as=admin&screen=${encodeURIComponent(screen)}`;
+export const teamSpaceLink = (team, screen, as = "admin") => `attendance.html#admin=team&team=${encodeURIComponent(team)}&as=${as}&screen=${encodeURIComponent(screen)}`;
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 // รายการต่อทีม: key = `${หมวด}:${ทีม}` (สถานะอ่านแล้วแยกตามทีม) · team/screen ใช้ให้หน้าเว็บพาเข้าหน้าทีมโดยไม่โหลดหน้าใหม่
-const forTeam = (category, team, screen, level, iconName, title, detail, count) => ({
+const forTeam = (category, team, screen, level, iconName, title, detail, count, as) => ({
   key: `${category}:${team}`,
   team,
   screen,
@@ -17,7 +18,7 @@ const forTeam = (category, team, screen, level, iconName, title, detail, count) 
   count,
   title: `${esc(team)}: ${title}`,
   detail,
-  link: teamSpaceLink(team, screen)
+  link: teamSpaceLink(team, screen, as)
 });
 
 const groupBy = (list, keyOf) => {
@@ -36,8 +37,14 @@ const groupBy = (list, keyOf) => {
 //   missingPlanDaysByTeam = Map ทีม → จำนวนวันขาดส่งแผน (14 วัน)
 //   lateCoaches = [{ coachName, team, late, total }] ที่ส่งสายเกินเกณฑ์เดือนนี้
 //   incompleteDaysByTeam = Map ทีม → จำนวนวันประเมินไม่ครบ (14 วัน)
-export function buildAdminNotifications({ pendingNames = [], fallbackTeam, activeInjuries = [], missingPlanDaysByTeam = new Map(), lateCoaches = [], incompleteDaysByTeam = new Map() }) {
+//   missedPlanStreaks = [{ team, lastDate, missedDates }] ทีมที่ขาดส่งแผนติดต่อกันเกินเกณฑ์ (missed-plans.js)
+//   as = บทบาทผู้รับ ("admin" | "staff") ใช้กับลิงก์เข้าหน้าทีม
+export function buildAdminNotifications({ pendingNames = [], fallbackTeam, activeInjuries = [], missingPlanDaysByTeam = new Map(), lateCoaches = [], incompleteDaysByTeam = new Map(), missedPlanStreaks = [], as = "admin" }) {
   const out = [];
+
+  for (const s of missedPlanStreaks) {
+    out.push(forTeam("missed_plan_streak", s.team, "plan-data", "urgent", "clock", "ไม่ส่งแผนการฝึกซ้อมเกิน 3 วันซ้อม", missedStreakDetail(s), s.missedDates.length, as));
+  }
 
   if (pendingNames.length > 0 && fallbackTeam) {
     out.push({

@@ -50,6 +50,7 @@ import {
   injurySeverityBadge,
   injuryStatusBadge,
   loadAdminNotifications,
+  loadStaffNotifications,
   renderAdminNotifications,
   markNotificationRead,
   markAllNotificationsRead,
@@ -1116,11 +1117,12 @@ async function refreshCoachNotifications() {
 }
 
 async function refreshNotifications() {
-  if (isStaffSession()) return; // การแจ้งเตือนของแอดมินอ่านข้อมูลที่เฉพาะแอดมินหลักเข้าถึงได้ (adminNotificationReads ฯลฯ)
   if (!currentIsAdmin) return refreshCoachNotifications();
+  if (isStaffSession() && !staffCan(currentStaffPerms, "view")) return; // ต้องอ่านข้อมูลทุกทีมได้จึงตรวจได้
   notificationList.innerHTML = '<p class="text-slate-400 text-sm text-center py-6">กำลังโหลด...</p>';
   try {
-    currentNotifications = await loadAdminNotifications();
+    // ทีมหลังบ้านได้เฉพาะเรื่องทีมไม่ส่งแผน ส่วนรายการอื่นเป็นของแอดมินหลัก
+    currentNotifications = await (isStaffSession() ? loadStaffNotifications() : loadAdminNotifications());
     renderAdminNotifications(notificationList, currentNotifications);
     const unreadCount = currentNotifications.filter((n) => !n.read).length;
     notificationBadge.classList.toggle("hidden", unreadCount === 0);
@@ -1156,15 +1158,16 @@ notificationMarkAllReadBtn.addEventListener("click", async () => {
 // รายการที่ไม่ผูกทีม (เช่น คำขอลงทะเบียน) เปิดในทีมที่ดูอยู่ ถ้าไม่ได้อยู่ในทีมใช้ทีมในลิงก์
 async function openNotificationTarget(team, screen) {
   if (!TEAMS.includes(team)) return;
-  if (adminSpace() && team === myTeam) return openCoachScreen(screen);
-  await enterTeamSpace(team, "admin", () => openCoachScreen(screen));
+  const inSpace = isStaffSession() ? staffSpace() : adminSpace();
+  if (inSpace && team === myTeam) return openCoachScreen(screen);
+  await enterTeamSpace(team, isStaffSession() ? "staff" : "admin", () => openCoachScreen(screen));
 }
 
 // คลิกปุ่ม "✓" ในรายการเพื่อทำเครื่องหมายว่าอ่านแล้วทีละรายการ (event delegation เพราะรายการถูกสร้างใหม่
 // ทุกครั้งที่โหลดข้อมูล) กันไม่ให้คลิกไปโดนลิงก์ที่ห่ออยู่ด้วย (preventDefault + stopPropagation)
 notificationList.addEventListener("click", async (e) => {
   const teamLink = e.target.closest("a[data-notif-screen]");
-  if (teamLink && !e.target.closest("[data-mark-read-index]") && currentIsAdmin && !isStaffSession()) {
+  if (teamLink && !e.target.closest("[data-mark-read-index]") && currentIsAdmin) {
     e.preventDefault();
     notificationPanel.classList.add("hidden");
     const linkTeam = new URLSearchParams(teamLink.getAttribute("href").split("#")[1] || "").get("team");
@@ -1189,7 +1192,7 @@ notificationList.addEventListener("click", async (e) => {
   const n = currentNotifications[Number(btn.dataset.markReadIndex)];
   if (!n) return;
   try {
-    await markNotificationRead(n.key, n.detail);
+    await markNotificationRead(n.key, n.detail, n.local);
     refreshNotifications();
   } catch (err) {
     console.error(err);
@@ -4625,7 +4628,8 @@ onAuthChanged(async (user) => {
     const isStaffRole = data.role === "staff";
     currentStaffPerms = isStaffRole ? normalizePermissions(data.permissions) : null;
     currentIsAdmin = data.role === "admin" || isStaffRole;
-    if (isStaffRole) notificationBellBtn.classList.add("hidden"); // การแจ้งเตือนเป็นของแอดมินหลัก
+    const staffHasBell = isStaffRole && staffCan(currentStaffPerms, "view"); // ทีมหลังบ้านได้การแจ้งเตือนเรื่องทีมไม่ส่งแผน
+    if (isStaffRole && !staffHasBell) notificationBellBtn.classList.add("hidden");
 
     if (currentIsAdmin) {
       coachRoleBadgeEl.textContent = isStaffRole ? "ทีมหลังบ้าน" : "ผู้ดูแลระบบ";
@@ -4638,7 +4642,7 @@ onAuthChanged(async (user) => {
       myTeam = null;
       adminReturnSection = null;
       renderDrawerItems();
-      if (!isStaffRole) refreshNotifications();
+      if (!isStaffRole || staffHasBell) refreshNotifications();
 
       // หน้าแรกของผู้ดูแลระบบคือ Dashboard เสมอ — หน้านี้ (attendance.html) จะไม่แสดงแผงควบคุมเองโดย
       // อัตโนมัติอีกต่อไป เข้าถึงเครื่องมือแต่ละอย่างได้ผ่าน deep link #admin=... เท่านั้น (ลิงก์จากเมนู ☰
