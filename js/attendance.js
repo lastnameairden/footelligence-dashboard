@@ -2060,8 +2060,8 @@ function openAdminFitnessRoundsSection() {
 function openAdminMeetingsSection() {
   hideAllScreens();
   adminMeetingsSection.classList.remove("hidden");
-  // ในหน้าทีมของทีมหลังบ้าน แสดงเฉพาะทีมที่เลือกและโค้ชของรุ่นที่กรองไว้ — แผงผู้ดูแลเดิมเห็นทุกทีม
-  openAdminMeetings({ staffMode: isStaffSession(), readOnly: execSpace(), team: teamSpace() ? myTeam : null, ageGroup: teamSpace() ? staffAgeFilter : "" });
+  // ในหน้าทีม แสดงเฉพาะทีมที่เลือก ทุกรุ่น (ไม่มีแถบรุ่นอายุในหน้านี้ จึงไม่กรองรุ่นแบบซ่อน) — — แผงผู้ดูแลเดิมเห็นทุกทีม
+  openAdminMeetings({ staffMode: isStaffSession(), readOnly: execSpace(), team: teamSpace() ? myTeam : null, ageGroup: "" });
 }
 
 function openAdminMascRoundsSection() {

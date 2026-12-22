@@ -20,7 +20,7 @@ export function matchesAgeFilter(ageGroups, value) {
 export const AGE_FILTER_SCREENS = [
   "attendance-grid", "checkin", "plan-data", "match-history", "match-form",
   "athlete-results", "physical-form", "fitness", "footelligence-test", "injury", "injury-results",
-  "staff-meeting", "development", "print", "progress", "player-audit"
+  "development", "print", "progress", "player-audit"
 ];
 
 // ปุ่ม "เรียกดูตามรุ่นอายุ" ในหน้า (Coach Data / Player Data ของหน้าทีม) — ค่าที่เลือกคือตัวกรองรุ่นอายุชุดเดียวกับแถบเดิม
