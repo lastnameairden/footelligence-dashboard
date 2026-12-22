@@ -87,7 +87,7 @@
   <link rel="modulepreload" href="./js/perf-math.js" />
   <link rel="modulepreload" href="./js/injury-attendance.js" />
   <link rel="modulepreload" href="./js/screen-route.js" />
-  <!-- modulepreload:end -->
+  <!-- modulepreload:end -->
   <!-- Tailwind สร้างเป็นไฟล์ static (ดูวิธีสร้างที่ tailwind.config.js) — ต้องอยู่ท้ายสุดของ <head> (หลังทั้ง styles.css และ <style> ในหน้า)
        เพื่อให้ cascade เหมือนตอนใช้ CDN ซึ่งฉีด <style> ต่อท้ายสุดของ head เสมอ (utility เช่น px-0 ต้องทับ .btn ได้) -->
   <link rel="stylesheet" href="./css/tailwind.css" />
@@ -376,6 +376,7 @@
         </div>
       </div>
       <div id="staff-coaches-body">
+        <div id="staff-coaches-age"></div>
         <div id="staff-coaches-grid" class="coach-gallery"></div>
         <div id="staff-coach-detail" class="hidden space-y-4">
           <button id="staff-coach-detail-back" type="button" class="btn btn-ghost px-0">← กลับรายชื่อโค้ช</button>
@@ -1481,6 +1482,7 @@
         </div>
         <button id="player-gallery-add-btn" data-staff-hide type="button" class="btn btn-primary">+ เพิ่มนักกีฬา</button>
       </div>
+      <div id="player-gallery-age"></div>
       <div class="flex items-center gap-2 flex-wrap">
         <div id="player-gallery-chips" data-age-dup class="flex gap-2 flex-wrap"></div>
         <input id="player-gallery-search" type="search" class="field-input" style="max-width:16rem" placeholder="ค้นหาชื่อเล่น/ชื่อจริง" />

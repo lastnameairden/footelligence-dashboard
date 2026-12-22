@@ -132,8 +132,9 @@ test("executive menu: ten read-only items, Dashboard after Home, no Tools, only 
   assert.equal(menuKeyForScreen("team-dashboard", EXEC_TEAM_MENU), "dashboard");
 });
 
-test("age filter buttons only on pages whose data is filtered by age group", () => {
-  for (const s of ["players", "staff-coaches", "attendance-grid", "plan-data", "injury-results", "staff-meeting"]) assert.ok(AGE_FILTER_SCREENS.includes(s), s);
+test("age filter buttons only on pages whose data is filtered by age group (Coach/Player Data have their own in-page buttons)", () => {
+  for (const s of ["attendance-grid", "plan-data", "injury-results", "staff-meeting"]) assert.ok(AGE_FILTER_SCREENS.includes(s), s);
+  for (const s of ["players", "staff-coaches"]) assert.equal(AGE_FILTER_SCREENS.includes(s), false, s);
   for (const s of ["staff-home", "team-dashboard", "report-data", "report", "plan", "training-plan", "match-data", "evaluation", "injury-menu", "staff-tools", "team-events", "player-detail", "match-sheet", "approvals", "coaches"]) {
     assert.equal(AGE_FILTER_SCREENS.includes(s), false, s);
   }
