@@ -513,7 +513,7 @@ table.pro-table td.emphasis { font-weight: 600; color: var(--text-1); }
 .team-picker-inner { position: relative; z-index: 1; text-align: center; padding: 28px 0 40px; }
 .team-picker-title { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.01em; color: var(--text-1); margin: 1.5rem 0 1.25rem; }
 /* แถบทักทาย + สรุปทุกทีมของวันนี้ */
-.picker-strip { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.4rem 1.25rem; max-width: 60rem; margin: 0 auto; padding: 0.7rem 1.4rem; border-radius: 999px; background: var(--surface); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.07); font-size: 0.9rem; }
+.picker-strip { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.4rem 1.25rem; max-width: 72rem; margin: 0 auto; padding: 0.55rem 1.4rem; border-radius: 999px; background: var(--surface); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.07); font-size: 0.9rem; }
 .picker-strip-greeting { font-weight: 600; color: var(--text-1); }
 .picker-strip-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem 1.1rem; color: var(--text-2); }
 .picker-dot { display: inline-block; width: 0.5rem; height: 0.5rem; margin-right: 0.35rem; border-radius: 50%; }
@@ -522,7 +522,7 @@ table.pro-table td.emphasis { font-weight: 600; color: var(--text-1); }
 .picker-dot-bad { background: var(--danger); }
 .picker-stat b { color: var(--text-1); }
 @media (max-width: 640px) { .picker-strip { border-radius: 1.25rem; } }
-.team-picker-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 22px; max-width: 62rem; margin: 0 auto; }
+.team-picker-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 22px; max-width: 72rem; margin: 0 auto; }
 /* การ์ดทีมแบบโปสเตอร์: พื้นไล่เฉดจากสีทีม (เข้มพอให้ตัวหนังสือขาวอ่านชัด) */
 .team-pick-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 1.4rem 1.1rem 1.25rem; border-radius: 1.5rem; background: linear-gradient(165deg, color-mix(in srgb, var(--team-color, var(--accent)) 80%, #000), color-mix(in srgb, var(--team-color, var(--accent)) 48%, #000)); box-shadow: 0 12px 28px rgba(15, 23, 42, 0.2); color: #fff; text-decoration: none; transition: transform 0.2s ease, box-shadow 0.2s ease; }
 .team-pick-card:hover, .team-pick-card:focus-visible { transform: translateY(-6px) scale(1.02); box-shadow: 0 20px 40px rgba(15, 23, 42, 0.28); outline: none; }
@@ -538,7 +538,7 @@ table.pro-table td.emphasis { font-weight: 600; color: var(--text-1); }
 .team-chip-alert { background: #fff; color: #7f1d1d; font-weight: 600; }
 .team-pick-bar { display: block; width: 100%; height: 0.4rem; border-radius: 999px; background: rgba(255, 255, 255, 0.25); overflow: hidden; }
 .team-pick-bar > span { display: block; height: 100%; border-radius: 999px; background: #fff; }
-.team-picker-tools { max-width: 62rem; margin: 34px auto 0; text-align: left; }
+.team-picker-tools { max-width: 72rem; margin: 34px auto 0; text-align: left; }
 .team-picker-tools-title { margin: 0 0 12px; font-size: 1.1rem; font-weight: 700; color: var(--text-1); text-align: center; }
 .team-picker-tools-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
 .team-tool-card { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 1.1rem; background: var(--surface); border: 0; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 22px rgba(15, 23, 42, 0.07); color: var(--text-1); text-decoration: none; }
@@ -1149,3 +1149,28 @@ button.coach-stat { cursor: pointer; }
 .admin-home-charts .admin-bar-fill { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, #fff), var(--accent)); opacity: 1; }
 .admin-meeting .card { border: 0; border-radius: 1.25rem; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px rgba(15, 23, 42, 0.07); }
 @media (prefers-reduced-motion: reduce) { .coach-ring-fill { animation: none; } .coach-stat, .coach-shortcut, .coach-step-dot { transition: none; } }
+
+/* หน้าเลือกทีมพอดีจอ (จอกว้างพอ) — ไม่ต้องเลื่อนขึ้นลง: ตัวหน้าสูงเต็มจอ การ์ดทีมยืดหด และโลโก้ปรับตามความสูงจอ
+   จอแคบ/เตี้ยยังเลื่อนได้ตามปกติ */
+@media (min-width: 900px) and (min-height: 620px) {
+  html.picker-on body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+  html.picker-on main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: 0.9rem; padding-bottom: 0.9rem; }
+  html.picker-on #status-message:empty { display: none; }
+  html.picker-on main > #team-picker-section:not(.hidden) { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 0; }
+  html.picker-on .team-picker { min-height: 0; }
+  html.picker-on .team-picker-inner { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0; }
+  html.picker-on .picker-strip { flex: none; width: 100%; }
+  html.picker-on .team-picker-title { flex: none; margin: 0.8rem 0; font-size: 1.5rem; }
+  html.picker-on .team-picker-grid { flex: 1; min-height: 0; width: 100%; grid-template-rows: minmax(0, 1fr); }
+  html.picker-on .team-pick-card { justify-content: center; min-height: 0; padding: 0.8rem 1.1rem; gap: 0.35rem; }
+  html.picker-on .team-pick-logo-wrap { width: clamp(4rem, 17vh, 8.5rem); height: clamp(4rem, 17vh, 8.5rem); margin-bottom: 0.2rem; }
+  html.picker-on .team-pick-logo { width: 76%; height: 76%; }
+  html.picker-on .team-pick-live { min-height: 0; gap: 0.45rem; }
+  html.picker-on .team-picker-tools { flex: none; width: 100%; margin-top: 0.9rem; }
+  html.picker-on .team-picker-tools-title { margin-bottom: 0.5rem; font-size: 1rem; }
+  html.picker-on .team-picker-tools-grid { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 10px; }
+  html.picker-on .team-tool-card { padding: 0.6rem 0.8rem; }
+  html.picker-on .team-tool-name { font-size: 0.875rem; }
+  html.picker-on .team-tool-hint { font-size: 0.75rem; }
+}
+@media (min-width: 1100px) and (min-height: 620px) { html.picker-on .team-picker-tools-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }

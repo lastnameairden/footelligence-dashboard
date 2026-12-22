@@ -153,6 +153,7 @@ const navDrawerNameEl = document.getElementById("nav-drawer-name");
 const navDrawerEmailEl = document.getElementById("nav-drawer-email");
 const navDrawerRoleBadgeEl = document.getElementById("nav-drawer-role-badge");
 const drawerLogoutBtn = document.getElementById("drawer-logout-btn");
+const headerLogoutBtn = document.getElementById("header-logout-btn");
 
 let currentViewerRole = null; // "admin" | "coach" | "executive" | "staff" (ทีมหลังบ้าน)
 let currentStaffPerms = null; // สิทธิ์ของทีมหลังบ้าน (null = ไม่ใช่ทีมหลังบ้าน)
@@ -244,6 +245,8 @@ function renderAllSchoolTools() {
 }
 
 function showTeamPicker(displayName) {
+  hamburgerBtn.classList.add("hidden"); // หน้านี้ไม่มีอะไรในลิ้นชัก ☰ — ใช้ปุ่มออกจากระบบที่หัวหน้าแทน
+  headerLogoutBtn.classList.remove("hidden");
   document.documentElement.classList.add("picker-on"); // หน้านี้มีลายโลโก้ของตัวเอง — ซ่อนลายพื้นหลังรวมของทุกหน้า
   dashboardContent.classList.add("hidden");
   dashboardBackLink.classList.add("hidden");
@@ -1783,6 +1786,7 @@ drawerLogoutBtn.addEventListener("click", () => {
   closeDrawer();
   signOut(auth);
 });
+headerLogoutBtn.addEventListener("click", () => signOut(auth));
 
 function drawerItem(iconHtml, label, href) {
   const a = document.createElement("a");
@@ -1836,6 +1840,7 @@ function renderDrawerItems() {
 onAuthStateChanged(auth, async (user) => {
   const isCoachSession = !!user && !user.isAnonymous;
   hamburgerBtn.classList.add("hidden");
+  headerLogoutBtn.classList.add("hidden");
   notificationBellBtn.classList.add("hidden");
   adminSearchBtn.classList.add("hidden");
   adminSearchPanel.classList.add("hidden");
