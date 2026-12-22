@@ -1273,11 +1273,10 @@ function goToDashboard() {
 function exitTeamManagementToAdminPanel() {
   // เข้าโหมดนี้มาจากเมนู Admin/Tools ของหน้าทีม (จัดการทีมแทนโค้ช) = กลับหน้าทีมเดิม ไม่ใช่แผงเดิม
   const back = returnToTeamSpace;
+  const toCoachList = adminReturnSection === adminCoachesSection;
   returnToTeamSpace = null;
-  if (!back) {
-    hideAllScreens();
-    (adminReturnSection || adminManageTeamSection).classList.remove("hidden");
-  }
+  // ไม่ได้มาจากหน้าทีมและไม่ได้มาจากรายชื่อโค้ช (เช่น เปิดหน้านี้ใหม่/มาจากหน้าเลือกทีม) = แผงควบคุมคือหน้าเลือกทีม — เดิมเปิดหน้า "จัดการข้อมูลทีม" เก่าที่ไม่ได้โหลดข้อมูลค้าง
+  if (!back && !toCoachList) return goToDashboard();
   myTeam = null;
   myAgeGroups = [];
   myCoachPosition = null;
@@ -1294,7 +1293,9 @@ function exitTeamManagementToAdminPanel() {
   coachTeamEl.textContent = isStaffSession() ? "เข้าถึงตามสิทธิ์ที่ได้รับ" : "เข้าถึงได้ทุกทีม";
   coachAgeGroupsWrap.classList.add("hidden");
   renderDrawerItems();
-  if (back) enterTeamSpace(back.team, back.mode, () => openCoachScreen(back.screen || "staff-tools"));
+  // กลับรายชื่อโค้ช: เปิดผ่านฟังก์ชันที่โหลดรายการด้วย (เดิมแค่ยกซ่อนหน้าเลยค้างที่ "กำลังโหลด...")
+  if (!back) openAdminCoachesSection();
+  else enterTeamSpace(back.team, back.mode, () => openCoachScreen(back.screen || "staff-tools"));
 }
 
 // เนื้อหาเมนูปรับตามบทบาทและบริบทปัจจุบัน (โค้ช / ผู้บริหารทีม / ผู้ดูแลระบบ, กำลังจัดการทีมอยู่หรือไม่)
