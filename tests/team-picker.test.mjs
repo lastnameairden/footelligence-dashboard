@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pickerGreeting, pickerStatsHtml, pickerSummary, teamChipsHtml, teamPickerStats } from "../js/team-picker.js";
+import { logoShiftStyle, pickerGreeting, pickerStatsHtml, pickerSummary, teamChipsHtml, teamPickerStats } from "../js/team-picker.js";
 
 const today = "2026-12-22";
 const base = {
@@ -62,4 +62,10 @@ test("teamChipsHtml: progress chip + bar on training days, day label otherwise, 
 
 test("pickerGreeting: name and long Thai date", () => {
   assert.match(pickerGreeting("ผู้ดูแลระบบ", today), /^สวัสดี ผู้ดูแลระบบ · .*22 ธันวาคม 2569$/);
+});
+
+test("logoShiftStyle: shifts known team logos to the circle centre, unknown team gets none", () => {
+  assert.match(logoShiftStyle("THAWEE SC"), /--logo-dy:5\.5%/);
+  assert.match(logoShiftStyle("THAMMASATHIT"), /--logo-dy:-4\.9%/);
+  assert.equal(logoShiftStyle("ทีมใหม่"), "");
 });

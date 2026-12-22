@@ -4,6 +4,19 @@ import { DAY_KIND_LABEL, adminHomeModel, dayProgress } from "./admin-home.js";
 import { thaiLongDate } from "./exec-home.js";
 import { escapeHtml } from "./ui-utils.js";
 
+// รูปโลโก้แต่ละทีมมีขอบโปร่งใสไม่เท่ากัน (วัดจากไฟล์ใน assets/: THAWEE มีตัวอักษรใต้โล่จึงเยื้องขึ้น, THAMMASATHIT เยื้องลง)
+// ค่าด้านล่างคือระยะที่ต้องเลื่อนรูปให้เนื้อโลโก้อยู่กึ่งกลางวงกลม หน่วย % ของขนาดรูป — เปลี่ยนไฟล์โลโก้เมื่อไรต้องวัดใหม่
+export const TEAM_LOGO_SHIFT = {
+  "KHAMPHEE FOOTBALL": { dx: 0, dy: 0 },
+  "THAWEE SC": { dx: 0, dy: 5.5 },
+  "THAMMASATHIT": { dx: -0.8, dy: -4.9 }
+};
+
+export function logoShiftStyle(team) {
+  const s = TEAM_LOGO_SHIFT[team];
+  return s ? ` style="--logo-dx:${s.dx}%;--logo-dy:${s.dy}%"` : "";
+}
+
 export const PICKER_LAST_KEY = "footelligence.pickerLastTeam";
 
 // input เหมือน adminHomeModel (ข้อมูลของ "ทีมเดียว" วันนี้) → ตัวเลขสรุปของการ์ดทีม

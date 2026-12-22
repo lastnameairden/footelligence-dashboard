@@ -15,7 +15,7 @@ import { applyTeamTheme } from "./team-theme.js";
 import { buildInjuryStats } from "./injury-form.js";
 import { showExecDashboard } from "./exec-dashboard-ui.js";
 import { ALL_SCHOOL_TOOLS, allSchoolToolLink } from "./admin-tools.js";
-import { PICKER_LAST_KEY, pickerGreeting } from "./team-picker.js";
+import { PICKER_LAST_KEY, logoShiftStyle, pickerGreeting } from "./team-picker.js";
 import { fillTeamPicker } from "./team-picker-ui.js";
 import {
   PERIOD_MODES,
@@ -216,7 +216,7 @@ function teamPickCardHtml(team) {
   const last = readLastTeam() === team ? '<span class="team-pick-badge">ดูล่าสุด</span>' : "";
   return `<a class="team-pick-card" href="${href}" data-pick-team="${escapeHtml(team)}" style="--team-color:${color}">
     ${last}
-    <span class="team-pick-logo-wrap">${teamLogoImg(team, "team-pick-logo")}</span>
+    <span class="team-pick-logo-wrap"${logoShiftStyle(team)}>${teamLogoImg(team, "team-pick-logo")}</span>
     <span class="team-pick-name">${escapeHtml(team)}</span>
     <span class="team-pick-meta" data-team-meta="${escapeHtml(team)}"></span>
     <span class="team-pick-live" data-team-chips="${escapeHtml(team)}"></span>
