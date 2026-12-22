@@ -261,6 +261,7 @@ const staffCoachesSection = document.getElementById("staff-coaches-section");
 const staffCoachesGrid = document.getElementById("staff-coaches-grid");
 const staffCoachesAge = document.getElementById("staff-coaches-age");
 const playerGalleryAge = document.getElementById("player-gallery-age");
+const matchHistoryAge = document.getElementById("match-history-age");
 const staffCoachDetail = document.getElementById("staff-coach-detail");
 const staffCoachDetailName = document.getElementById("staff-coach-detail-name");
 const staffCoachDetailInfo = document.getElementById("staff-coach-detail-info");
@@ -1552,7 +1553,7 @@ async function openMatchDayFor(date, ageGroup) {
 initMatchData({
   team: () => myTeam,
   ageGroups: () => myAgeGroups,
-  historyAgeGroups: () => (teamSpace() ? [] : myAgeGroups), // ประวัติการแข่งขันในหน้าทีมไม่มีแถบรุ่นอายุ — แสดงทุกรุ่น (แยกกลุ่มตามรุ่นอยู่แล้ว) ไม่กรองแบบซ่อน
+  renderHistoryAge: (counts) => renderAgeBrowse(matchHistoryAge, counts, "นัด"),
   open: (screen) => (screen === "match-form" ? openMatchForm() : openMatchHistory()),
   show: (screen) => {
     hideAllScreens();
@@ -4042,7 +4043,7 @@ async function setStaffAgeFilter(value) {
   openCoachScreen(currentScreenKey() || "staff-home", dateInput.value);
 }
 
-for (const el of [staffFilterInner, staffCoachesAge, playerGalleryAge]) {
+for (const el of [staffFilterInner, staffCoachesAge, playerGalleryAge, matchHistoryAge]) {
   el.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-age]");
     if (btn) setStaffAgeFilter(btn.dataset.age);
