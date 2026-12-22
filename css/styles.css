@@ -1181,7 +1181,7 @@ button.coach-stat { cursor: pointer; }
 .header-pill:focus-visible { outline: 2px solid var(--header-ink, var(--text-1)); outline-offset: 2px; }
 @media (min-width: 768px) {
   body.team-top-nav #hamburger-btn { display: none; }
-  body.team-top-nav #header-switch-team-btn, body.team-top-nav #header-logout-btn { display: inline-flex; }
+  body.team-top-nav #header-logout-btn, body.top-nav-switch #header-switch-team-btn, body.top-nav-back #header-back-btn { display: inline-flex; }
 }
 
 /* โลโก้ทุกจุดให้เนื้อโลโก้อยู่กึ่งกลางกรอบ: โลโก้ทีมเลื่อนด้วยตัวแปร --logo-dx/--logo-dy จาก ui-utils.js (TEAM_LOGO_SHIFT)

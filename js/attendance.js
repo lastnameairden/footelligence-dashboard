@@ -401,6 +401,7 @@ const navDrawerRoleBadgeEl = document.getElementById("nav-drawer-role-badge");
 const drawerLogoutBtn = document.getElementById("drawer-logout-btn");
 const headerSwitchTeamBtn = document.getElementById("header-switch-team-btn");
 const headerLogoutBtn = document.getElementById("header-logout-btn");
+const headerBackBtn = document.getElementById("header-back-btn");
 const dateInput = document.getElementById("session-date");
 const loadSessionBtn = document.getElementById("load-session-btn");
 const viewSessionBtn = document.getElementById("view-session-btn");
@@ -600,6 +601,7 @@ drawerLogoutBtn.addEventListener("click", () => {
 });
 headerSwitchTeamBtn.innerHTML = `${icon("refresh")} เปลี่ยนทีม`;
 headerSwitchTeamBtn.addEventListener("click", () => goToDashboard());
+headerBackBtn.addEventListener("click", () => exitTeamManagementToAdminPanel());
 headerLogoutBtn.addEventListener("click", () => signOut(auth));
 pendingLogoutBtn.addEventListener("click", () => signOut(auth));
 
@@ -1301,7 +1303,12 @@ function exitTeamManagementToAdminPanel() {
 function renderDrawerItems() {
   renderDrawerItemsInner();
   // หน้าทีมของแอดมิน/ทีมหลังบ้านบนจอกว้างใช้ปุ่มเปลี่ยนทีม/ออกจากระบบที่หัวหน้าแทน ☰ (CSS: body.team-top-nav) — มือถือยังมี ☰ เพราะเมนูหลักอยู่ในนั้น
-  document.body.classList.toggle("team-top-nav", adminSpace() || staffSpace());
+  // แอดมินที่เข้าไปดูในฐานะโค้ช/ผู้บริหารก็ใช้หัวหน้าแบบเดียวกัน: ปุ่มกลับ (หน้าทีมเดิมหรือแผงควบคุม) + ออกจากระบบ ผู้บริหารมีปุ่มเปลี่ยนทีมด้วย
+  const adminViewing = currentIsAdmin && !!myTeam && (execSpace() || !teamSpace());
+  document.body.classList.toggle("team-top-nav", adminSpace() || staffSpace() || adminViewing);
+  document.body.classList.toggle("top-nav-switch", adminSpace() || staffSpace() || (adminViewing && execSpace()));
+  document.body.classList.toggle("top-nav-back", adminViewing);
+  headerBackBtn.innerHTML = `${icon("chevron-left")} ${returnToTeamSpace ? "กลับหน้าทีม" : "กลับแผงควบคุม"}`;
   applyTeamTheme(coachNavVisible() ? myTeam : null);
   renderCoachNav();
 }
@@ -4660,7 +4667,7 @@ onAuthChanged(async (user) => {
   coachBar.classList.toggle("hidden", !isCoachSession);
   hamburgerBtn.classList.add("hidden");
   notificationBellBtn.classList.add("hidden");
-  document.body.classList.remove("team-top-nav");
+  document.body.classList.remove("team-top-nav", "top-nav-switch", "top-nav-back");
   if (!isCoachSession) {
     routeSyncEnabled = false;
     hideAllScreens();
