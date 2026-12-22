@@ -88,7 +88,7 @@ import { initMatchDay, openMatchDay } from "./match-day-ui.js";
 import { buildAttendanceGrid, gridHtml, legendHtml } from "./attendance-grid.js";
 import { initMatchData, showMatchForm, showMatchHistory } from "./match-data-ui.js";
 import { addMonthsToMonth, thaiMonthLabel } from "./coach-meetings.js";
-import { filterPlans, filterReportsByMonths, groupByMonth, groupReports, monthOptionsOf, monthsBack, planAgeGroupsOf, planDataHtml, reportHistoryHtml } from "./plan-report-data.js";
+import { agesOfReport, filterPlans, filterReportsByMonths, groupByMonth, groupReports, monthOptionsOf, monthsBack, planAgeGroupsOf, planDataHtml, reportHistoryHtml } from "./plan-report-data.js";
 import { mainPartChoices } from "./training-plan-topics.js";
 import { describeUse, duplicateFields, otherUses, sha256Hex } from "./plan-files.js";
 import { initPlanHashBackfill } from "./plan-hash-backfill-ui.js";
@@ -264,6 +264,9 @@ const playerGalleryAge = document.getElementById("player-gallery-age");
 const matchHistoryAge = document.getElementById("match-history-age");
 const attendanceGridAge = document.getElementById("attendance-grid-age-browse");
 const athleteResultsAge = document.getElementById("athlete-results-age-browse");
+const planDataAge = document.getElementById("plan-data-age-browse");
+const reportDataAge = document.getElementById("report-data-age-browse");
+const injuryResultsAge = document.getElementById("injury-results-age-browse");
 const staffCoachDetail = document.getElementById("staff-coach-detail");
 const staffCoachDetailName = document.getElementById("staff-coach-detail-name");
 const staffCoachDetailInfo = document.getElementById("staff-coach-detail-info");
@@ -4050,6 +4053,7 @@ function renderStaffFilter() {
   staffFilterInner.innerHTML = `<span class="staff-filter-label">รุ่นอายุ</span>${chip("", "รวมทุกรุ่น")}${staffTeamAgeGroups.map((g) => chip(g, g)).join("")}`;
 }
 
+let ageFilterReopen = false; // true ระหว่างเปิดหน้าซ้ำเพราะเปลี่ยนรุ่น = หน้าที่มีตัวเลือกเดือน (Plan/Report Data) ไม่ต้องรีเซ็ตเดือนกลับเป็นเดือนนี้
 async function setStaffAgeFilter(value) {
   const next = validFilter(value, staffTeamAgeGroups);
   if (next === staffAgeFilter) return;
@@ -4058,10 +4062,16 @@ async function setStaffAgeFilter(value) {
   myAgeGroups = ageGroupsForFilter(next);
   await loadPlayers();
   // เปิดหน้าจอเดิมซ้ำให้โหลดข้อมูลตามรุ่นที่เลือก (หน้าที่ไม่มีใน openCoachScreen เช่น รายละเอียดนักกีฬา กลับไปแกลเลอรี)
-  openCoachScreen(currentScreenKey() || "staff-home", dateInput.value);
+  // openCoachScreen ทำงานทันที จึงใช้ธงคั่นช่วงนี้ — หน้าที่มีตัวเลือกเดือน (Plan/Report Data) จะไม่รีเซ็ตเดือนเมื่อเปลี่ยนรุ่น
+  ageFilterReopen = true;
+  try {
+    openCoachScreen(currentScreenKey() || "staff-home", dateInput.value);
+  } finally {
+    ageFilterReopen = false;
+  }
 }
 
-for (const el of [staffFilterInner, staffCoachesAge, playerGalleryAge, matchHistoryAge, attendanceGridAge, athleteResultsAge]) {
+for (const el of [staffFilterInner, staffCoachesAge, playerGalleryAge, matchHistoryAge, attendanceGridAge, athleteResultsAge, planDataAge, reportDataAge, injuryResultsAge]) {
   el.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-age]");
     if (btn) setStaffAgeFilter(btn.dataset.age);
@@ -6783,6 +6793,7 @@ initResults({
   team: () => myTeam,
   ageGroups: () => myAgeGroups,
   ageLocked: () => teamSpace(),
+  renderAge: (counts) => renderAgeBrowse(injuryResultsAge, counts, "ราย"),
   edit: (report) => {
     openInjuryReportSection();
     startEditInjury(report);
@@ -7290,6 +7301,7 @@ async function renderTrainingPlanList() {
   }
 }
 
+let allPlansCache = [];
 function showTrainingPlanList(allPlans) {
 
   // แสดงเฉพาะแผนของรุ่นอายุที่ตัวเองรับผิดชอบ (ถ้ารู้ตัวโค้ชแน่ชัด — myAgeGroups ไม่ว่าง เช่นโค้ชจริงล็อกอินเอง
@@ -7301,6 +7313,7 @@ function showTrainingPlanList(allPlans) {
     : allPlans;
   plans.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
   trainingPlansCache = plans;
+  allPlansCache = allPlans; // ไม่ผ่านตัวกรองรุ่น ไว้นับจำนวนบนปุ่มเรียกดูตามรุ่นอายุ
 
   const lateCountThisMonth = countLateTrainingPlansThisMonth(plans);
   trainingPlanLateWarning.classList.toggle("hidden", lateCountThisMonth <= TRAINING_PLAN_LATE_WARNING_THRESHOLD);
@@ -7324,6 +7337,8 @@ function renderPlanData() {
   planDataAgeSelect.innerHTML = '<option value="">ทุกรุ่น</option>' + ages.map((a) => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join("");
   planDataAgeSelect.value = ageGroup;
 
+  // หน้าทีม: ปุ่มเรียกดูตามรุ่นอายุ นับแผนของเดือนที่เลือกต่อรุ่น (ทั้งทีม)
+  renderAgeBrowse(planDataAge, { total: filterPlans(allPlansCache, { month }).length, byGroup: new Map(staffTeamAgeGroups.map((g) => [g, filterPlans(allPlansCache, { month, ageGroup: g }).length])) }, "แผน");
   const groups = groupByMonth(filterPlans(trainingPlansCache, { month, ageGroup }));
   planDataBody.innerHTML = planDataHtml(groups, { statusHtml: trainingPlanSubmissionStatus });
   applyDataLabels(planDataBody.querySelector("tbody"));
@@ -7362,7 +7377,7 @@ function openPlanData() {
   hideAllScreens();
   planDataSection.classList.remove("hidden");
   planHashBackfillBox.classList.toggle("hidden", !(currentIsAdmin && !isStaffSession())); // เฉพาะแอดมินหลัก
-  planDataMonthSelect.value = "";
+  if (!ageFilterReopen) planDataMonthSelect.value = "";
   planDataAgeSelect.value = "";
   renderTrainingPlanList();
 }
@@ -7400,7 +7415,12 @@ async function fetchReportCoaches() {
 
 function showReportData() {
   const mode = teamSpace() ? reportDataSortSelect.value : "date";
-  reportDataBody.innerHTML = reportHistoryHtml(groupReports(reportDataRows, mode, reportDataCoaches || []), { mode: "full" });
+  // หน้าทีม: รายงานไม่ได้เก็บรุ่น จึงดูรุ่นจากข้อมูลโค้ชปัจจุบัน (โค้ชที่ดูแลหลายรุ่นนับทุกรุ่นที่ดูแล) — โหลดข้อมูลโค้ชไม่ได้ = กรองรุ่นไม่ได้ ปุ่มไม่มีตัวเลข
+  const coachesOk = teamSpace() && reportDataCoaches !== null;
+  const ofAge = (g) => reportDataRows.filter((r) => agesOfReport(r, reportDataCoaches).includes(g));
+  renderAgeBrowse(reportDataAge, coachesOk ? { total: reportDataRows.length, byGroup: new Map(staffTeamAgeGroups.map((g) => [g, ofAge(g).length])) } : null, "รายงาน");
+  const rows = coachesOk && staffAgeFilter ? ofAge(staffAgeFilter) : reportDataRows;
+  reportDataBody.innerHTML = reportHistoryHtml(groupReports(rows, mode, reportDataCoaches || []), { mode: "full" });
   applyDataLabels(reportDataBody.querySelector("tbody"));
   const noAges = mode === "age" && reportDataCoaches === null;
   reportDataStatus.textContent = noAges ? "โหลดข้อมูลโค้ชไม่สำเร็จ จึงยังแยกตามรุ่นอายุไม่ได้" : "";
@@ -7426,11 +7446,12 @@ async function renderReportData() {
 }
 
 function openReportData() {
+  const reportDataKeepMonth = reportDataMonthSelect.value; // เปลี่ยนรุ่นแล้วเปิดหน้าซ้ำ = คงเดือนที่เลือกไว้
   hideAllScreens();
   reportDataSection.classList.remove("hidden");
   const thisMonth = thisMonthBangkok();
   reportDataMonthSelect.innerHTML = monthsBack(thisMonth, 12).map((m) => `<option value="${m}">${escapeHtml(thaiMonthLabel(m))}</option>`).join("");
-  reportDataMonthSelect.value = thisMonth;
+  reportDataMonthSelect.value = ageFilterReopen && monthsBack(thisMonth, 12).includes(reportDataKeepMonth) ? reportDataKeepMonth : thisMonth;
   reportDataSortSelect.value = "date"; // เปิดหน้ามาเรียงตามวันที่เสมอ
   reportDataSortWrap.classList.toggle("hidden", !teamSpace());
   reportDataRows = [];

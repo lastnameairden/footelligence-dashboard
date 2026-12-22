@@ -52,7 +52,7 @@ const ageNumber = (g) => Number(String(g).replace(/\D/g, "")) || 0;
 const byDateThenCoach = (a, b) => String(b.date).localeCompare(String(a.date)) || String(a.coachName ?? "").localeCompare(String(b.coachName ?? ""), "th");
 
 // รุ่นของผู้ส่งรายงานตามข้อมูลโค้ชปัจจุบัน (รายงานไม่ได้เก็บรุ่น) — หาด้วย coachId ก่อน แล้วค่อยชื่อ (กรณีแอดมินส่งแทน)
-function agesOfReport(report, coaches) {
+export function agesOfReport(report, coaches) {
   const withAges = coaches.filter((c) => (c.ageGroups || []).length > 0);
   const coach = withAges.find((c) => c.id === report.coachId) ?? withAges.find((c) => c.name === report.coachName);
   return coach ? [...coach.ageGroups].sort((a, b) => ageNumber(a) - ageNumber(b)) : [];

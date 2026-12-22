@@ -2,7 +2,7 @@
 import { collection, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { db } from "./firebase-init.js";
 import { escapeHtml, todayBangkok } from "./ui-utils.js";
-import { PERIOD_MODES, currentPeriodKey, periodFor, shiftPeriodKey } from "./injury-period.js";
+import { PERIOD_MODES, currentPeriodKey, periodFor, rowsInPeriod, shiftPeriodKey } from "./injury-period.js";
 import { buildResults, resultsHtml } from "./injury-results.js";
 import { ageNumberOf } from "./fitness-calc.js";
 
@@ -30,6 +30,11 @@ function render() {
   const keep = api.ageLocked && api.ageLocked() ? "" : groups.includes(select.value) ? select.value : "";
   select.innerHTML = `<option value="">${mine.length > 0 ? "ทุกรุ่นที่ดูแล" : "ทุกรุ่น"}</option>` + groups.map((g) => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join("");
   select.value = keep;
+  // ปุ่ม "เรียกดูตามรุ่นอายุ" ของหน้าทีม: จำนวนรายงานต่อรุ่นในช่วงที่เลือก (นับทั้งทีม ไม่ผ่านตัวกรองรุ่น)
+  if (api.renderAge) {
+    const inPeriod = rowsInPeriod(reports, periodFor(mode, key));
+    api.renderAge({ total: inPeriod.length, byGroup: new Map([...new Set(inPeriod.map((r) => r.ageGroup).filter(Boolean))].map((g) => [g, inPeriod.filter((r) => r.ageGroup === g).length])) });
+  }
   const model = buildResults({ reports, myAgeGroups: mine, ageGroup: keep, mode, key, todayStr: todayBangkok() });
   el("injury-results-body").innerHTML = resultsHtml(model);
 }

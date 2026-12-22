@@ -88,7 +88,7 @@
   <link rel="modulepreload" href="./js/perf-math.js" />
   <link rel="modulepreload" href="./js/injury-attendance.js" />
   <link rel="modulepreload" href="./js/screen-route.js" />
-  <!-- modulepreload:end -->
+  <!-- modulepreload:end -->
   <!-- Tailwind สร้างเป็นไฟล์ static (ดูวิธีสร้างที่ tailwind.config.js) — ต้องอยู่ท้ายสุดของ <head> (หลังทั้ง styles.css และ <style> ในหน้า)
        เพื่อให้ cascade เหมือนตอนใช้ CDN ซึ่งฉีด <style> ต่อท้ายสุดของ head เสมอ (utility เช่น px-0 ต้องทับ .btn ได้) -->
   <link rel="stylesheet" href="./css/tailwind.css" />
@@ -1157,6 +1157,7 @@
           <p>เลือกช่วงเวลาและรุ่นอายุเพื่อดูสถิติ กราฟ และรายการทั้งหมด</p>
         </div>
       </div>
+      <div id="injury-results-age-browse"></div>
       <div class="card card-pad flex flex-wrap items-center gap-3">
         <div id="injury-results-mode" class="segmented"></div>
         <div class="flex items-center gap-1">
@@ -1346,6 +1347,7 @@
           <p>ประวัติแผนการฝึกซ้อมที่อัปโหลดไว้ (รุ่นอายุที่ดูแล)</p>
         </div>
       </div>
+      <div id="plan-data-age-browse"></div>
       <div class="card card-pad flex flex-wrap items-center gap-3">
         <div class="flex items-center gap-2"><label class="field-label mb-0">เดือน</label><select id="plan-data-month-select" class="field-input" style="width:auto"></select></div>
         <div class="flex items-center gap-2" data-age-dup><label class="field-label mb-0">รุ่นอายุ</label><select id="plan-data-age-select" class="field-input" style="width:auto"></select></div>
@@ -1365,6 +1367,7 @@
           <p>ประวัติรายงานการฝึกซ้อมของคุณ เลือกเดือนย้อนหลังได้</p>
         </div>
       </div>
+      <div id="report-data-age-browse"></div>
       <div class="card card-pad flex flex-wrap items-center gap-3">
         <div class="flex items-center gap-2"><label class="field-label mb-0">เดือน</label><select id="report-data-month-select" class="field-input" style="width:auto"></select></div>
         <div id="report-data-sort-wrap" class="flex items-center gap-2 hidden"><label class="field-label mb-0" for="report-data-sort-select">เรียงตาม</label><select id="report-data-sort-select" class="field-input" style="width:auto"><option value="date">วันที่ (ใหม่ไปเก่า)</option><option value="coach">ชื่อโค้ช (ก–ฮ)</option><option value="age">รุ่นอายุ (น้อยไปมาก)</option></select></div>
