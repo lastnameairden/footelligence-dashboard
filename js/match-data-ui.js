@@ -9,7 +9,7 @@ import { ageGroupsOf } from "./player-gallery.js";
 import { printSheet } from "./print-sheet.js";
 
 const el = (id) => document.getElementById(id);
-let api = null; // { team(), ageGroups(), open(screen) = เปิดพร้อมโหลดข้อมูล, show(screen) = แค่สลับหน้าจอ, editMatchDay(date, ageGroup), ensureSession(date) }
+let api = null; // { team(), ageGroups(), historyAgeGroups() (ไม่ใส่ = ใช้ ageGroups — หน้าทีมให้ [] เพื่อแสดงทุกรุ่น), open(screen) = เปิดพร้อมโหลดข้อมูล, show(screen) = แค่สลับหน้าจอ, editMatchDay(date, ageGroup), ensureSession(date) }
 let reports = []; // matchReports ของทีม (โหลดตอนเปิดประวัติ)
 let currentReport = null;
 
@@ -53,7 +53,7 @@ function renderHistory() {
   const keep = options.includes(Number(seasonSelect.value)) ? Number(seasonSelect.value) : options[0];
   seasonSelect.innerHTML = options.map((y) => `<option value="${y}">${seasonLabel(y)}</option>`).join("");
   seasonSelect.value = String(keep);
-  const list = filterReports(reports, { seasonStart: keep, query: el("match-history-search").value, ageGroups: api.ageGroups() });
+  const list = filterReports(reports, { seasonStart: keep, query: el("match-history-search").value, ageGroups: (api.historyAgeGroups || api.ageGroups)() });
   el("match-history-status").textContent = `${list.length} นัดในฤดูกาล ${seasonLabel(keep)}`;
   el("match-history-body").innerHTML = historyHtml(groupByAgeGroup(list));
 }

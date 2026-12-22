@@ -1552,6 +1552,7 @@ async function openMatchDayFor(date, ageGroup) {
 initMatchData({
   team: () => myTeam,
   ageGroups: () => myAgeGroups,
+  historyAgeGroups: () => (teamSpace() ? [] : myAgeGroups), // ประวัติการแข่งขันในหน้าทีมไม่มีแถบรุ่นอายุ — แสดงทุกรุ่น (แยกกลุ่มตามรุ่นอยู่แล้ว) ไม่กรองแบบซ่อน
   open: (screen) => (screen === "match-form" ? openMatchForm() : openMatchHistory()),
   show: (screen) => {
     hideAllScreens();
