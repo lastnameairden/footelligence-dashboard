@@ -394,6 +394,8 @@ const navDrawerNameEl = document.getElementById("nav-drawer-name");
 const navDrawerEmailEl = document.getElementById("nav-drawer-email");
 const navDrawerRoleBadgeEl = document.getElementById("nav-drawer-role-badge");
 const drawerLogoutBtn = document.getElementById("drawer-logout-btn");
+const headerSwitchTeamBtn = document.getElementById("header-switch-team-btn");
+const headerLogoutBtn = document.getElementById("header-logout-btn");
 const dateInput = document.getElementById("session-date");
 const loadSessionBtn = document.getElementById("load-session-btn");
 const viewSessionBtn = document.getElementById("view-session-btn");
@@ -591,6 +593,9 @@ drawerLogoutBtn.addEventListener("click", () => {
   closeDrawer();
   signOut(auth);
 });
+headerSwitchTeamBtn.innerHTML = `${icon("refresh")} เปลี่ยนทีม`;
+headerSwitchTeamBtn.addEventListener("click", () => goToDashboard());
+headerLogoutBtn.addEventListener("click", () => signOut(auth));
 pendingLogoutBtn.addEventListener("click", () => signOut(auth));
 
 // ---------- สลับแท็บ เข้าสู่ระบบ / ลงทะเบียน ----------
@@ -1290,6 +1295,8 @@ function exitTeamManagementToAdminPanel() {
 // (เข้าสู่ระบบ สวมบทบาท/ออกจากบทบาท) และทุกครั้งที่หน้าจอเปลี่ยน (ดู routeObserver ด้านล่าง)
 function renderDrawerItems() {
   renderDrawerItemsInner();
+  // หน้าทีมของแอดมิน/ทีมหลังบ้านบนจอกว้างใช้ปุ่มเปลี่ยนทีม/ออกจากระบบที่หัวหน้าแทน ☰ (CSS: body.team-top-nav) — มือถือยังมี ☰ เพราะเมนูหลักอยู่ในนั้น
+  document.body.classList.toggle("team-top-nav", adminSpace() || staffSpace());
   applyTeamTheme(coachNavVisible() ? myTeam : null);
   renderCoachNav();
 }
@@ -4623,6 +4630,7 @@ onAuthChanged(async (user) => {
   coachBar.classList.toggle("hidden", !isCoachSession);
   hamburgerBtn.classList.add("hidden");
   notificationBellBtn.classList.add("hidden");
+  document.body.classList.remove("team-top-nav");
   if (!isCoachSession) {
     routeSyncEnabled = false;
     hideAllScreens();

@@ -1174,3 +1174,12 @@ button.coach-stat { cursor: pointer; }
   html.picker-on .team-tool-hint { font-size: 0.75rem; }
 }
 @media (min-width: 1100px) and (min-height: 620px) { html.picker-on .team-picker-tools-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+
+/* หัวหน้าของหน้าทีมแอดมิน/ทีมหลังบ้าน (จอกว้าง): แทน ☰ ด้วยปุ่มเปลี่ยนทีมและออกจากระบบ — สีตัวอักษรตามธีมทีม */
+.header-pill { align-items: center; gap: 0.4rem; padding: 0.35rem 0.95rem; border: 1px solid color-mix(in srgb, var(--header-ink, var(--text-1)) 45%, transparent); border-radius: 999px; background: transparent; color: var(--header-ink, var(--text-1)); font-size: 0.875rem; white-space: nowrap; cursor: pointer; transition: background-color 0.15s ease; }
+.header-pill:hover { background: color-mix(in srgb, var(--header-ink, var(--text-1)) 14%, transparent); }
+.header-pill:focus-visible { outline: 2px solid var(--header-ink, var(--text-1)); outline-offset: 2px; }
+@media (min-width: 768px) {
+  body.team-top-nav #hamburger-btn { display: none; }
+  body.team-top-nav #header-switch-team-btn, body.team-top-nav #header-logout-btn { display: inline-flex; }
+}

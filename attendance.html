@@ -87,7 +87,7 @@
   <link rel="modulepreload" href="./js/perf-math.js" />
   <link rel="modulepreload" href="./js/injury-attendance.js" />
   <link rel="modulepreload" href="./js/screen-route.js" />
-  <!-- modulepreload:end -->
+  <!-- modulepreload:end -->
   <!-- Tailwind สร้างเป็นไฟล์ static (ดูวิธีสร้างที่ tailwind.config.js) — ต้องอยู่ท้ายสุดของ <head> (หลังทั้ง styles.css และ <style> ในหน้า)
        เพื่อให้ cascade เหมือนตอนใช้ CDN ซึ่งฉีด <style> ต่อท้ายสุดของ head เสมอ (utility เช่น px-0 ต้องทับ .btn ได้) -->
   <link rel="stylesheet" href="./css/tailwind.css" />
@@ -102,6 +102,9 @@
         <img src="./assets/logo.png" alt="Footelligence" class="w-9 h-9 object-contain" />
         <h1 class="text-xl font-bold leading-tight tracking-tight">FOOTELLIGENCE DATA</h1>
       </div>
+      <div class="flex items-center gap-2">
+      <!-- หน้าทีมของแอดมิน/ทีมหลังบ้านบนจอกว้าง: ไม่มีปุ่ม ☰ (เมนูอยู่ในแถบแนวนอนแล้ว) จึงมีปุ่มเปลี่ยนทีม/ออกจากระบบที่หัวหน้าแทน -->
+      <button id="header-switch-team-btn" type="button" class="hidden header-pill"></button>
       <div class="relative">
         <button id="notification-bell-btn" class="hidden btn-icon" aria-label="การแจ้งเตือน" title="การแจ้งเตือน">
           <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-0.15em;flex-shrink:0" aria-hidden="true" ><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
@@ -119,6 +122,8 @@
             <p class="text-slate-400 text-sm text-center py-6">กำลังโหลด...</p>
           </div>
         </div>
+      </div>
+      <button id="header-logout-btn" type="button" class="hidden header-pill">ออกจากระบบ</button>
       </div>
     </div>
     <!-- เมนูหลักของโค้ช 9 รายการ แบบแถบแนวนอน (แสดงเฉพาะหน้าจอกว้าง) + แถบเมนูย่อยของเมนูที่มีหน้าย่อย — สร้างโดย attendance.js -->
