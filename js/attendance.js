@@ -99,7 +99,7 @@ import { EXEC_TEAM_MENU } from "./exec-menu.js";
 import { toolGroupsFor } from "./admin-tools.js";
 import { initStaffHome } from "./staff-home-ui.js";
 import { initAdminHome, showAdminHome } from "./admin-home-ui.js";
-import { execHeroHtml, execNotesHtml } from "./exec-home.js";
+import { execNotesHtml } from "./exec-home.js";
 import { COACH_CERTIFICATES, coachCardHtml, coachMiniAvatarHtml, parseCoachPersonal, splitCertificates } from "./coach-card.js";
 import { initCoachPersonal, showCoachPersonal } from "./coach-personal-ui.js";
 import { ageGroupRows, coachDetailHtml } from "./coach-profile.js";
@@ -4143,12 +4143,14 @@ function openStaffHome() {
     showAdminHome(staffHomeBody, { team: myTeam });
     return;
   }
-  // ผู้บริหาร: แถบทีม → ข้อความจากผู้ดูแลระบบ (ย่อไว้) → ภาพรวมวันนี้ (exec-home.js)
+  // ผู้บริหาร: แถบทีม → การ์ดตัวเลข → ข้อความจากผู้ดูแลระบบ (ย่อไว้) → ต้องติดตามวันนี้ (exec-home.js)
   if (execSpace()) {
     execNotesExpanded = false;
-    staffHomeBody.innerHTML = `${execHeroHtml({ team: myTeam, today: todayBangkok(), logoHtml: teamLogoFallbackHtml(myTeam) })}<div id="exec-home-notes" class="space-y-3"></div><div id="exec-home-overview" class="space-y-4"></div>`;
-    loadExecutiveNotes(myTeam, staffHomeBody.querySelector("#exec-home-notes"));
-    showAdminHome(staffHomeBody.querySelector("#exec-home-overview"), { team: myTeam, executive: true });
+    // showAdminHome วาดทั้งหน้า (รวมช่อง #exec-home-notes) แล้วจึงโหลดข้อความเข้าช่องนั้น
+    showAdminHome(staffHomeBody, { team: myTeam, executive: true }).then(() => {
+      const notesEl = staffHomeBody.querySelector("#exec-home-notes");
+      if (notesEl) loadExecutiveNotes(myTeam, notesEl);
+    });
     return;
   }
   showAdminHome(staffHomeBody, { team: myTeam, staff: { uid: auth.currentUser.uid, canMeetings: staffCan(currentStaffPerms, "meetings") } });

@@ -86,7 +86,8 @@ export function dayProgress(rows) {
   return { done: states.filter((s) => s === "done" || s === "ok").length, total: states.length };
 }
 
-function heroHtml(model, team, logoHtml) {
+// แถบทีมด้านบน (โลโก้ วันที่ ชนิดของวัน ชื่อทีม ความคืบหน้าวันนี้) — ใช้ร่วมกับ Home ของผู้บริหาร (exec-home.js)
+export function adminHeroHtml(model, team, logoHtml) {
   const { done, total } = dayProgress(model.rows);
   const percent = total ? Math.round((done / total) * 100) : 0;
   return `<div class="coach-hero">
@@ -131,7 +132,7 @@ export function adminHomeHtml(model, { team = "", logoHtml = "", showApprovals =
     rows.length === 0
       ? '<p class="text-sm text-slate-400">ยังไม่มีนักกีฬาในทีมนี้</p>'
       : `<div class="admin-day-row admin-day-head"><span>รุ่น · โค้ช</span><span>เช็คชื่อ</span><span>แผนฝึก</span><span>รายงาน</span></div>${rows.map(rowHtml).join("")}`;
-  return `${heroHtml(model, team, logoHtml)}
+  return `${adminHeroHtml(model, team, logoHtml)}
     <div class="coach-stats">${tilesHtml || tiles}</div>
     ${afterTilesHtml}
     <div class="card card-pad home-card"><h3 class="section-title">สถานะวันนี้รายรุ่น</h3><div>${body}</div></div>`;

@@ -4,7 +4,7 @@ import { collection, getDocs, query, where } from "https://www.gstatic.com/fireb
 import { db } from "./firebase-init.js";
 import { TEAM_TRAINING_WEEKDAYS, escapeHtml, teamDateRangeQuery, teamLogoFallbackHtml, todayBangkok } from "./ui-utils.js";
 import { addDaysToDate } from "./coach-meetings.js";
-import { DAY_KIND_LABEL, TREND_DAYS, adminChartsHtml, adminChartsModel, adminHomeHtml, adminHomeModel } from "./admin-home.js";
+import { TREND_DAYS, adminChartsHtml, adminChartsModel, adminHeroHtml, adminHomeHtml, adminHomeModel } from "./admin-home.js";
 import { execHomeHtml } from "./exec-home.js";
 import { errorBox, loadAnnouncements, meetingCardHtml, meetingSummary } from "./staff-home-ui.js";
 import { announcementsStripHtml, staffTilesHtml } from "./staff-home.js";
@@ -56,9 +56,8 @@ export async function showAdminHome(body, { team, ageGroup = "", executive = fal
   });
   const warn = failures.length ? `<div class="card card-pad text-sm text-amber-700">โหลดข้อมูลบางส่วนไม่สำเร็จ (${escapeHtml(failures.join(", "))}) ตัวเลขอาจไม่ครบ</div>` : "";
   if (executive) {
-    body.innerHTML = `${warn}${execHomeHtml(model)}`;
-    const badge = body.parentElement?.querySelector("[data-exec-day]");
-    if (badge) badge.textContent = DAY_KIND_LABEL[model.kind];
+    // แถบทีม → การ์ดตัวเลข → ช่องข้อความจากผู้ดูแลระบบ (ผู้เรียกโหลดข้อความเข้าช่อง #exec-home-notes) → ต้องติดตาม → ปุ่มลัด
+    body.innerHTML = `<div class="space-y-4">${warn}${execHomeHtml(model, { heroHtml: adminHeroHtml(model, team, teamLogoFallbackHtml(team)), afterTilesHtml: '<div id="exec-home-notes" class="space-y-3"></div>' })}</div>`;
     return;
   }
   if (staff) {
