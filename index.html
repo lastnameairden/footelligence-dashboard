@@ -34,6 +34,8 @@
   <link rel="modulepreload" href="./js/exec-config.js" />
   <link rel="modulepreload" href="./js/print-sheet.js" />
   <link rel="modulepreload" href="./js/admin-tools.js" />
+  <link rel="modulepreload" href="./js/team-picker.js" />
+  <link rel="modulepreload" href="./js/team-picker-ui.js" />
   <!-- modulepreload:end -->
   <!-- Tailwind สร้างเป็นไฟล์ static (ดูวิธีสร้างที่ tailwind.config.js) — ต้องอยู่ท้ายสุดของ <head> (หลังทั้ง styles.css และ <style> ในหน้า)
        เพื่อให้ cascade เหมือนตอนใช้ CDN ซึ่งฉีด <style> ต่อท้ายสุดของ head เสมอ (utility เช่น px-0 ต้องทับ .btn ได้) -->
@@ -141,8 +143,8 @@
     <section id="team-picker-section" class="hidden team-picker">
       <div id="team-picker-bg" class="team-picker-bg" aria-hidden="true"></div>
       <div class="team-picker-inner">
+        <div class="picker-strip"><span id="team-picker-greeting" class="picker-strip-greeting"></span><span id="team-picker-stats" class="picker-strip-stats"></span></div>
         <h2 class="team-picker-title">เลือกทีมที่ต้องการดู</h2>
-        <p id="team-picker-greeting" class="team-picker-greeting"></p>
         <div id="team-picker-grid" class="team-picker-grid"></div>
         <!-- เฉพาะแอดมินหลัก: เครื่องมือที่ตั้งครั้งเดียวมีผลทุกโรงเรียน (เติมโดย app.js จาก ALL_SCHOOL_TOOLS) -->
         <div id="team-picker-tools" class="hidden team-picker-tools"></div>

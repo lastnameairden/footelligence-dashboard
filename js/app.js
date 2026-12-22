@@ -15,6 +15,8 @@ import { applyTeamTheme } from "./team-theme.js";
 import { buildInjuryStats } from "./injury-form.js";
 import { showExecDashboard } from "./exec-dashboard-ui.js";
 import { ALL_SCHOOL_TOOLS, allSchoolToolLink } from "./admin-tools.js";
+import { PICKER_LAST_KEY, pickerGreeting } from "./team-picker.js";
+import { fillTeamPicker } from "./team-picker-ui.js";
 import {
   PERIOD_MODES,
   currentPeriodKey,
@@ -192,6 +194,15 @@ function buildTeamPickerBackground() {
   teamPickerBg.innerHTML = `<div class="team-picker-bg-rows">${row.repeat(rows)}</div>`;
 }
 
+// ทีมที่เปิดดูล่าสุดในเครื่องนี้ (ขึ้นป้าย "ดูล่าสุด" บนการ์ด) — อ่าน/เขียนไม่ได้ก็ข้ามไป
+const readLastTeam = () => {
+  try {
+    return localStorage.getItem(PICKER_LAST_KEY);
+  } catch {
+    return null;
+  }
+};
+
 function teamPickCardHtml(team) {
   const color = TEAM_COLORS[team] || "#0E6B52";
   // ทีมหลังบ้านและแอดมินหลักเข้าหน้าทีมแบบใหม่ (เมนู 9 รายการ; แอดมินดู/แก้ได้ครบ) — Dashboard ของทีมเปิดได้จากลิ้นชัก ☰ ของหน้าทีม
@@ -201,25 +212,19 @@ function teamPickCardHtml(team) {
       : currentViewerRole === "admin"
         ? `./attendance.html#admin=team&team=${encodeURIComponent(team)}&as=admin`
         : `/?team=${encodeURIComponent(team)}`;
-  return `<a class="team-pick-card" href="${href}" style="--team-color:${color}">
-    ${teamLogoImg(team, "team-pick-logo")}
+  const last = readLastTeam() === team ? '<span class="team-pick-badge">ดูล่าสุด</span>' : "";
+  return `<a class="team-pick-card" href="${href}" data-pick-team="${escapeHtml(team)}" style="--team-color:${color}">
+    ${last}
+    <span class="team-pick-logo-wrap">${teamLogoImg(team, "team-pick-logo")}</span>
     <span class="team-pick-name">${escapeHtml(team)}</span>
     <span class="team-pick-meta" data-team-meta="${escapeHtml(team)}"></span>
+    <span class="team-pick-live" data-team-chips="${escapeHtml(team)}"></span>
   </a>`;
 }
 
-// จำนวนนักกีฬา/โค้ชใต้ชื่อทีม — โหลดทีหลังการ์ดขึ้นแล้ว อ่านไม่ได้ก็ปล่อยว่าง (ไม่ใช่ข้อมูลหลักของหน้า)
-async function fillTeamPickerCounts() {
-  try {
-    const [coaches, ...playersByTeam] = await Promise.all([loadCollection("coaches"), ...TEAMS.map((t) => loadCollectionForTeam("players", t))]);
-    TEAMS.forEach((team, i) => {
-      const coachCount = coaches.filter((c) => c.role === "coach" && c.status === "approved" && c.team === team).length;
-      const el = teamPickerGrid.querySelector(`[data-team-meta="${CSS.escape(team)}"]`);
-      if (el) el.textContent = `นักกีฬา ${playersByTeam[i].length} คน · โค้ช ${coachCount} คน`;
-    });
-  } catch (err) {
-    console.error(err);
-  }
+// สถานะของวันนี้ของทุกทีม + จำนวนนักกีฬา/โค้ช — โหลดทีหลังการ์ดขึ้นแล้ว อ่านไม่ได้ก็ปล่อยว่าง (ไม่ใช่ข้อมูลหลักของหน้า)
+function fillTeamPickerCounts() {
+  fillTeamPicker({ teams: TEAMS, grid: teamPickerGrid, statsEl: document.getElementById("team-picker-stats"), isAdmin: currentViewerRole === "admin" }).catch((err) => console.error(err));
 }
 
 // "ตั้งค่ารวมทั้ง 3 โรงเรียน" (เฉพาะแอดมินหลัก — ทีมหลังบ้านไม่เห็น): ทางเข้าหน้าเครื่องมือในมุมมองรวมทุกทีม ตั้งครั้งเดียวมีผลทุกโรงเรียน
@@ -242,8 +247,18 @@ function showTeamPicker(displayName) {
   document.documentElement.classList.add("picker-on"); // หน้านี้มีลายโลโก้ของตัวเอง — ซ่อนลายพื้นหลังรวมของทุกหน้า
   dashboardContent.classList.add("hidden");
   dashboardBackLink.classList.add("hidden");
-  teamPickerGreeting.textContent = `สวัสดี ${displayName} · เลือกทีมเพื่อเข้าไปดูข้อมูลเฉพาะทีมนั้น`;
+  teamPickerGreeting.textContent = pickerGreeting(displayName, todayBangkok());
+  document.getElementById("team-picker-stats").innerHTML = "";
   teamPickerGrid.innerHTML = TEAMS.map(teamPickCardHtml).join("");
+  teamPickerGrid.onclick = (e) => {
+    const card = e.target.closest("[data-pick-team]");
+    if (!card) return;
+    try {
+      localStorage.setItem(PICKER_LAST_KEY, card.dataset.pickTeam);
+    } catch {
+      /* บันทึกไม่ได้ก็ไม่เป็นไร */
+    }
+  };
   renderAllSchoolTools();
   buildTeamPickerBackground();
   teamPickerSection.classList.remove("hidden");
