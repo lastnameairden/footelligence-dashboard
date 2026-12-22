@@ -977,6 +977,17 @@ body .text-slate-500 { color: #475569; }
 /* Home ของผู้บริหาร (exec-home.js) */
 .exec-hero-logo { display: flex; align-items: center; justify-content: center; width: 3.25rem; height: 3.25rem; flex: none; border-radius: 50%; background: #fff; overflow: hidden; }
 .exec-hero-logo .photo-fallback-logo { width: 80%; height: 80%; object-fit: contain; opacity: 1; filter: none; }
+/* Footelligence Test (masc.html): แถบรอบประเมิน + ชิปประวัติ */
+.masc-round { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; border-radius: 1.25rem; border: 0; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 22px rgba(15, 23, 42, 0.07); }
+.masc-round-icon { display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--accent-tint); color: var(--accent); font-size: 1.15rem; flex-shrink: 0; }
+.masc-round-text { flex: 1 1 12rem; min-width: 0; }
+.masc-round-title { margin: 0; font-weight: 600; }
+.masc-round-sub { margin: 0.1rem 0 0; font-size: 0.8125rem; color: #64748b; }
+.masc-round-pct { font-weight: 700; color: var(--accent); }
+.masc-round-off .masc-round-icon { background: #eef2f6; color: #64748b; }
+.masc-round-err .masc-round-icon { background: #fee2e2; color: #b91c1c; }
+.masc-round-err .masc-round-title { color: #b91c1c; }
+.masc-history-chip { cursor: pointer; border: 0; }
 .exec-notes-strip { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
 .exec-notes-unread { border-color: var(--accent); }
 .exec-notes-text { flex: 1 1 12rem; min-width: 0; }

@@ -75,15 +75,16 @@
       <!-- แสดงรอบการประเมินปัจจุบัน/ที่เพิ่งหมดเขตซึ่งผู้ดูแลระบบกำหนดไว้ (ถ้ามี) -->
       <div id="masc-round-banner" class="hidden card card-pad no-print"></div>
 
+      <!-- เลือกรุ่นอายุ: ปุ่มรุ่นละปุ่ม (แสดงความคืบหน้าของรอบที่กำลังดำเนินการ) — ค่าจริงเก็บใน select ที่ซ่อนไว้ด้านล่าง -->
+      <div id="masc-age-card" class="age-browse card card-pad hidden no-print">
+        <p class="age-browse-title">เลือกรุ่นอายุ</p>
+        <div id="masc-age-chips" class="age-browse-chips"></div>
+      </div>
+
       <!-- เลือกนักกีฬา + ประวัติการประเมิน -->
       <div class="card card-pad space-y-4 no-print">
-        <!-- ความคืบหน้าการประเมินของรอบที่กำลังดำเนินการอยู่ แยกตามรุ่นอายุ (กี่คนประเมินครบแล้ว จากทั้งหมดกี่คน) -->
-        <div id="masc-progress-wrap" class="hidden flex flex-wrap gap-1.5"></div>
+        <select id="masc-age-filter-select" class="hidden" aria-hidden="true" tabindex="-1"></select>
         <div class="flex flex-wrap items-end gap-4">
-          <div>
-            <label class="field-label">รุ่นอายุ</label>
-            <select id="masc-age-filter-select" class="field-input w-32"></select>
-          </div>
           <div class="flex-1 min-w-[220px]">
             <label class="field-label">นักกีฬา</label>
             <select id="masc-player-select" class="field-input w-full">

@@ -26,7 +26,8 @@ const accessGateMessage = document.getElementById("access-gate-message");
 const mascContent = document.getElementById("masc-content");
 
 const mascRoundBanner = document.getElementById("masc-round-banner");
-const progressWrap = document.getElementById("masc-progress-wrap");
+const ageCard = document.getElementById("masc-age-card");
+const ageChips = document.getElementById("masc-age-chips");
 const ageFilterSelect = document.getElementById("masc-age-filter-select");
 const playerSelect = document.getElementById("masc-player-select");
 const periodSelect = document.getElementById("masc-period-select");
@@ -149,24 +150,31 @@ async function loadMascRoundBanner() {
       activeMascRoundId = active.id;
       hasActiveMascRound = true;
       const daysLeft = daysBetween(active.endDate, todayStr);
-      mascRoundBanner.className = "card card-pad no-print bg-emerald-50 border-emerald-200";
+      mascRoundBanner.className = "card card-pad no-print masc-round";
       mascRoundBanner.innerHTML = `
-        <p class="font-semibold text-emerald-800">${icon("bell")} รอบประเมิน MASC ปัจจุบัน: ${escapeHtml(mascPeriodName(active.label))} (${escapeHtml(active.startDate)} – ${escapeHtml(active.endDate)})</p>
-        <p class="text-sm text-emerald-700 mt-1">${daysLeft > 0 ? `เหลือเวลาอีก ${daysLeft} วัน` : "หมดเขตวันนี้"}</p>
+        <span class="masc-round-icon">${icon("bell")}</span>
+        <div class="masc-round-text">
+          <p class="masc-round-title">รอบประเมิน MASC ${escapeHtml(mascPeriodName(active.label))} · ${daysLeft > 0 ? `เหลืออีก ${daysLeft} วัน` : "หมดเขตวันนี้"}</p>
+          <p class="masc-round-sub">${escapeHtml(active.startDate)} – ${escapeHtml(active.endDate)}<span id="masc-round-progress"></span></p>
+        </div>
+        <span id="masc-round-pct" class="masc-round-pct"></span>
       `;
       mascRoundBanner.classList.remove("hidden");
       return;
     }
-    mascRoundBanner.className = "card card-pad no-print bg-slate-100 border-slate-200";
+    mascRoundBanner.className = "card card-pad no-print masc-round masc-round-off";
     mascRoundBanner.innerHTML = `
-      <p class="font-semibold text-slate-700">${icon("lock")} ยังไม่มีรอบการประเมิน MASC ที่กำลังดำเนินการอยู่ในขณะนี้</p>
-      <p class="text-sm text-slate-500 mt-1">ต้องรอผู้ดูแลระบบกำหนดรอบก่อน จึงจะเริ่ม/บันทึกการประเมินได้</p>
+      <span class="masc-round-icon">${icon("lock")}</span>
+      <div class="masc-round-text">
+        <p class="masc-round-title">ยังไม่มีรอบการประเมิน MASC ที่กำลังดำเนินการอยู่ในขณะนี้</p>
+        <p class="masc-round-sub">ต้องรอผู้ดูแลระบบกำหนดรอบก่อน จึงจะเริ่ม/บันทึกการประเมินได้</p>
+      </div>
     `;
     mascRoundBanner.classList.remove("hidden");
   } catch (err) {
     console.error(err);
-    mascRoundBanner.className = "card card-pad no-print bg-red-50 border-red-200";
-    mascRoundBanner.innerHTML = `<p class="font-semibold text-red-700">โหลดข้อมูลรอบการประเมินไม่สำเร็จ — ปิดการบันทึกไว้ก่อนเพื่อความปลอดภัย: ${escapeHtml(err.message)}</p>`;
+    mascRoundBanner.className = "card card-pad no-print masc-round masc-round-err";
+    mascRoundBanner.innerHTML = `<span class="masc-round-icon">${icon("alert-triangle")}</span><div class="masc-round-text"><p class="masc-round-title">โหลดข้อมูลรอบการประเมินไม่สำเร็จ — ปิดการบันทึกไว้ก่อนเพื่อความปลอดภัย</p><p class="masc-round-sub">${escapeHtml(err.message)}</p></div>`;
     mascRoundBanner.classList.remove("hidden");
   }
 }
@@ -425,28 +433,36 @@ async function loadCompletedEvaluationsForActiveRound() {
 // พร้อมกันโดยไม่ต้องสลับ dropdown ไปทีละรุ่น — นับจาก players/completedPlayerIds ที่โหลดไว้แล้ว ไม่ query เพิ่ม
 // แสดงเฉพาะตอนมีรอบที่กำลังดำเนินการอยู่เท่านั้น เพราะ completedPlayerIds มีความหมายก็ต่อเมื่อผูกกับรอบปัจจุบัน
 function renderProgressSummary() {
-  if (!hasActiveMascRound) {
-    progressWrap.classList.add("hidden");
-    progressWrap.innerHTML = "";
-    return;
-  }
   const ageGroups = Array.from(new Set(players.map((p) => p.ageGroup).filter(Boolean))).sort((a, b) => ageGroupNumber(a) - ageGroupNumber(b));
-  if (ageGroups.length === 0) {
-    progressWrap.classList.add("hidden");
-    progressWrap.innerHTML = "";
-    return;
-  }
-  progressWrap.innerHTML = ageGroups
+  ageCard.classList.toggle("hidden", ageGroups.length === 0);
+  const done = (list) => list.filter((p) => completedPlayerIds.has(p.id)).length;
+  // มีรอบที่กำลังดำเนินการ = ปุ่มรุ่นแสดง "ประเมินแล้ว/ทั้งหมด" · ไม่มีรอบ = จำนวนนักกีฬาในรุ่นเฉยๆ
+  ageChips.innerHTML = ageGroups
     .map((ag) => {
-      const groupPlayers = players.filter((p) => p.ageGroup === ag);
-      const done = groupPlayers.filter((p) => completedPlayerIds.has(p.id)).length;
-      const total = groupPlayers.length;
-      const badgeClass = total > 0 && done === total ? "badge-success" : done > 0 ? "badge-info" : "badge-neutral";
-      return `<span class="badge ${badgeClass}">${escapeHtml(ag)}: ${done}/${total} คน</span>`;
+      const group = players.filter((p) => p.ageGroup === ag);
+      const d = done(group);
+      const label = !hasActiveMascRound ? `${group.length} คน` : group.length > 0 && d === group.length ? `ครบ ${d}/${group.length}` : `${d}/${group.length}`;
+      const on = ag === ageFilterSelect.value;
+      return `<button type="button" class="staff-filter-chip${on ? " active" : ""}" data-age="${escapeHtml(ag)}" aria-pressed="${on}">${escapeHtml(ag)} <span class="age-browse-count">${label}</span></button>`;
     })
     .join("");
-  progressWrap.classList.remove("hidden");
+  // แถบรอบประเมิน: ความคืบหน้าทั้งทีม (เฉพาะตอนมีรอบที่กำลังดำเนินการ)
+  const pct = mascRoundBanner.querySelector("#masc-round-pct");
+  const sub = mascRoundBanner.querySelector("#masc-round-progress");
+  if (pct && sub) {
+    const total = players.length;
+    const d = done(players);
+    sub.textContent = total > 0 ? ` · ประเมินแล้ว ${d} จาก ${total} คน` : "";
+    pct.textContent = total > 0 ? `${Math.round((d / total) * 100)}%` : "";
+  }
 }
+
+ageChips.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-age]");
+  if (!btn || btn.dataset.age === ageFilterSelect.value) return;
+  ageFilterSelect.value = btn.dataset.age;
+  ageFilterSelect.dispatchEvent(new Event("change"));
+});
 
 // ---------- ประวัติการประเมินของนักกีฬาที่เลือก ----------
 // ต้องกรองด้วย where("team", "==", myTeam) เสมอ เพราะ read rule ของ playerEvaluations เช็ค resource.data.team
@@ -470,7 +486,7 @@ async function loadHistoryForPlayer(playerId) {
   evaluationsForPlayer.forEach((ev) => {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "btn btn-secondary btn-sm";
+    btn.className = "coach-chip masc-history-chip";
     const dateText = ev.createdAt && ev.createdAt.toDate ? ev.createdAt.toDate().toLocaleDateString("th-TH") : "-";
     btn.textContent = `${mascPeriodName(ev.assessmentPeriod) || "-"} · ${ev.position || "-"} · ${dateText}`;
     btn.addEventListener("click", () => loadEvaluationIntoForm(ev));
@@ -671,6 +687,7 @@ function setHashParam(name, value) {
 
 ageFilterSelect.addEventListener("change", () => {
   setHashParam("age", ageFilterSelect.value);
+  renderProgressSummary();
   renderPlayerOptions(ageFilterSelect.value);
   playerSelect.value = "";
   playerSelect.dispatchEvent(new Event("change"));
@@ -724,6 +741,7 @@ function restoreSelectionFromHash() {
   if (age && Array.from(ageFilterSelect.options).some((o) => o.value === age)) {
     ageFilterSelect.value = age;
     renderPlayerOptions(age);
+    renderProgressSummary();
   }
   if (playerId && Array.from(playerSelect.options).some((o) => o.value === playerId)) {
     playerSelect.value = playerId;
