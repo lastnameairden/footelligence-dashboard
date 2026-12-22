@@ -262,6 +262,8 @@ const staffCoachesGrid = document.getElementById("staff-coaches-grid");
 const staffCoachesAge = document.getElementById("staff-coaches-age");
 const playerGalleryAge = document.getElementById("player-gallery-age");
 const matchHistoryAge = document.getElementById("match-history-age");
+const attendanceGridAge = document.getElementById("attendance-grid-age-browse");
+const athleteResultsAge = document.getElementById("athlete-results-age-browse");
 const staffCoachDetail = document.getElementById("staff-coach-detail");
 const staffCoachDetailName = document.getElementById("staff-coach-detail-name");
 const staffCoachDetailInfo = document.getElementById("staff-coach-detail-info");
@@ -1647,6 +1649,7 @@ function openAttendanceGrid() {
   hideAllScreens();
   attendanceGridSection.classList.remove("hidden");
   attendanceGridLegend.innerHTML = legendHtml();
+  renderPlayerAgeBrowse(attendanceGridAge);
   if (!attendanceGridMonth) attendanceGridMonth = thisMonthBangkok();
   loadAttendanceGrid();
 }
@@ -2013,6 +2016,7 @@ initCoachPersonal(document.getElementById("profile-personal"), { record: () => c
 function openAthleteResultsSection() {
   hideAllScreens();
   athleteResultsSection.classList.remove("hidden");
+  renderPlayerAgeBrowse(athleteResultsAge);
   showAthleteResults();
 }
 
@@ -3971,6 +3975,12 @@ let staffCoachCounts = null; // เหมือนกัน แต่เป็�
 const countPlayersByGroup = (list) => ({ total: list.length, byGroup: new Map(ageGroupsOf(list).map((g) => [g, list.filter((p) => p.ageGroup === g).length])) });
 
 // ปุ่ม "เรียกดูตามรุ่นอายุ" ในหน้า Coach Data / Player Data ของหน้าทีม (แทนแถบรุ่นอายุใต้เมนูของสองหน้านี้)
+// หน้าที่นับเป็นจำนวนนักกีฬาต่อรุ่น (Player Data / Attendance / Athlete Results) — นับจากนักกีฬาทั้งทีมตอนที่ยังไม่กรองรุ่น
+function renderPlayerAgeBrowse(el) {
+  if (teamSpace() && !staffAgeFilter) staffPlayerCounts = countPlayersByGroup(players);
+  renderAgeBrowse(el, staffPlayerCounts, "คน");
+}
+
 function renderAgeBrowse(el, counts, unit) {
   el.innerHTML = teamSpace() && staffTeamAgeGroups.length > 0 ? ageBrowseHtml({ groups: staffTeamAgeGroups.map((value) => ({ value, count: counts ? (counts.byGroup.get(value) ?? 0) : null })), total: counts ? counts.total : null, selected: staffAgeFilter, unit }) : "";
 }
@@ -4043,7 +4053,7 @@ async function setStaffAgeFilter(value) {
   openCoachScreen(currentScreenKey() || "staff-home", dateInput.value);
 }
 
-for (const el of [staffFilterInner, staffCoachesAge, playerGalleryAge, matchHistoryAge]) {
+for (const el of [staffFilterInner, staffCoachesAge, playerGalleryAge, matchHistoryAge, attendanceGridAge, athleteResultsAge]) {
   el.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-age]");
     if (btn) setStaffAgeFilter(btn.dataset.age);
@@ -4874,8 +4884,7 @@ function renderPlayerGallery() {
   // หน้าทีมของทีมหลังบ้านกรองรุ่นอายุจากแถบตัวกรองด้านบนที่เดียว (players ถูกกรองมาแล้ว) — ไม่มีชิปรุ่นซ้ำในหน้านี้
   if (teamSpace()) galleryAgeGroup = "all";
   // หน้าทีม: ปุ่ม "เรียกดูตามรุ่นอายุ" ในหน้า (นับจากนักกีฬาทั้งทีมตอนที่ยังไม่กรองรุ่น)
-  if (teamSpace() && !staffAgeFilter) staffPlayerCounts = countPlayersByGroup(players);
-  renderAgeBrowse(playerGalleryAge, staffPlayerCounts, "คน");
+  renderPlayerAgeBrowse(playerGalleryAge);
   if (galleryAgeGroup !== "all" && !groups.includes(galleryAgeGroup)) galleryAgeGroup = "all";
   // ปุ่มสลับรุ่นอายุ แสดงเมื่อโค้ชดูแลหลายรุ่น (รุ่นเดียวไม่ต้องมีตัวเลือก)
   playerGalleryChips.innerHTML =

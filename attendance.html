@@ -87,7 +87,7 @@
   <link rel="modulepreload" href="./js/perf-math.js" />
   <link rel="modulepreload" href="./js/injury-attendance.js" />
   <link rel="modulepreload" href="./js/screen-route.js" />
-  <!-- modulepreload:end -->
+  <!-- modulepreload:end -->
   <!-- Tailwind สร้างเป็นไฟล์ static (ดูวิธีสร้างที่ tailwind.config.js) — ต้องอยู่ท้ายสุดของ <head> (หลังทั้ง styles.css และ <style> ในหน้า)
        เพื่อให้ cascade เหมือนตอนใช้ CDN ซึ่งฉีด <style> ต่อท้ายสุดของ head เสมอ (utility เช่น px-0 ต้องทับ .btn ได้) -->
   <link rel="stylesheet" href="./css/tailwind.css" />
@@ -1298,6 +1298,7 @@
           <p>สมุดพกนักกีฬาของรุ่นที่ดูแล (ดูและพิมพ์ได้ คำเห็นโค้ชและสรุปจากโค้ชฟิตเนสผู้ดูแลระบบเป็นผู้กรอก)</p>
         </div>
       </div>
+      <div id="athlete-results-age-browse"></div>
       <div id="athlete-results-banner"></div>
       <div id="athlete-results-controls" class="card card-pad flex flex-wrap items-end gap-3">
         <div data-age-dup><label class="field-label">รุ่นอายุ</label><select id="athlete-results-age" class="field-input" style="width:auto"></select></div>
@@ -1447,6 +1448,7 @@
           <p id="attendance-grid-coach-label">สรุปการเข้าซ้อมรายเดือน</p>
         </div>
       </div>
+      <div id="attendance-grid-age-browse"></div>
       <div class="card card-pad flex flex-wrap items-center gap-3">
         <button id="attendance-grid-prev-btn" type="button" class="btn btn-secondary btn-sm" aria-label="เดือนก่อนหน้า">←</button>
         <span id="attendance-grid-month-label" class="font-semibold text-slate-900 min-w-[8rem] text-center"></span>

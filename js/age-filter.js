@@ -15,11 +15,11 @@ export function matchesAgeFilter(ageGroups, value) {
   return !value || (Array.isArray(ageGroups) && ageGroups.includes(value));
 }
 
-// หน้าจอของหน้าทีมที่ตัวกรองรุ่นอายุมีผลกับข้อมูลจริง และใช้แถบรุ่นอายุใต้เมนู (Coach Data / Player Data / ประวัติการแข่งขัน ใช้ปุ่ม "เรียกดูตามรุ่นอายุ" ในหน้าแทน — ageBrowseHtml) (คีย์ตาม ROUTE_SCREENS ใน attendance.js)
+// หน้าจอของหน้าทีมที่ตัวกรองรุ่นอายุมีผลกับข้อมูลจริง และใช้แถบรุ่นอายุใต้เมนู (Coach Data / Player Data / ประวัติการแข่งขัน / Attendance / Athlete Results ใช้ปุ่ม "เรียกดูตามรุ่นอายุ" ในหน้าแทน — ageBrowseHtml) (คีย์ตาม ROUTE_SCREENS ใน attendance.js)
 // หน้าอื่น (Home, Dashboard, หน้าเมนู, ฟอร์มส่งแผน/รายงาน, หน้ารายการเดียว, เครื่องมือที่ไม่ผูกกับทีม) ไม่แสดงปุ่มรุ่นอายุ
 export const AGE_FILTER_SCREENS = [
-  "attendance-grid", "checkin", "plan-data", "match-form",
-  "athlete-results", "physical-form", "fitness", "footelligence-test", "injury", "injury-results",
+  "checkin", "plan-data", "match-form",
+  "physical-form", "fitness", "footelligence-test", "injury", "injury-results",
   "development", "print", "progress", "player-audit"
 ];
 
