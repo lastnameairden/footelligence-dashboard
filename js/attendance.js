@@ -97,7 +97,7 @@ import { staffMenuFor } from "./staff-menu.js";
 import { ADMIN_TEAM_MENU } from "./admin-menu.js";
 import { EXEC_TEAM_MENU } from "./exec-menu.js";
 import { toolGroupsFor } from "./admin-tools.js";
-import { initStaffHome, showStaffHome } from "./staff-home-ui.js";
+import { initStaffHome } from "./staff-home-ui.js";
 import { initAdminHome, showAdminHome } from "./admin-home-ui.js";
 import { execHeroHtml, execNotesHtml } from "./exec-home.js";
 import { COACH_CERTIFICATES, coachCardHtml, coachMiniAvatarHtml, parseCoachPersonal, splitCertificates } from "./coach-card.js";
@@ -4132,12 +4132,12 @@ for (const btn of document.querySelectorAll("[data-staff-att-nav]")) btn.addEven
 // Home ของหน้าทีม — ประกาศจากผู้ดูแลระบบ + (สิทธิ์ meetings) งาน Meeting ที่รอตรวจ (staff-home-ui.js)
 initStaffHome(staffHomeBody, () => openCoachMenuItem("meeting"));
 // Home ของแอดมิน: ภาพรวมของทีมที่เลือกวันนี้ (admin-home-ui.js) — กดการ์ดคำขอลงทะเบียน/บาดเจ็บไปหน้านั้น
-const HOME_TARGETS = { approvals: () => TOOL_OPENERS.approvals(), injury: () => openInjuryResults(), dashboard: () => openStaffDashboard(), coaches: () => openStaffCoaches(), players: () => openPlayerGallery() };
+const HOME_TARGETS = { approvals: () => TOOL_OPENERS.approvals(), injury: () => openInjuryResults(), dashboard: () => openStaffDashboard(), coaches: () => openStaffCoaches(), players: () => openPlayerGallery(), meeting: () => openCoachMenuItem("meeting") };
 initAdminHome(staffHomeBody, (go) => HOME_TARGETS[go]?.());
 function openStaffHome() {
   hideAllScreens();
   staffHomeSection.classList.remove("hidden");
-  staffHomeSection.querySelector(".page-heading").classList.toggle("hidden", execSpace() || adminSpace()); // ผู้บริหาร/แอดมินใช้แถบทีมแทนหัวเรื่อง
+  staffHomeSection.querySelector(".page-heading").classList.toggle("hidden", execSpace() || adminSpace() || staffSpace()); // ผู้บริหาร/แอดมิน/ทีมหลังบ้านใช้แถบทีมแทนหัวเรื่อง
   staffHomeSubtitle.textContent = execSpace() ? "ข้อความจากผู้ดูแลระบบและภาพรวมของทีมวันนี้" : adminSpace() ? "ภาพรวมของทีมวันนี้และงานที่รอตรวจ" : "แจ้งเตือนจากผู้ดูแลระบบและงานที่รอตรวจ";
   if (adminSpace()) {
     showAdminHome(staffHomeBody, { team: myTeam });
@@ -4151,7 +4151,7 @@ function openStaffHome() {
     showAdminHome(staffHomeBody.querySelector("#exec-home-overview"), { team: myTeam, executive: true });
     return;
   }
-  showStaffHome(staffHomeBody, { team: myTeam, uid: auth.currentUser.uid, canMeetings: staffCan(currentStaffPerms, "meetings") });
+  showAdminHome(staffHomeBody, { team: myTeam, staff: { uid: auth.currentUser.uid, canMeetings: staffCan(currentStaffPerms, "meetings") } });
 }
 
 // Coach Data — แกลเลอรีการ์ดโค้ชของทีม (รูป ชื่อ ตำแหน่ง รุ่นอายุ เบอร์ ใบประกาศ อีเมล) กรองตามรุ่นอายุที่โค้ชรับผิดชอบ

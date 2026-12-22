@@ -74,7 +74,7 @@ const PLAN_TEXT = { ok: "ส่งแผนแล้ว", missing: "ยังไ
 const REPORT_TEXT = { ok: "ส่งรายงานแล้ว", missing: "ยังไม่ส่งรายงาน", nocoach: "ไม่มีโค้ช", off: "-" };
 const SENT_SHORT = { ok: "✓ ส่งแล้ว", missing: "ยังไม่ส่ง", nocoach: "ไม่มีโค้ช", off: "-" };
 
-const statTile = (iconName, label, value, tone, go = "") => {
+export const statTile = (iconName, label, value, tone, go = "") => {
   const cls = `coach-stat${tone ? ` coach-stat-${tone}` : ""}${go ? " coach-stat-link" : ""}`;
   const body = `${icon(iconName)}<span class="coach-stat-value">${value}</span><span class="coach-stat-label">${escapeHtml(label)}${go ? " ›" : ""}</span>`;
   return go ? `<button type="button" class="${cls}" data-home-go="${escapeHtml(go)}">${body}</button>` : `<div class="${cls}">${body}</div>`;
@@ -115,7 +115,8 @@ function rowHtml(r) {
   </div>`;
 }
 
-export function adminHomeHtml(model, { team = "", logoHtml = "", showApprovals = true } = {}) {
+// tilesHtml = การ์ดตัวเลขชุดอื่นแทนชุดมาตรฐาน (Home ของทีมหลังบ้าน) · afterTilesHtml = ส่วนที่แทรกระหว่างการ์ดตัวเลขกับตารางรายรุ่น
+export function adminHomeHtml(model, { team = "", logoHtml = "", showApprovals = true, tilesHtml = "", afterTilesHtml = "" } = {}) {
   const { summary: s, rows, kind } = model;
   const off = kind !== "training";
   const tone = (n) => (off ? "" : n > 0 ? "warn" : "ok");
@@ -131,7 +132,8 @@ export function adminHomeHtml(model, { team = "", logoHtml = "", showApprovals =
       ? '<p class="text-sm text-slate-400">ยังไม่มีนักกีฬาในทีมนี้</p>'
       : `<div class="admin-day-row admin-day-head"><span>รุ่น · โค้ช</span><span>เช็คชื่อ</span><span>แผนฝึก</span><span>รายงาน</span></div>${rows.map(rowHtml).join("")}`;
   return `${heroHtml(model, team, logoHtml)}
-    <div class="coach-stats">${tiles}</div>
+    <div class="coach-stats">${tilesHtml || tiles}</div>
+    ${afterTilesHtml}
     <div class="card card-pad home-card"><h3 class="section-title">สถานะวันนี้รายรุ่น</h3><div>${body}</div></div>`;
 }
 
