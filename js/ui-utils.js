@@ -131,6 +131,20 @@ export const TEAM_COLORS = {
   "THAMMASATHIT": "#16a34a" // เขียว
 };
 
+// รูปโลโก้แต่ละทีมมีขอบโปร่งใสไม่เท่ากัน (วัดจากไฟล์ใน assets/: THAWEE มีตัวอักษรใต้โล่จึงเยื้องขึ้น, THAMMASATHIT เยื้องลง)
+// ค่าด้านล่างคือระยะที่ต้องเลื่อนรูปให้เนื้อโลโก้อยู่กึ่งกลางกรอบ หน่วย % ของขนาดรูป — ทุกที่ที่แสดงโลโก้ทีมผ่านฟังก์ชันด้านล่างจึงได้กึ่งกลางเหมือนกัน
+// เปลี่ยนไฟล์โลโก้เมื่อไรต้องวัดใหม่ (ขอบโปร่งใสของแต่ละไฟล์) · คลาส .team-logo-fit ใน styles.css เป็นตัวเลื่อน
+export const TEAM_LOGO_SHIFT = {
+  "KHAMPHEE FOOTBALL": { dx: 0, dy: 0 },
+  "THAWEE SC": { dx: 0, dy: 5.5 },
+  "THAMMASATHIT": { dx: -0.8, dy: -4.9 }
+};
+
+export function logoShiftStyle(team) {
+  const s = TEAM_LOGO_SHIFT[team];
+  return s ? ` style="--logo-dx:${s.dx}%;--logo-dy:${s.dy}%"` : "";
+}
+
 // กล่องไอคอนสี่เหลี่ยมมน (เหมือน .icon-badge/.icon-badge-lg เดิม) แต่ใส่โลโก้ทีมจริงแทนอิโมจิ
 // ใช้แทนที่ `<div class="icon-badge icon-badge-lg">🛡️</div>` ได้ทันที — ทีมที่ไม่รู้จัก (เช่นยังไม่ตั้งชื่อ)
 // จะ fallback กลับไปใช้อิโมจิ 🛡️ เดิมโดยอัตโนมัติ
@@ -139,20 +153,20 @@ export function teamIconBadge(team, { large = true, extraClass = "" } = {}) {
   const sizeClass = `icon-badge${large ? " icon-badge-lg" : ""}${extraClass ? " " + extraClass : ""}`;
   const src = TEAM_LOGOS[team];
   if (!src) return `<div class="${sizeClass}">${icon("shield")}</div>`;
-  return `<div class="${sizeClass} team-logo-badge overflow-hidden p-0.5"><img src="${src}" alt="${escapeHtml(team)}" class="w-full h-full object-contain" /></div>`;
+  return `<div class="${sizeClass} team-logo-badge overflow-hidden p-0.5"><img src="${src}" alt="${escapeHtml(team)}" class="w-full h-full object-contain team-logo-fit"${logoShiftStyle(team)} /></div>`;
 }
 
 // รูปโลโก้ทีมแบบเปล่าๆ (ไม่มีกล่องล้อม) สำหรับวางแทรกหน้าชื่อทีมในข้อความ/ตาราง — คืนสตริงว่างถ้าไม่รู้จักทีมนี้
 export function teamLogoImg(team, className = "w-6 h-6 object-contain inline-block align-middle rounded mr-1.5") {
   const src = TEAM_LOGOS[team];
   if (!src) return "";
-  return `<img src="${src}" alt="${escapeHtml(team)}" class="${className}" />`;
+  return `<img src="${src}" alt="${escapeHtml(team)}" class="${className} team-logo-fit"${logoShiftStyle(team)} />`;
 }
 
 // แทนรูปโค้ช/นักกีฬาที่ยังไม่มีรูป: โลโก้ทีมของตัวเองสีจางๆ (ไม่รู้จักทีม = สตริงว่าง ให้ผู้เรียกใช้ตัวแทนอื่น) — จางด้วย CSS .photo-fallback-logo
 export function teamLogoFallbackHtml(team) {
   const src = TEAM_LOGOS[team];
-  return src ? `<img src="${src}" alt="" class="photo-fallback-logo" aria-hidden="true" />` : "";
+  return src ? `<img src="${src}" alt="" class="photo-fallback-logo team-logo-fit"${logoShiftStyle(team)} aria-hidden="true" />` : "";
 }
 
 // การ์ดตัวเลขสรุปแบบสั้นๆ (label + value) ใช้ในหน้าสรุปภาพรวมต่างๆ
