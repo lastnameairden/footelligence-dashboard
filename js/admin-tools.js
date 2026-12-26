@@ -4,6 +4,7 @@
 // feature = รหัสหน้าในแผงผู้ดูแล (ตรงกับ key ใน ROUTE_SCREENS) — team-dashboard / development เป็นหน้าฝัง (iframe) ในหน้าทีม
 // (ไม่มีเครื่องมือ "จัดการทีมแทนโค้ช" แล้ว: หน้าทีมแก้ข้อมูลได้ครบ ส่วนการดูหน้าจอของโค้ชรายคนทำจากปุ่มในหน้าโค้ชรายบุคคลของ Coach Data)
 // development (พัฒนาการนักกีฬา) เป็นหน้าฝัง development.html ในหน้าทีม จึงนับเป็นหน้าในเมนูนี้
+import { icon } from "./icons.js";
 import { canAccessAdminFeature } from "./staff-perms.js";
 
 export const ADMIN_TOOL_GROUPS = [
@@ -46,15 +47,26 @@ export const ADMIN_TOOL_GROUPS = [
 
 // "ตั้งค่ารวมทั้ง 3 โรงเรียน" บนหน้าเลือกทีมของแอดมินหลัก (index.html) — เปิดหน้าเครื่องมือในมุมมองรวมทุกทีม (attendance.html#admin=<feature>)
 export const ALL_SCHOOL_TOOLS = [
-  { feature: "meetings", label: "นัดประชุมโค้ช", hint: "ตั้งครั้งเดียว สร้างให้ทุกโรงเรียน", icon: "calendar" },
-  { feature: "masc-rounds", label: "รอบการประเมิน MASC", hint: "กำหนดรอบ แจ้งเตือนทุกทีม", icon: "dna" },
-  { feature: "fitness-rounds", label: "รอบทดสอบสมรรถภาพ", hint: "เปิด/ปิดรอบ ใช้ทุกทีม", icon: "trending-up" },
-  { feature: "athlete-windows", label: "เปิดสมุดพกให้โค้ช", hint: "เลือก \"ทุกทีม\" ได้", icon: "book" },
-  { feature: "training-library", label: "Training Library", hint: "อัปโหลดแผนกลาง ตั้งวันเริ่มรอบ", icon: "clipboard-list" },
-  { feature: "staff-announcements", label: "ประกาศถึงทีมหลังบ้าน", hint: "ถึงทีมหลังบ้านทุกคน", icon: "bell" },
-  { feature: "approvals", label: "คำขอลงทะเบียนรออนุมัติ", hint: "ทุกโรงเรียนในหน้าเดียว", icon: "file-text" }
+  { feature: "meetings", tab: "นัดประชุม", label: "นัดประชุมโค้ช", hint: "ตั้งครั้งเดียว สร้างให้ทุกโรงเรียน", icon: "calendar" },
+  { feature: "masc-rounds", tab: "รอบ MASC", label: "รอบการประเมิน MASC", hint: "กำหนดรอบ แจ้งเตือนทุกทีม", icon: "dna" },
+  { feature: "fitness-rounds", tab: "รอบสมรรถภาพ", label: "รอบทดสอบสมรรถภาพ", hint: "เปิด/ปิดรอบ ใช้ทุกทีม", icon: "trending-up" },
+  { feature: "athlete-windows", tab: "เปิดสมุดพก", label: "เปิดสมุดพกให้โค้ช", hint: "เลือก \"ทุกทีม\" ได้", icon: "book" },
+  { feature: "training-library", tab: "Training Library", label: "Training Library", hint: "อัปโหลดแผนกลาง ตั้งวันเริ่มรอบ", icon: "clipboard-list" },
+  { feature: "staff-announcements", tab: "ประกาศ", label: "ประกาศถึงทีมหลังบ้าน", hint: "ถึงทีมหลังบ้านทุกคน", icon: "bell" },
+  { feature: "approvals", tab: "คำขอลงทะเบียน", label: "คำขอลงทะเบียนรออนุมัติ", hint: "ทุกโรงเรียนในหน้าเดียว", icon: "file-text" }
 ];
 export const allSchoolToolLink = (feature) => `./attendance.html#admin=${feature}`;
+
+// แถบเมนูของหน้าตั้งค่ารวม (attendance.html ตอนแอดมินไม่ได้อยู่ในหน้าทีม) — โครงเดียวกับแถบเมนูของหน้าทีม
+export function centralTabsHtml({ tools, active, pending = 0 }) {
+  return tools
+    .map((t) => {
+      const cls = t.feature === active ? "coach-tab active" : "coach-tab";
+      const badge = t.feature === "approvals" && pending > 0 ? ` <span class="badge badge-warning">${Number(pending)}</span>` : "";
+      return `<button type="button" class="${cls}" data-central="${t.feature}" title="${t.label}">${icon(t.icon)} ${t.tab}${badge}</button>`;
+    })
+    .join("");
+}
 
 // หน้าในแผงผู้ดูแลที่เปิดจากเมนูนี้ (ใช้ไฮไลต์เมนู + จำหน้าตอนรีเฟรช) — ไม่รวมรายการที่เป็นลิงก์/โหมดอื่น
 export const ADMIN_TOOL_SCREENS = ADMIN_TOOL_GROUPS.flatMap((g) => g.tools.map((t) => t.feature));

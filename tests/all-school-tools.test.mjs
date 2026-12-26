@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { ALL_SCHOOL_TOOLS, allSchoolToolLink } from "../js/admin-tools.js";
+import { ALL_SCHOOL_TOOLS, allSchoolToolLink, centralTabsHtml } from "../js/admin-tools.js";
 import { canAccessAdminFeature } from "../js/staff-perms.js";
 import { icon } from "../js/icons.js";
 import { parseRouteHash } from "../js/screen-route.js";
@@ -17,4 +17,13 @@ test("all-school tools: every card opens an existing admin page the main admin m
     assert.equal(parseRouteHash(new URL(allSchoolToolLink(t.feature), "https://x.test/").hash).admin, t.feature);
     assert.match(icon(t.icon), /<(path|circle|rect)/, t.icon);
   }
+});
+
+test("central admin tab bar: one tab per tool, marks the open page, shows the pending count", () => {
+  const html = centralTabsHtml({ tools: ALL_SCHOOL_TOOLS, active: "masc-rounds", pending: 2 });
+  assert.equal((html.match(/data-central=/g) || []).length, ALL_SCHOOL_TOOLS.length);
+  assert.match(html, /class="coach-tab active" data-central="masc-rounds"/);
+  assert.equal((html.match(/badge-warning">2</g) || []).length, 1);
+  assert.ok(!centralTabsHtml({ tools: ALL_SCHOOL_TOOLS, active: null }).includes("badge"));
+  for (const t of ALL_SCHOOL_TOOLS) assert.ok(t.tab, t.feature);
 });

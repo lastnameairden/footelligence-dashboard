@@ -98,7 +98,7 @@ import { COACH_MENU, childMatchesScreen, menuItem, menuKeyForScreen } from "./co
 import { staffMenuFor } from "./staff-menu.js";
 import { ADMIN_TEAM_MENU } from "./admin-menu.js";
 import { EXEC_TEAM_MENU } from "./exec-menu.js";
-import { toolGroupsFor } from "./admin-tools.js";
+import { ALL_SCHOOL_TOOLS, centralTabsHtml, toolGroupsFor } from "./admin-tools.js";
 import { initStaffHome } from "./staff-home-ui.js";
 import { initAdminHome, showAdminHome } from "./admin-home-ui.js";
 import { execNotesHtml } from "./exec-home.js";
@@ -1167,6 +1167,7 @@ async function refreshNotifications() {
     renderAdminNotifications(notificationList, currentNotifications);
     const unreadCount = currentNotifications.filter((n) => !n.read).length;
     notificationBadge.classList.toggle("hidden", unreadCount === 0);
+    if (centralAdminSpace()) renderCoachNav(); // จำนวนคำขอรออนุมัติบนแถบเมนู
   } catch (err) {
     console.error(err);
     notificationList.innerHTML = `<p class="text-red-600 text-sm text-center py-6">โหลดการแจ้งเตือนไม่สำเร็จ: ${escapeHtml(err.message)}</p>`;
@@ -1517,8 +1518,27 @@ function appendCoachMenuToDrawer() {
   navDrawerItems.appendChild(wrap);
 }
 
+// หน้าตั้งค่ารวม = ผู้ดูแลระบบ/ทีมหลังบ้านที่ไม่ได้อยู่ในหน้าทีม — ใช้โครงเดียวกับหน้าทีม (แถบบน + แถบเมนู) แทนการ์ดบัญชีและปุ่ม ☰
+const centralAdminSpace = () => currentIsAdmin && !myTeam && !!auth.currentUser && !auth.currentUser.isAnonymous;
+
+function renderCentralNav(central) {
+  document.body.classList.toggle("central-space", central);
+  coachTabbar.classList.toggle("is-central", central);
+  headerSwitchTeamBtn.innerHTML = central ? `${icon("home")} หน้าเลือกทีม` : `${icon("refresh")} เปลี่ยนทีม`;
+  if (!central) return;
+  coachBar.classList.add("coach-bar-off");
+  coachTabbarInner.innerHTML = centralTabsHtml({
+    tools: ALL_SCHOOL_TOOLS.filter((t) => adminCan(t.feature)),
+    active: currentScreenKey(),
+    pending: currentNotifications.find((n) => n.key === "pending_accounts")?.count ?? 0
+  });
+  const current = coachTabbarInner.querySelector(".active");
+  if (current) coachTabbarInner.scrollLeft = current.offsetLeft - coachTabbarInner.offsetLeft - 16; // จอแคบ: ให้เห็นเมนูที่เลือกอยู่
+}
+
 function renderCoachNav() {
   renderCoachTabs();
+  renderCentralNav(centralAdminSpace());
   document.body.classList.toggle("staff-space", viewOnlySpace());
   document.body.classList.toggle("team-space", teamSpace());
   renderStaffFilter();
@@ -1543,6 +1563,11 @@ function renderCoachTabs() {
 }
 
 coachTabbarInner.addEventListener("click", (e) => {
+  const central = e.target.closest("[data-central]");
+  if (central) {
+    const open = { ...TOOL_OPENERS, meetings: openAdminMeetingsSection, "training-library": () => openTrainingLibrary() }[central.dataset.central];
+    return open?.();
+  }
   const btn = e.target.closest("[data-menu]");
   if (!btn) return;
   openCoachMenuItem(btn.dataset.menu);
@@ -4475,7 +4500,8 @@ function currentRouteFromScreen() {
     }
     return route;
   }
-  if (currentIsAdmin) return active.kind === "admin" ? { admin: active.key } : null;
+  // Training Library เป็นหน้าจอชุดเดียวกับของโค้ช แต่ในหน้าตั้งค่ารวมต้องจำเป็นหน้าของผู้ดูแล (รีเฟรชแล้วอยู่หน้าเดิม)
+  if (currentIsAdmin) return active.kind === "admin" || active.key === "training-library" ? { admin: active.key } : null;
   if (execSpace() && active.key === "meetings") return { screen: "staff-meeting" };
   return active.kind === "coach" ? { screen: active.key, date: routeDateForScreen(active.key) } : null;
 }
@@ -4701,6 +4727,7 @@ onAuthChanged(async (user) => {
     routeSyncEnabled = false;
     hideAllScreens();
     closeDrawer();
+    renderCoachNav(); // ออกจากระบบแล้วต้องไม่เหลือแถบเมนู
     return;
   }
 

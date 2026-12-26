@@ -1186,6 +1186,23 @@ button.coach-stat { cursor: pointer; }
   body.team-top-nav #header-logout-btn, body.top-nav-switch #header-switch-team-btn, body.top-nav-back #header-back-btn { display: inline-flex; }
 }
 
+/* หน้าตั้งค่ารวมของแอดมิน (ไม่ได้อยู่ในหน้าทีม): โครงเดียวกับหน้าทีม — ปุ่มหน้าเลือกทีม/ออกจากระบบแทน ☰ และแถบเมนูทุกความกว้างจอ */
+.coach-tabbar.is-central { display: block; }
+body.central-space #hamburger-btn { display: none; }
+body.central-space #header-switch-team-btn, body.central-space #header-logout-btn { display: inline-flex; }
+body.central-space #header-logout-btn { border-color: transparent; color: #b91c1c; }
+body.central-space [data-admin-back], body.central-space [data-library-back] { display: none !important; }
+@media (min-width: 768px) {
+  body.central-space #admin-masc-round-create-card { max-width: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+  body.central-space #admin-masc-round-create-card > * { grid-column: 1 / -1; margin-top: 0; }
+  body.central-space #admin-masc-round-create-card > div:has(> #admin-masc-round-period-select) { grid-column: span 1; }
+  body.central-space #admin-masc-round-create-card > .grid { grid-column: span 2; }
+}
+@media (max-width: 767px) { body.central-space #admin-masc-round-create-card { max-width: none; } }
+@media (max-width: 479px) {
+  body.central-space .app-header h1 { display: none; }
+}
+
 /* โลโก้ทุกจุดให้เนื้อโลโก้อยู่กึ่งกลางกรอบ: โลโก้ทีมเลื่อนด้วยตัวแปร --logo-dx/--logo-dy จาก ui-utils.js (TEAM_LOGO_SHIFT)
    โลโก้ระบบ (assets/logo.png) มีขอบโปร่งใสด้านซ้ายกว้างกว่าด้านขวา จึงเลื่อนซ้าย 3.5% / ขึ้น 1% */
 .team-logo-fit { transform: translate(var(--logo-dx, 0%), var(--logo-dy, 0%)); }
