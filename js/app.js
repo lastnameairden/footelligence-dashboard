@@ -16,6 +16,7 @@ import { buildInjuryStats } from "./injury-form.js";
 import { showExecDashboard } from "./exec-dashboard-ui.js";
 import { ALL_SCHOOL_TOOLS, allSchoolToolLink } from "./admin-tools.js";
 import { PICKER_LAST_KEY, pickerGreeting } from "./team-picker.js";
+import { countActiveSevere } from "./admin-notifications.js";
 import { fillTeamPicker } from "./team-picker-ui.js";
 import {
   PERIOD_MODES,
@@ -783,6 +784,18 @@ function renderTeamCards(groupStats) {
 // เหมือน loadTrainingPlanSummary/loadMatchAndInjuryReports ด้านล่าง) ใช้ attendanceRecordsAllTime ที่โหลดมาแล้ว
 // (ไม่กรองเดือนปัจจุบัน) มาคำนวณแนวโน้ม 30 วันแทนการ query ซ้ำ ส่วนการแจ้งเตือนใช้ชุดเดียวกับกระดิ่งบนหัว
 // (refreshNotifications เก็บผลไว้ที่ currentNotifications) จึงไม่ต้อง query ซ้ำอีกรอบ
+// นับจากรายงานบาดเจ็บโดยตรง ไม่พึ่งกระดิ่ง (กระดิ่งแยกรายการตามทีม และของทีมหลังบ้านไม่มีเรื่องบาดเจ็บ)
+// อ่านไม่สำเร็จคืน "-" ไม่ใช่ 0 กันเข้าใจผิดว่าตรวจแล้วไม่มีคนเจ็บ
+async function fetchSevereInjuryCount() {
+  try {
+    const snap = await getDocs(query(collection(db, "injuryReports"), where("severity", "==", "รุนแรง")));
+    return countActiveSevere(snap.docs.map((d) => d.data()));
+  } catch (err) {
+    console.error(err);
+    return "-";
+  }
+}
+
 async function renderAllTeamsPanels(groupStats, attendanceRecordsAllTime) {
   const overall = sumGroupStats(groupStats);
   renderTeamCards(groupStats);
@@ -791,26 +804,26 @@ async function renderAllTeamsPanels(groupStats, attendanceRecordsAllTime) {
   scoreTrendSparklineEl.innerHTML = buildAvgScoreSparklineSvg(dailyAvgScores);
   scoreTrendValueEl.textContent = dailyAvgScores.length > 0 ? dailyAvgScores[dailyAvgScores.length - 1].avg.toFixed(1) : "-";
 
+  const severeInjuryPromise = fetchSevereInjuryCount();
   try {
     await refreshNotifications();
     const pendingCount = currentNotifications.find((n) => n.key === "pending_accounts")?.count ?? 0;
-    const severeInjuryCount = currentNotifications.find((n) => n.key === "severe_injuries")?.count ?? 0;
     renderKpiCards({
       overallPercent: overall.percent,
       overallAvgScore: overall.avgScore !== null ? overall.avgScore.toFixed(1) : "-",
       pendingCount,
-      severeInjuryCount
+      severeInjuryCount: await severeInjuryPromise
     });
   } catch (err) {
     console.error(err);
     dashboardNotificationsListEl.innerHTML = `<p class="text-red-600 text-sm text-center py-6">โหลดการแจ้งเตือนไม่สำเร็จ: ${escapeHtml(err.message)}</p>`;
-    // โหลดแจ้งเตือนไม่สำเร็จ — ยังแสดงการ์ด KPI 2 ใบแรกได้ตามปกติ (ไม่ต้องพึ่งการแจ้งเตือน) ส่วนอีก 2 ใบที่ต้องใช้
+    // โหลดแจ้งเตือนไม่สำเร็จ — ยังแสดงการ์ด KPI 2 ใบแรกได้ตามปกติ (ไม่ต้องพึ่งการแจ้งเตือน) ส่วนการ์ดรออนุมัติที่ต้องใช้
     // ตัวเลขจากการแจ้งเตือนแสดงเป็น "-" แทนเลข 0 ที่อาจทำให้เข้าใจผิดว่าตรวจสอบแล้วไม่มีจริง
     renderKpiCards({
       overallPercent: overall.percent,
       overallAvgScore: overall.avgScore !== null ? overall.avgScore.toFixed(1) : "-",
       pendingCount: "-",
-      severeInjuryCount: "-"
+      severeInjuryCount: await severeInjuryPromise
     });
   }
 }

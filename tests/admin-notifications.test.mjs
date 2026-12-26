@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildAdminNotifications, teamSpaceLink } from "../js/admin-notifications.js";
+import { buildAdminNotifications, countActiveSevere, teamSpaceLink } from "../js/admin-notifications.js";
 
 const T = ["THAWEE SC", "KHAMPHEE FOOTBALL"];
 
@@ -53,4 +53,14 @@ test("names from data are escaped in titles and details", () => {
   const [n] = buildAdminNotifications({ activeInjuries: [{ team: "T<b>", severity: "รุนแรง", playerName: "<img src=x onerror=1>" }] });
   assert.equal(n.detail.includes("<img"), false);
   assert.equal(n.title.includes("<b>"), false);
+});
+test("countActiveSevere: นับเฉพาะรุนแรงที่ยังไม่หาย รวมทุกทีม", () => {
+  const injuries = [
+    { team: "A", severity: "รุนแรง", status: "กำลังรักษา" },
+    { team: "B", severity: "รุนแรง" },
+    { team: "B", severity: "รุนแรง", status: "หายแล้ว" },
+    { team: "A", severity: "ปานกลาง", status: "กำลังรักษา" }
+  ];
+  assert.equal(countActiveSevere(injuries), 2);
+  assert.equal(countActiveSevere([]), 0);
 });

@@ -31,6 +31,9 @@ const groupBy = (list, keyOf) => {
   return map;
 };
 
+// จำนวนรายการบาดเจ็บระดับรุนแรงที่ยังไม่หาย (ใช้กับการ์ดในภาพรวมทุกทีม — นับแบบเดียวกับกระดิ่ง)
+export const countActiveSevere = (injuries) => injuries.filter((i) => i.severity === "รุนแรง" && i.status !== "หายแล้ว").length;
+
 // input:
 //   pendingNames  = ชื่อบัญชีที่รออนุมัติ (ไม่ผูกทีม)  fallbackTeam = ทีมที่ใช้เปิดหน้าอนุมัติ (หน้าอนุมัติเป็นเครื่องมือของหน้าทีม)
 //   activeInjuries = รายงานบาดเจ็บที่ยังไม่หาย {team, severity, playerName}
