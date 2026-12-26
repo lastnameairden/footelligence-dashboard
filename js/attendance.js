@@ -89,8 +89,8 @@ import { buildAttendanceGrid, gridHtml, legendHtml } from "./attendance-grid.js"
 import { initMatchData, showMatchForm, showMatchHistory } from "./match-data-ui.js";
 import { addMonthsToMonth, thaiMonthLabel } from "./coach-meetings.js";
 import { agesOfReport, filterPlans, filterReportsByMonths, groupByMonth, groupReports, monthOptionsOf, monthsBack, planAgeGroupsOf, planDataHtml, reportHistoryHtml } from "./plan-report-data.js";
-import { mainPartChoices } from "./training-plan-topics.js";
-import { LIBRARY_OPEN_TO_COACHES, matchMainPart, planRoundHtml } from "./training-library.js";
+import { mainPartChoices, PLAN_PHASE_OPTIONS, PLAN_PHYSICAL_OPTIONS } from "./training-plan-topics.js";
+import { LIBRARY_OPEN_TO_COACHES, matchMainPart, planPrefill, planRoundHtml } from "./training-library.js";
 import { getPlanRoundHint, showTrainingLibrary } from "./training-library-ui.js";
 import { describeUse, duplicateFields, otherUses, sha256Hex } from "./plan-files.js";
 import { initPlanHashBackfill } from "./plan-hash-backfill-ui.js";
@@ -6947,18 +6947,7 @@ injuryReportForm.addEventListener("submit", async (e) => {
 const TRAINING_PLAN_AGE_GROUPS = ["U6", "U7", "U8", "U9", "U10", "U11", "U12", "U13", "U14", "U15", "U16", "U17", "U18"];
 const TRAINING_PLAN_PLAYER_GROUP_OPTIONS = ["A", "B", "ไม่ระบุ"];
 const TRAINING_PLAN_TYPE_OPTIONS = ["Player", "Goalkeeper", "Circuit training"];
-const TRAINING_PLAN_PHASE_OPTIONS = ["Learning Phase (ช่วงเรียนรู้)", "Competition Phase (ช่วงแข่งขัน)", "Rest"];
-// หัวข้อหลักการฝึก (Main part) และหัวข้อผู้รักษาประตูอยู่ที่ training-plan-topics.js
-const TRAINING_PLAN_PHYSICAL_OPTIONS = [
-  "Strength Endurance", "Explosive Strength", "Maximal Strength", "Core Strength",
-  "Aerobic Capacity", "Aerobic Power", "Anaerobic Lactic", "Anaerobic Alactic",
-  "Reaction", "Acceleration", "Maximal Speed", "Speed Endurance", "Acyclic Speed",
-  "Flexibility & Mobility", "Coordination & Balance", "Agility", "Basic motor skill",
-  "Perception & Awareness", "Rondo / IDP", "Active recovery", "Tension (strength)",
-  "Duration (speed endurance)", "Velocity (max speed)", "Complexity", "Activation",
-  "Match prepare", "Coordination & ball mastery", "Agility & Dribbling",
-  "Speed & reaction", "Balance & basic skills", "Scrimmage / Game day"
-];
+// Phase, จุดเน้นฟิสิคอล, หัวข้อหลักการฝึก (Main part) และหัวข้อผู้รักษาประตูอยู่ที่ training-plan-topics.js (คลังแผนกลางใช้ชุดเดียวกัน)
 
 const MAX_ATTACHMENT_FILE_SIZE = 10 * 1024 * 1024; // ต้องตรงกับ storage.rules
 
@@ -7063,26 +7052,61 @@ function renderTrainingPlanMainPartOptions() {
   updateTrainingPlanRound();
 }
 
-// กล่อง "รอบ/สัปดาห์/หัวข้อ" เหนือช่อง Main part ตามวันที่ฝึกและรุ่นอายุที่เลือก + เติมหัวข้อให้ (โค้ชเปลี่ยนได้)
+// กล่อง "รอบ/สัปดาห์/หัวข้อ/Day" เหนือช่อง Main part ตามวันที่ฝึกและรุ่นอายุที่เลือก + เติมหัวข้อ/Phase/Physical จากแผนกลาง (โค้ชเปลี่ยนได้)
 // ไม่เติมตอนแก้แผนเดิม และไม่ใช้กับโค้ชผู้รักษาประตู (หัวข้อคนละชุด) — ค่าที่โค้ชเลือกเองไม่ถูกเขียนทับ
 let trainingPlanAutoTopic = "";
+let trainingPlanAutoPhase = null;
+let trainingPlanAutoPhysical = "";
+let trainingPlanDay = null; // Day 1-5 ของแผนกลางที่เลือก
+let trainingPlanHint = null;
 let trainingPlanRoundRequest = 0;
 async function updateTrainingPlanRound() {
   const request = ++trainingPlanRoundRequest;
   const hint = myCoachPosition === "gk_coach" || !libraryVisible() ? null : await getPlanRoundHint({ date: trainingPlanDateInput.value, ageGroups: Array.from(trainingPlanAgeGroupsSelected) });
   if (request !== trainingPlanRoundRequest) return; // มีการเปลี่ยนใหม่กว่าแล้ว
-  trainingPlanRoundBox.innerHTML = planRoundHtml(hint);
-  trainingPlanRoundBox.classList.toggle("hidden", !hint);
-  const current = trainingPlanMainPartSelect.value;
-  if (editingTrainingPlanId || (current && current !== trainingPlanAutoTopic)) return;
-  const match = matchMainPart(hint?.topic, Array.from(trainingPlanMainPartSelect.options, (o) => o.value).filter(Boolean));
-  if (match === current) return;
-  trainingPlanMainPartSelect.value = match;
-  trainingPlanAutoTopic = match;
-  updateTrainingPlanSubmitState();
+  trainingPlanHint = hint;
+  applyTrainingPlanRound();
 }
+
+const physicalKey = (values) => [...values].sort().join("|");
+
+function applyTrainingPlanRound() {
+  const hint = trainingPlanHint;
+  trainingPlanRoundBox.innerHTML = planRoundHtml(hint, trainingPlanDay);
+  trainingPlanRoundBox.classList.toggle("hidden", !hint);
+  if (editingTrainingPlanId) return;
+
+  const current = trainingPlanMainPartSelect.value;
+  if (!current || current === trainingPlanAutoTopic) {
+    const match = matchMainPart(hint?.topic, Array.from(trainingPlanMainPartSelect.options, (o) => o.value).filter(Boolean));
+    if (match !== current) {
+      trainingPlanMainPartSelect.value = match;
+      updateTrainingPlanSubmitState();
+    }
+    trainingPlanAutoTopic = match;
+  }
+
+  const { phase, physical } = planPrefill(hint?.entry, trainingPlanDay);
+  if (trainingPlanPhase === trainingPlanAutoPhase) {
+    trainingPlanPhase = trainingPlanAutoPhase = phase;
+    renderTrainingPlanPhaseSegmented();
+  }
+  if (physicalKey(trainingPlanPhysicalSelected) === trainingPlanAutoPhysical) {
+    trainingPlanPhysicalSelected = new Set(physical);
+    trainingPlanAutoPhysical = physicalKey(physical);
+    renderTrainingPlanPhysicalToggle();
+  }
+}
+
 trainingPlanDateInput.addEventListener("change", updateTrainingPlanRound);
 trainingPlanRoundBox.addEventListener("click", (e) => {
+  const day = e.target.closest("[data-library-day]");
+  if (day) {
+    const n = Number(day.dataset.libraryDay);
+    trainingPlanDay = trainingPlanDay === n ? null : n;
+    applyTrainingPlanRound();
+    return;
+  }
   const button = e.target.closest("[data-library-open]");
   if (button) openTrainingLibrary({ bracket: button.dataset.libraryOpen, week: Number(button.dataset.week) });
 });
@@ -7108,7 +7132,7 @@ for (const button of trainingLibrarySection.querySelectorAll("[data-library-back
 function renderTrainingPlanPhysicalToggle() {
   trainingPlanPhysicalToggleWrap.innerHTML = "";
   trainingPlanPhysicalToggleWrap.appendChild(
-    createChipToggleGroup(TRAINING_PLAN_PHYSICAL_OPTIONS, trainingPlanPhysicalSelected, (opt) => {
+    createChipToggleGroup(PLAN_PHYSICAL_OPTIONS, trainingPlanPhysicalSelected, (opt) => {
       if (trainingPlanPhysicalSelected.has(opt)) {
         trainingPlanPhysicalSelected.delete(opt);
       } else {
@@ -7150,7 +7174,7 @@ function updateTrainingPlanCompetitionTopicVisibility() {
 function renderTrainingPlanPhaseSegmented() {
   trainingPlanPhaseSegmentedWrap.innerHTML = "";
   trainingPlanPhaseSegmentedWrap.appendChild(
-    createSegmentedGroup(TRAINING_PLAN_PHASE_OPTIONS, trainingPlanPhase, (val) => {
+    createSegmentedGroup(PLAN_PHASE_OPTIONS, trainingPlanPhase, (val) => {
       trainingPlanPhase = val;
       renderTrainingPlanPhaseSegmented();
       updateTrainingPlanCompetitionTopicVisibility();
@@ -7223,6 +7247,10 @@ function stopEditTrainingPlan() {
   editingTrainingPlanId = null;
   trainingPlanExistingFileHash = null;
   trainingPlanSavedTopic = null;
+  trainingPlanDay = null;
+  trainingPlanHint = null;
+  trainingPlanAutoPhase = null;
+  trainingPlanAutoPhysical = "";
   trainingPlanForm.reset();
   trainingPlanAgeGroupsSelected = new Set();
   trainingPlanPlayerGroup = null;
@@ -7252,7 +7280,8 @@ cancelEditTrainingPlanBtn.addEventListener("click", () => {
 
 function startEditTrainingPlan(plan) {
   editingTrainingPlanId = plan.id;
-  trainingPlanSavedTopic = { mainPart: plan.mainPart ?? null, ageGroups: plan.ageGroups || [] };
+  trainingPlanSavedTopic = { mainPart: plan.mainPart ?? null, ageGroups: plan.ageGroups || [], date: plan.date ?? "", libraryWeek: plan.libraryWeek ?? null };
+  trainingPlanDay = plan.libraryDay ?? null;
   trainingPlanDateInput.value = plan.date ?? "";
   trainingPlanAgeGroupsSelected = new Set(plan.ageGroups || []);
   trainingPlanPlayerGroup = plan.playerGroup ?? null;
@@ -7614,6 +7643,13 @@ trainingPlanForm.addEventListener("submit", async (e) => {
     coachName: myCoachName || auth.currentUser.email,
     updatedAt: serverTimestamp()
   };
+
+  // ผูกแผนที่ส่งกับแผนกลาง (รอบ/สัปดาห์/Day) เฉพาะเมื่อมีรอบกำลังดำเนินอยู่ — ย้ายวันของแผนเดิมออกนอกรอบ = ล้างค่าเดิม
+  if (trainingPlanHint) {
+    Object.assign(payload, { libraryBracket: trainingPlanHint.bracket, libraryRound: trainingPlanHint.round.phase, libraryWeek: trainingPlanHint.week, libraryDay: trainingPlanDay });
+  } else if (editingTrainingPlanId && libraryVisible() && trainingPlanSavedTopic?.libraryWeek && trainingPlanSavedTopic.date !== dateStr) {
+    Object.assign(payload, { libraryBracket: null, libraryRound: null, libraryWeek: null, libraryDay: null });
+  }
 
   trainingPlanSubmitting = true;
   updateTrainingPlanSubmitState();

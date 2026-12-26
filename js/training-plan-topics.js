@@ -70,6 +70,19 @@ export const GOALKEEPER_MAIN_PARTS = [
 
 export const CIRCUIT_MAIN_PART = "Circuit training (ฟิสิคอล)";
 
+// Phase และจุดเน้นฟิสิคอล — ฟอร์มส่งแผนของโค้ชและคลังแผนกลางใช้ชุดเดียวกัน ข้อมูลจึงเชื่อมกันได้
+export const PLAN_PHASE_OPTIONS = ["Learning Phase (ช่วงเรียนรู้)", "Competition Phase (ช่วงแข่งขัน)", "Rest"];
+export const PLAN_PHYSICAL_OPTIONS = [
+  "Strength Endurance", "Explosive Strength", "Maximal Strength", "Core Strength",
+  "Aerobic Capacity", "Aerobic Power", "Anaerobic Lactic", "Anaerobic Alactic",
+  "Reaction", "Acceleration", "Maximal Speed", "Speed Endurance", "Acyclic Speed",
+  "Flexibility & Mobility", "Coordination & Balance", "Agility", "Basic motor skill",
+  "Perception & Awareness", "Rondo / IDP", "Active recovery", "Tension (strength)",
+  "Duration (speed endurance)", "Velocity (max speed)", "Complexity", "Activation",
+  "Match prepare", "Coordination & ball mastery", "Agility & Dribbling",
+  "Speed & reaction", "Balance & basic skills", "Scrimmage / Game day"
+];
+
 // รุ่นอายุที่เลือกอาจคาบเกี่ยวหลายช่วง — ใช้ช่วงของรุ่นที่เด็กที่สุดที่เลือกไว้
 export function bracketForAgeGroups(ageGroups) {
   const nums = [...(ageGroups || [])].map((g) => Number(String(g).replace("U", ""))).filter((n) => Number.isFinite(n));

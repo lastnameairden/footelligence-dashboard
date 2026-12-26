@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { LIBRARY_BRACKETS, LIBRARY_WEEKS, bracketsForAges, guessFromFileName, libraryHtml, matchMainPart, planRoundHint, planRoundHtml, roundFor, roundNote, roundTitle, validateEntry } from "../js/training-library.js";
-import { MAIN_PART_BY_BRACKET } from "../js/training-plan-topics.js";
+import { LIBRARY_BRACKETS, LIBRARY_WEEKS, bracketsForAges, defaultDayFocus, fileInfoHtml, guessFromFileName, libraryHtml, matchMainPart, planPrefill, planRoundHint, planRoundHtml, roundFor, roundNote, roundTitle, validateEntry, weekFormHtml } from "../js/training-library.js";
+import { MAIN_PART_BY_BRACKET, PLAN_PHASE_OPTIONS, PLAN_PHYSICAL_OPTIONS } from "../js/training-plan-topics.js";
 
 const starts = { 1: "2027-05-17", 2: "2027-08-09" };
 const entry = { bracket: "U9-12", week: 1, topic: "Passing", pdfUrl: "https://x.test/plan.pdf?alt=media&token=abc", images: [{ url: "https://x.test/a.png?alt=media&token=1", page: 4 }] };
@@ -37,8 +37,10 @@ test("จับคู่หัวข้อของแผนกลางกั�
 });
 
 test("ตรวจก่อนเผยแพร่", () => {
-  assert.deepEqual(validateEntry({ bracket: "U9-12", week: 12, topic: "Passing", size: 1000 }), []);
-  assert.equal(validateEntry({ bracket: "", week: 13, topic: " ", size: 11 * 1024 * 1024 }).length, 4);
+  const phase = PLAN_PHASE_OPTIONS[0];
+  assert.deepEqual(validateEntry({ bracket: "U9-12", week: 12, topic: "Passing", phase, size: 1000 }), []);
+  assert.deepEqual(validateEntry({ bracket: "U9-12", week: 12, topic: "Passing", phase }), [], "ไฟล์ไม่บังคับ");
+  assert.equal(validateEntry({ bracket: "", week: 13, topic: " ", phase: "x", size: 11 * 1024 * 1024 }).length, 5);
 });
 
 test("รอบ: ยังไม่ตั้งวันเริ่มไม่เดา · รอบ 1 ใช้ภาพได้ รอบ 2 เขียนเอง · เกิน 12 สัปดาห์เป็นช่วงพัก", () => {
@@ -77,9 +79,37 @@ test("หน้าคลัง: 12 สัปดาห์ เปิดสัป�
 
 test("หน้าคลัง: แอดมินลบได้ ผู้ดูอย่างเดียวไม่มีปุ่มส่งแผน และข้อความจากผู้ใช้ถูก escape", () => {
   const bad = { ...entry, topic: '<img src=x onerror="1">', images: [{ url: "javascript:alert(1)", page: 1 }] };
-  const html = libraryHtml({ entries: [bad], brackets: ["U9-12", "U13-14"], bracket: "U9-12", openWeek: 1, round: null, canSubmit: false, canDelete: true });
+  const html = libraryHtml({ entries: [bad], brackets: ["U9-12", "U13-14"], bracket: "U9-12", openWeek: 1, round: null, canSubmit: false, canEdit: true });
   assert.ok(!html.includes("<img src=x") && !html.includes("javascript:"));
   assert.ok(html.includes('data-library-delete="U9-12_w1"'));
   assert.ok(!html.includes("data-library-submit"));
   assert.equal((html.match(/data-library-bracket=/g) || []).length, 2);
+  assert.equal((html.match(/data-week-edit=/g) || []).length, 12, "แอดมินใส่/แก้ได้จากแถวของทุกสัปดาห์");
+});
+
+test("จุดเน้นรายวันตั้งต้นอยู่ในตัวเลือกของฟอร์มส่งแผน · U6-8 เว้นว่าง", () => {
+  for (const b of LIBRARY_BRACKETS.slice(1)) for (const list of Object.values(defaultDayFocus(b))) assert.ok(list.length && list.every((v) => PLAN_PHYSICAL_OPTIONS.includes(v)));
+  assert.deepEqual(Object.values(defaultDayFocus("U6-8")).flat(), []);
+});
+
+test("ค่าที่แผนกลางเติมให้ฟอร์ม: Phase + Physical ของ Day ที่เลือก (ค่าที่ไม่อยู่ในตัวเลือกถูกตัด)", () => {
+  const full = { ...entry, phase: PLAN_PHASE_OPTIONS[0], days: { 2: ["Duration (speed endurance)", "ไม่มีจริง"] } };
+  assert.deepEqual(planPrefill(full, 2), { phase: PLAN_PHASE_OPTIONS[0], physical: ["Duration (speed endurance)"] });
+  assert.deepEqual(planPrefill(full, null).physical, []);
+  assert.deepEqual(planPrefill(null, 1), { phase: null, physical: [] });
+  const hint = planRoundHint({ date: "2027-05-18", ageGroups: ["U12"], starts, entries: [full] });
+  assert.equal((planRoundHtml(hint).match(/data-library-day=/g) || []).length, 5);
+  assert.match(planRoundHtml(hint, 2), /Physical: Duration \(speed endurance\)/);
+});
+
+test("ฟอร์มใส่แผนทีละสัปดาห์: หัวข้อ/Phase/Day ใช้รายการเดียวกับฟอร์มโค้ช และเตือนไฟล์ผิดช่อง", () => {
+  const draft = { bracket: "U9-12", week: 2, topic: "", phase: PLAN_PHASE_OPTIONS[0], days: defaultDayFocus("U9-12"), entry: null, file: null, images: [] };
+  const html = weekFormHtml(draft);
+  for (const topic of MAIN_PART_BY_BRACKET["U9-12"]) assert.ok(html.includes(`>${topic.replace(/&/g, "&amp;")}</option>`), topic);
+  assert.equal((html.match(/data-day-add=/g) || []).length, 5);
+  assert.ok(html.includes("ยังไม่มีไฟล์"));
+  const wrong = fileInfoHtml({ ...draft, file: {}, fileName: "U9-12 5 days Week 1 (Passing).pdf" });
+  assert.match(wrong, /ตรวจว่าใส่ถูกช่อง/);
+  assert.ok(!fileInfoHtml({ ...draft, week: 1, file: {}, fileName: "U9-12 Week 1.pdf" }).includes("is-error"));
+  assert.ok(fileInfoHtml({ ...draft, entry }).includes("ใช้ไฟล์เดิม"));
 });

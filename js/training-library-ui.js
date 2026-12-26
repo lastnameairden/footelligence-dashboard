@@ -4,14 +4,15 @@ import { getDownloadURL, ref as storageRef, uploadBytes } from "https://www.gsta
 import { auth, db, storage } from "./firebase-init.js";
 import { extractPdfImages } from "./pdf-images.js";
 import { escapeHtml, todayBangkok } from "./ui-utils.js";
-import { bracketsForAges, draftHtml, entryId, findEntry, guessFromFileName, libraryHtml, planRoundHint, roundFor, roundFormHtml, uploadFormHtml, validateEntry } from "./training-library.js";
+import { LIBRARY_DAYS, bracketsForAges, daysHtml, defaultDayFocus, entryId, fileInfoHtml, findEntry, guessFromFileName, libraryHtml, matchMainPart, planRoundHint, roundFor, roundFormHtml, validateEntry, weekFormHtml } from "./training-library.js";
+import { MAIN_PART_BY_BRACKET, PLAN_PHASE_OPTIONS } from "./training-plan-topics.js";
 
 const CACHE_CONTROL = "public,max-age=31536000";
 
 let data = null; // { entries, starts }
 let loading = null;
 let view = { bracket: null, week: undefined, ages: [], canSubmit: true, isAdmin: false };
-let drafts = [];
+let editor = null; // ฟอร์มใส่/แก้แผนที่เปิดอยู่ (แอดมิน) — ค่าทั้งหมดอยู่ที่นี่ วาดใหม่แล้วไม่หาย
 let onSubmitPlan = () => {};
 const wired = new WeakSet();
 
@@ -61,7 +62,7 @@ function renderView(root) {
     const first = data.entries.filter((e) => e.bracket === view.bracket).map((e) => Number(e.week)).sort((a, b) => a - b)[0] ?? null;
     view.week = current ?? first;
   }
-  part(root, "view").innerHTML = libraryHtml({ entries: data.entries, brackets, bracket: view.bracket, openWeek: view.week, round, canSubmit: view.canSubmit, canDelete: view.isAdmin });
+  part(root, "view").innerHTML = libraryHtml({ entries: data.entries, brackets, bracket: view.bracket, openWeek: view.week, round, canSubmit: view.canSubmit, canEdit: view.isAdmin, editor: view.isAdmin && editor?.bracket === view.bracket ? { week: editor.week, html: weekFormHtml(editor) } : null });
 }
 
 async function refresh(root, { fresh = false } = {}) {
@@ -121,36 +122,68 @@ async function toPng(image) {
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("สร้างภาพไม่สำเร็จ"))), "image/png"));
 }
 
-async function readDraft(file) {
-  const draft = { file, fileName: file.name, ...guessFromFileName(file.name), images: [], skipped: 0, error: "" };
+const releasePreviews = (draft) => (draft?.images || []).forEach((img) => URL.revokeObjectURL(img.preview));
+
+// ปิดฟอร์มที่เปิดอยู่ — ถ้าเลือกไฟล์ไว้แล้วยังไม่บันทึกให้ถามก่อน
+function closeEditor({ ask = true } = {}) {
+  if (ask && editor?.file && !window.confirm(`ยังไม่ได้บันทึก ${editor.bracket} สัปดาห์ ${editor.week} ทิ้งไฟล์ที่เลือกไว้?`)) return false;
+  releasePreviews(editor);
+  editor = null;
+  return true;
+}
+
+function openEditor(root, week) {
+  if (!closeEditor()) return;
+  const entry = findEntry(data.entries, view.bracket, week);
+  editor = {
+    bracket: view.bracket,
+    week,
+    topic: entry?.topic ?? "",
+    phase: entry?.phase ?? PLAN_PHASE_OPTIONS[0],
+    days: entry?.days ? Object.fromEntries(LIBRARY_DAYS.map((d) => [d, [...(entry.days[d] ?? [])]])) : defaultDayFocus(view.bracket),
+    entry,
+    file: null,
+    fileName: "",
+    images: [],
+    skipped: 0,
+    reading: false,
+    error: ""
+  };
+  renderView(root);
+  root.querySelector("[data-week-editor]")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function renderFileInfo(root) {
+  const box = root.querySelector("[data-library-file-info]");
+  if (box) box.innerHTML = fileInfoHtml(editor);
+}
+
+async function readFile(root, input) {
+  const file = input.files[0];
+  if (!file || !editor) return;
+  const draft = editor;
+  releasePreviews(draft);
+  Object.assign(draft, { file: null, fileName: file.name, images: [], skipped: 0, reading: true, error: "" });
+  renderFileInfo(root);
   try {
     const result = await extractPdfImages(new Uint8Array(await file.arrayBuffer()));
-    draft.skipped = result.skipped;
+    const images = [];
     for (const image of result.images) {
       const blob = await toPng(image);
-      draft.images.push({ page: image.page, width: image.width, height: image.height, blob, preview: URL.createObjectURL(blob), use: true });
+      images.push({ page: image.page, width: image.width, height: image.height, blob, preview: URL.createObjectURL(blob), use: true });
     }
+    Object.assign(draft, { file, images, skipped: result.skipped });
+    // ยังไม่ได้เลือกหัวข้อ → เดาจากชื่อไฟล์
+    draft.topic ||= matchMainPart(guessFromFileName(file.name).topic, MAIN_PART_BY_BRACKET[draft.bracket]);
   } catch (err) {
     console.error(err);
     draft.error = `อ่านไฟล์ไม่สำเร็จ: ${err.message}`;
   }
-  return draft;
-}
-
-function renderDrafts(root) {
-  const box = root.querySelector("[data-library-drafts]");
-  if (box) box.innerHTML = drafts.map((d, i) => (d ? draftHtml(d, i) : "")).join("");
-}
-
-async function readFiles(root, input) {
-  const files = [...input.files];
-  input.value = "";
-  const box = root.querySelector("[data-library-drafts]");
-  for (const [i, file] of files.entries()) {
-    box.insertAdjacentHTML("beforeend", `<p class="library-status" data-reading>กำลังอ่าน ${escapeHtml(file.name)} (${i + 1}/${files.length})...</p>`);
-    drafts.push(await readDraft(file));
-    renderDrafts(root);
-  }
+  draft.reading = false;
+  if (draft !== editor) return releasePreviews(draft); // ปิดฟอร์มไปแล้วระหว่างอ่าน
+  renderFileInfo(root);
+  const topic = root.querySelector('[data-editor-field="topic"]');
+  if (topic) topic.value = draft.topic;
 }
 
 async function upload(path, blob, contentType) {
@@ -159,48 +192,55 @@ async function upload(path, blob, contentType) {
   return getDownloadURL(ref);
 }
 
-async function publishDraft(root, index, button) {
-  const draft = drafts[index];
-  const status = button.closest("[data-draft]").querySelector("[data-draft-status]");
-  const week = Number(draft.week);
-  const errors = validateEntry({ bracket: draft.bracket, week, topic: draft.topic, size: draft.file.size });
+async function saveWeek(root, button) {
+  const draft = editor;
+  const status = root.querySelector("[data-week-status]");
+  if (!draft || draft.reading) return setStatus(status, "รอให้อ่านไฟล์เสร็จก่อน", true);
+  const { bracket, week, topic, phase, days, file } = draft;
+  const errors = validateEntry({ bracket, week, topic, phase, size: file?.size });
   if (errors.length) return setStatus(status, errors.join(" · "), true);
   button.disabled = true;
   try {
     await load({ fresh: true });
-    const id = entryId(draft.bracket, week);
-    if (findEntry(data.entries, draft.bracket, week) && !window.confirm(`มีแผน ${draft.bracket} สัปดาห์ ${week} อยู่แล้ว แทนที่ด้วยไฟล์นี้?`)) return;
-    const folder = `trainingLibrary/${id}/${Date.now()}`;
-    setStatus(status, "กำลังอัปโหลด PDF...");
-    const pdfPath = `${folder}/plan.pdf`;
-    const pdfUrl = await upload(pdfPath, draft.file, "application/pdf");
-    const chosen = draft.images.filter((img) => img.use);
-    const images = [];
-    for (const [i, img] of chosen.entries()) {
-      setStatus(status, `กำลังอัปโหลดภาพ ${i + 1}/${chosen.length}...`);
-      const path = `${folder}/p${img.page}-${i + 1}.png`;
-      images.push({ url: await upload(path, img.blob, "image/png"), path, page: img.page, width: img.width, height: img.height });
+    const id = entryId(bracket, week);
+    const old = findEntry(data.entries, bracket, week);
+    if (old && !draft.entry && !window.confirm(`มีแผน ${bracket} สัปดาห์ ${week} อยู่แล้ว บันทึกทับ?`)) return;
+    // ไม่เลือกไฟล์ใหม่ = คงไฟล์และภาพเดิมไว้
+    let files = { fileName: old?.fileName ?? null, pdfUrl: old?.pdfUrl ?? null, pdfPath: old?.pdfPath ?? null, images: old?.images ?? [] };
+    if (file) {
+      const folder = `trainingLibrary/${id}/${Date.now()}`;
+      setStatus(status, "กำลังอัปโหลด PDF...");
+      const pdfPath = `${folder}/plan.pdf`;
+      const pdfUrl = await upload(pdfPath, file, "application/pdf");
+      const chosen = draft.images.filter((img) => img.use);
+      const images = [];
+      for (const [i, img] of chosen.entries()) {
+        setStatus(status, `กำลังอัปโหลดภาพ ${i + 1}/${chosen.length}...`);
+        const path = `${folder}/p${img.page}-${i + 1}.png`;
+        images.push({ url: await upload(path, img.blob, "image/png"), path, page: img.page, width: img.width, height: img.height });
+      }
+      files = { fileName: draft.fileName, pdfUrl, pdfPath, images };
     }
+    setStatus(status, "กำลังบันทึก...");
     await setDoc(doc(db, "trainingLibrary", id), {
-      bracket: draft.bracket,
+      bracket,
       week,
-      topic: draft.topic.trim(),
-      fileName: draft.fileName,
-      pdfUrl,
-      pdfPath,
-      images,
-      createdAt: serverTimestamp(),
-      createdBy: auth.currentUser?.uid ?? null
+      topic: topic.trim(),
+      phase,
+      days: Object.fromEntries(LIBRARY_DAYS.map((d) => [d, days[d] ?? []])),
+      ...files,
+      createdAt: old?.createdAt ?? serverTimestamp(),
+      createdBy: old?.createdBy ?? auth.currentUser?.uid ?? null,
+      updatedAt: serverTimestamp(),
+      updatedBy: auth.currentUser?.uid ?? null
     });
-    for (const img of draft.images) URL.revokeObjectURL(img.preview);
-    drafts[index] = null; // เว้นช่องไว้ ลำดับของการ์ดอื่นไม่เลื่อน
-    renderDrafts(root);
-    view = { ...view, bracket: draft.bracket, week };
+    if (editor === draft) closeEditor({ ask: false });
+    view = { ...view, bracket, week };
     await refresh(root, { fresh: true });
-    setStatus(part(root, "status"), `เผยแพร่ ${draft.bracket} สัปดาห์ ${week} แล้ว`);
+    setStatus(part(root, "status"), `บันทึก ${bracket} สัปดาห์ ${week} แล้ว`);
   } catch (err) {
     console.error(err);
-    setStatus(status, `อัปโหลดไม่สำเร็จ: ${err.message}`, true);
+    setStatus(status, `บันทึกไม่สำเร็จ: ${err.message}`, true);
   } finally {
     button.disabled = false;
   }
@@ -251,32 +291,43 @@ function wire(root) {
     else if ((el = hit("[data-library-save]"))) saveImage(el.dataset.librarySave, el.dataset.name, status);
     else if (hit("[data-library-submit]")) onSubmitPlan();
     else if ((el = hit("[data-library-delete]"))) removeEntry(root, el.dataset.libraryDelete);
+    else if ((el = hit("[data-week-edit]"))) openEditor(root, Number(el.dataset.weekEdit));
+    else if (hit("[data-week-cancel]")) {
+      if (closeEditor()) renderView(root);
+    } else if ((el = hit("[data-week-save]"))) saveWeek(root, el);
+    else if ((el = hit("[data-day-remove]")) && editor) {
+      editor.days[el.dataset.dayRemove] = editor.days[el.dataset.dayRemove].filter((v) => v !== el.dataset.value);
+      root.querySelector("[data-week-days]").innerHTML = daysHtml(editor);
+    }
     else if (hit("[data-library-save-starts]")) saveStarts(root);
-    else if ((el = hit("[data-draft-publish]"))) publishDraft(root, Number(el.dataset.draftPublish), el);
   });
   root.addEventListener("change", (e) => {
-    if (e.target.matches("[data-library-files]")) return readFiles(root, e.target);
-    const draft = drafts[e.target.closest("[data-draft]")?.dataset.draft];
-    if (!draft) return;
-    if (e.target.dataset.draftField) draft[e.target.dataset.draftField] = e.target.value;
-    else if (e.target.dataset.draftImage !== undefined) draft.images[Number(e.target.dataset.draftImage)].use = e.target.checked;
+    if (!editor) return;
+    const t = e.target;
+    if (t.matches("[data-library-file]")) readFile(root, t);
+    else if (t.dataset.editorField) editor[t.dataset.editorField] = t.value;
+    else if (t.dataset.draftImage !== undefined) editor.images[Number(t.dataset.draftImage)].use = t.checked;
+    else if (t.dataset.dayAdd && t.value) {
+      editor.days[t.dataset.dayAdd] = [...(editor.days[t.dataset.dayAdd] ?? []), t.value];
+      root.querySelector("[data-week-days]").innerHTML = daysHtml(editor);
+    }
   });
 }
 
-// ages = รุ่นที่ผู้ใช้ดูแล ([] = ทุกช่วง) · isAdmin = แสดงส่วนอัปโหลด/ตั้งวันเริ่มรอบ/ลบ · open = { bracket, week } เปิดสัปดาห์ที่ระบุ
+// ages = รุ่นที่ผู้ใช้ดูแล ([] = ทุกช่วง) · isAdmin = ใส่/แก้/ลบแผนและตั้งวันเริ่มรอบ · open = { bracket, week } เปิดสัปดาห์ที่ระบุ
 export async function showTrainingLibrary(root, { ages = [], isAdmin = false, canSubmit = true, open = null, onSubmit }) {
   onSubmitPlan = onSubmit || onSubmitPlan;
   if (!wired.has(root)) {
     root.innerHTML = '<div data-lib="view"><p class="library-status">กำลังโหลด...</p></div><p class="library-status" data-lib="status" role="status"></p><div data-lib="admin"></div>';
     wire(root);
   }
-  view = { ...view, ages, isAdmin, canSubmit, week: undefined, ...(open ? { bracket: open.bracket, week: open.week } : {}) };
+  closeEditor({ ask: false });
+  view = { ...view, ages: isAdmin ? [] : ages, isAdmin, canSubmit, week: undefined, ...(open ? { bracket: open.bracket, week: open.week } : {}) };
   setStatus(part(root, "status"), "");
   const admin = part(root, "admin");
   if (!isAdmin) admin.innerHTML = "";
   await refresh(root, { fresh: true });
   if (isAdmin && data) {
-    admin.innerHTML = uploadFormHtml() + roundFormHtml(data.starts);
-    renderDrafts(root);
+    admin.innerHTML = roundFormHtml(data.starts);
   }
 }
