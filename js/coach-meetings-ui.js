@@ -112,9 +112,19 @@ function setStatus(text, isError = false) {
 const meetingKey = (team, week) => `${team}|${week}`;
 const findMeetingById = (id) => [...meetings.values()].find((x) => x.id === id);
 
+// เนื้อหาที่วาดอยู่เป็นของมุมมองไหน — โหลดซ้ำมุมมองเดิม (หลังกดปุ่ม/บันทึก) คงของเดิมไว้จนได้ข้อมูลใหม่
+// ไม่ล้างเป็น "กำลังโหลด..." เพราะหน้าจะสั้นลงแล้วเด้งกลับขึ้นบนสุด
+let renderedView = "";
+let reloadRequest = 0;
+
 async function reload() {
+  const view = [viewMonth, scopeTeam, scopeAgeGroup, staffMode, readOnly].join("|");
+  const request = ++reloadRequest;
   monthLabelEl.textContent = thaiMonthLabel(viewMonth);
-  bodyEl.innerHTML = '<p class="text-sm text-slate-400">กำลังโหลด...</p>';
+  if (view !== renderedView) {
+    renderedView = "";
+    bodyEl.innerHTML = '<p class="text-sm text-slate-400">กำลังโหลด...</p>';
+  }
   try {
     // เปิดจากหน้าทีม (scopeTeam) ดึงเฉพาะของทีมนั้น — จำเป็นสำหรับผู้บริหารที่กฎ Firestore ให้อ่านได้เฉพาะเอกสารของทีมตัวเอง
     const scope = scopeTeam ? [where("team", "==", scopeTeam)] : [];
@@ -124,6 +134,7 @@ async function reload() {
       getDocs(query(collection(db, "coachMeetingRecaps"), ...scope, where("month", "==", viewMonth))),
       readOnly ? Promise.resolve({ forEach: () => {} }) : getDocs(query(collection(db, "coachMeetingComments"), ...scope, where("month", "==", viewMonth)))
     ]);
+    if (request !== reloadRequest) return; // มีการโหลดใหม่กว่าแล้ว
     const teams = new Set(MEETING_TEAM_SLOTS.map((s) => s.team));
     coachesByTeam = new Map(MEETING_TEAM_SLOTS.map((s) => [s.team, []]));
     coachSnap.forEach((d) => {
@@ -144,9 +155,11 @@ async function reload() {
     comments = new Map();
     commentSnap.forEach((d) => comments.set(d.id, d.data().comments || {}));
     render();
+    renderedView = view;
   } catch (err) {
     console.error(err);
-    bodyEl.innerHTML = "";
+    if (request !== reloadRequest) return;
+    if (view !== renderedView) bodyEl.innerHTML = "";
     setStatus("โหลดตารางประชุมไม่สำเร็จ: " + err.message, true);
   }
 }
@@ -757,17 +770,29 @@ const actions = {
     const weeks = scheduledWeeks();
     return withStatus("กำลังแบ่งกลุ่มใหม่...", () => writeSchedule(weeks));
   },
-  "attendance-set": (el) =>
-    withStatus("กำลังบันทึกผลเข้าประชุม...", async () => {
-      const m = findMeetingById(el.dataset.doc);
-      if (!m) return;
-      const status = el.dataset.status;
-      const current = (m.attendance || {})[el.dataset.coach] || "";
-      await updateDoc(doc(db, "coachMeetings", m.id), {
-        [`attendance.${el.dataset.coach}`]: current === status ? deleteField() : status,
-        updatedAt: serverTimestamp()
-      });
-    }),
+  // เช็คชื่อ: เปลี่ยนสีปุ่มทันทีแล้วค่อยบันทึก — บันทึกไม่ได้ให้คืนค่าเดิมและแจ้งเตือน (ข้อความสถานะอยู่บนสุด อาจเลื่อนพ้นจอแล้ว)
+  "attendance-set": (el) => {
+    const m = findMeetingById(el.dataset.doc);
+    if (!m) return;
+    const { coach, status } = el.dataset;
+    const before = m.attendance || {};
+    const clear = before[coach] === status;
+    const after = { ...before };
+    if (clear) delete after[coach];
+    else after[coach] = status;
+    m.attendance = after;
+    render();
+    return withStatus("กำลังบันทึกผลเข้าประชุม...", async () => {
+      try {
+        await updateDoc(doc(db, "coachMeetings", m.id), { [`attendance.${coach}`]: clear ? deleteField() : status, updatedAt: serverTimestamp() });
+      } catch (err) {
+        m.attendance = before;
+        render();
+        window.alert("บันทึกผลเข้าประชุมไม่สำเร็จ: " + err.message);
+        throw err;
+      }
+    });
+  },
   "save-link": (el) => {
     const card = el.closest("[data-slot-doc]");
     const link = card.querySelector("[data-link-input]").value.trim();
