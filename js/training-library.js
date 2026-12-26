@@ -6,6 +6,10 @@ import { curriculumProgress } from "./exec-dashboard.js";
 import { MAIN_PART_BY_BRACKET, bracketForAgeGroups } from "./training-plan-topics.js";
 import { escapeHtml, safeHttpUrl } from "./ui-utils.js";
 
+// ยังไม่เปิดให้โค้ชใช้ (ตามที่ผู้ดูแลระบบสั่ง) — false = มีแต่แอดมินหลักที่เห็นคลัง โค้ชไม่เห็นเมนู/การ์ด/หัวข้อรอบในฟอร์ม/รุ่น U6-U8
+// จะเปิดใช้เปลี่ยนเป็น true แล้ว push
+export const LIBRARY_OPEN_TO_COACHES = false;
+
 export const LIBRARY_BRACKETS = Object.keys(MAIN_PART_BY_BRACKET);
 export const LIBRARY_WEEKS = CURRICULUM_WEEKS_PER_PHASE;
 export const MAX_LIBRARY_FILE_SIZE = 10 * 1024 * 1024; // ต้องตรงกับ storage.rules

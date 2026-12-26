@@ -90,7 +90,7 @@ import { initMatchData, showMatchForm, showMatchHistory } from "./match-data-ui.
 import { addMonthsToMonth, thaiMonthLabel } from "./coach-meetings.js";
 import { agesOfReport, filterPlans, filterReportsByMonths, groupByMonth, groupReports, monthOptionsOf, monthsBack, planAgeGroupsOf, planDataHtml, reportHistoryHtml } from "./plan-report-data.js";
 import { mainPartChoices } from "./training-plan-topics.js";
-import { matchMainPart, planRoundHtml } from "./training-library.js";
+import { LIBRARY_OPEN_TO_COACHES, matchMainPart, planRoundHtml } from "./training-library.js";
 import { getPlanRoundHint, showTrainingLibrary } from "./training-library-ui.js";
 import { describeUse, duplicateFields, otherUses, sha256Hex } from "./plan-files.js";
 import { initPlanHashBackfill } from "./plan-hash-backfill-ui.js";
@@ -1473,7 +1473,12 @@ function currentScreenKey() {
 
 // เมนูย่อยของเมนูหนึ่ง (ทีมหลังบ้านไม่เห็น MASC เหมือนเดิม)
 function coachChildren(menu) {
-  return (menu.children || []).filter((c) => !(c.screen === "footelligence-test" && isStaffSession()));
+  return (menu.children || []).filter((c) => !(c.screen === "footelligence-test" && isStaffSession()) && !(c.screen === "training-library" && !libraryVisible()));
+}
+
+// คลังแผนกลาง: ก่อนเปิดให้โค้ช มีแต่แอดมินหลัก (แผงกลางและหน้าทีม) ที่เห็น — ดูในมุมมองโค้ชก็ไม่เห็นเหมือนโค้ชจริง
+function libraryVisible() {
+  return LIBRARY_OPEN_TO_COACHES || (currentIsAdmin && !isStaffSession() && (!myTeam || adminViewingAs === "admin-space"));
 }
 
 function openCoachMenuItem(key) {
@@ -7026,7 +7031,7 @@ async function syncPlanFileUse(planId, { hash, oldHash, entry }) {
 function renderTrainingPlanAgeGroupToggle() {
   trainingPlanAgeGroupToggleWrap.innerHTML = "";
   trainingPlanAgeGroupToggleWrap.appendChild(
-    createChipToggleGroup(TRAINING_PLAN_AGE_GROUPS, trainingPlanAgeGroupsSelected, (ageGroup) => {
+    createChipToggleGroup(TRAINING_PLAN_AGE_GROUPS.filter((a) => libraryVisible() || Number(a.slice(1)) >= 9), trainingPlanAgeGroupsSelected, (ageGroup) => {
       if (trainingPlanAgeGroupsSelected.has(ageGroup)) {
         trainingPlanAgeGroupsSelected.delete(ageGroup);
       } else {
@@ -7064,7 +7069,7 @@ let trainingPlanAutoTopic = "";
 let trainingPlanRoundRequest = 0;
 async function updateTrainingPlanRound() {
   const request = ++trainingPlanRoundRequest;
-  const hint = myCoachPosition === "gk_coach" ? null : await getPlanRoundHint({ date: trainingPlanDateInput.value, ageGroups: Array.from(trainingPlanAgeGroupsSelected) });
+  const hint = myCoachPosition === "gk_coach" || !libraryVisible() ? null : await getPlanRoundHint({ date: trainingPlanDateInput.value, ageGroups: Array.from(trainingPlanAgeGroupsSelected) });
   if (request !== trainingPlanRoundRequest) return; // มีการเปลี่ยนใหม่กว่าแล้ว
   trainingPlanRoundBox.innerHTML = planRoundHtml(hint);
   trainingPlanRoundBox.classList.toggle("hidden", !hint);
@@ -7084,6 +7089,7 @@ trainingPlanRoundBox.addEventListener("click", (e) => {
 
 // Training Library: ส่วนอัปโหลด/ตั้งวันเริ่มรอบเฉพาะแอดมินหลัก (ไม่ใช่ตอนดูในมุมมองโค้ช/ผู้บริหาร)
 function openTrainingLibrary(open = null) {
+  if (!libraryVisible()) return openTrainingPlanLanding(); // ลิงก์ตรง/รีเฟรชของบัญชีที่ยังไม่เปิดให้ใช้
   hideAllScreens();
   trainingLibrarySection.classList.remove("hidden");
   for (const button of trainingLibrarySection.querySelectorAll("[data-library-back]")) button.classList.toggle("hidden", (button.dataset.libraryBack === "home") !== !myTeam);
@@ -7416,6 +7422,7 @@ planDataBody.addEventListener("click", (e) => {
 });
 
 function openTrainingPlanLanding() {
+  trainingPlanMenuSection.querySelector('[data-plan-nav="training-library"]').classList.toggle("hidden", !libraryVisible());
   hideAllScreens();
   trainingPlanMenuSection.classList.remove("hidden");
 }
