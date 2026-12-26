@@ -218,6 +218,27 @@ export function summarizeMeetingAttendance(meeting) {
   return counts;
 }
 
+// สัปดาห์ที่เปิดให้ก่อน: นัดล่าสุดที่ถึงวันแล้ว (ยังไม่มีนัดไหนถึง = นัดแรก) · list = [{ week, date }]
+export function defaultMeetingWeek(list, todayStr) {
+  const byDate = [...list].sort((a, b) => a.date.localeCompare(b.date));
+  return (byDate.filter((x) => x.date <= todayStr).pop() ?? byDate[0])?.week ?? 1;
+}
+
+// จำนวนโค้ชที่ยังไม่บันทึกผลเข้าประชุม — null = ยังไม่ถึงวันประชุม (ยังบันทึกไม่ได้ ไม่นับว่าค้าง)
+export const pendingAttendance = (meeting, todayStr) => (todayStr < meeting.date ? null : summarizeMeetingAttendance(meeting).pending);
+
+// งานหลังประชุมของนัดหนึ่ง: need = คนที่ต้องส่ง (ไม่นับลา/ขาด) · sent = ส่งแล้ว
+export function recapProgress(meeting, coachIds, recaps, todayStr) {
+  const out = { sent: 0, need: 0 };
+  for (const id of coachIds) {
+    const { state } = recapStatus(meeting, id, recaps.get(recapDocId(meeting.id, id)) || null, todayStr);
+    if (state === "excused") continue;
+    out.need += 1;
+    if (state === "submitted" || state === "late") out.sent += 1;
+  }
+  return out;
+}
+
 // นัดครั้งถัดไป (วันนี้หรือหลังจากนี้) ของโค้ชคนหนึ่ง
 export function nextMeetingForCoach(meetings, coachId, todayStr) {
   return (

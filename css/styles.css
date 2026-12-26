@@ -1254,3 +1254,44 @@ button.library-week-head:hover, button.library-week-head:focus-visible { color: 
 .library-day-add { border: 1px solid var(--surface-2); border-radius: 999px; padding: 0.3rem 0.6rem; font-size: 0.875rem; background: transparent; color: var(--text-2); max-width: 9rem; }
 .library-focus { list-style: none; margin: 0.25rem 0 0.75rem; padding: 0; font-size: 0.875rem; color: var(--text-1); }
 .library-focus li { display: flex; gap: 0.75rem; padding: 0.15rem 0; }
+
+/* ---------- นัดประชุมโค้ช (ฝั่งแอดมิน/ทีมหลังบ้าน/ผู้บริหาร): เลือกสัปดาห์ → โรงเรียน → ตารางผลเข้าประชุม ---------- */
+.meet-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.meet-month { display: inline-flex; align-items: center; gap: 0.5rem; }
+.meet-bar-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-left: auto; }
+.meet-sub { font-size: 0.8125rem; color: var(--text-2); font-weight: 400; }
+.meet-weeks { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 0.6rem; }
+.meet-week { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; padding: 0.65rem 0.85rem; background: var(--surface); border: 2px solid transparent; border-radius: 0.75rem; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06); text-align: left; cursor: pointer; }
+.meet-week.is-on { border-color: var(--accent); background: var(--accent-tint); }
+.meet-week-date { font-weight: 600; color: var(--text-1); }
+.meet-school { font-weight: 600; color: var(--text-1); }
+.meet-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+.meet-tab { padding: 0.5rem 0.85rem; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--text-2); font-size: 0.9rem; cursor: pointer; }
+.meet-tab.is-on { color: var(--text-1); border-bottom-color: var(--accent); font-weight: 600; }
+.meet-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+.meet-sum > div { background: var(--surface-2); border-radius: 0.6rem; padding: 0.4rem 0.7rem; }
+.meet-sum-value { font-size: 1.25rem; font-weight: 600; color: var(--text-1); }
+.meet-row { display: grid; grid-template-columns: 9rem 15rem minmax(0, 1fr); gap: 0.75rem; align-items: center; padding: 0.55rem 0; border-top: 1px solid var(--surface-2); }
+.meet-row-head { border-top: 0; font-size: 0.8125rem; color: var(--text-2); padding-bottom: 0.25rem; }
+.meet-name { color: var(--text-1); font-weight: 500; overflow-wrap: anywhere; }
+.meet-recap { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; min-width: 0; }
+.meet-seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--border); border-radius: 0.6rem; overflow: hidden; }
+.meet-seg button { min-height: 2.25rem; border: 0; background: var(--surface); color: var(--text-2); font-size: 0.875rem; cursor: pointer; }
+.meet-seg button + button { border-left: 1px solid var(--border); }
+.meet-seg button.is-attended { background: #d1fae5; color: #065f46; font-weight: 700; }
+.meet-seg button.is-leave { background: #fef3c7; color: #92400e; font-weight: 700; }
+.meet-seg button.is-absent { background: #fee2e2; color: #991b1b; font-weight: 700; }
+.meet-fold summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.85rem 1rem; cursor: pointer; list-style: none; color: var(--text-1); }
+.meet-fold summary::-webkit-details-marker { display: none; }
+.meet-fold summary::after { content: "▾"; margin-left: auto; color: var(--text-2); }
+.meet-fold[open] summary::after { content: "▴"; }
+.meet-fold-title { font-weight: 600; }
+.meet-fold-body { padding: 0 1rem 1rem; }
+@media (max-width: 767px) {
+  .meet-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: auto; justify-content: space-between; }
+  .meet-tab { padding: 0.45rem 0.1rem; font-size: 0.75rem; }
+  .meet-tab .meet-sub { display: block; }
+  .meet-row { grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
+  .meet-row-head { display: none; }
+  .meet-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -50,6 +50,9 @@ import {
   buildTeamMeetingDocs,
   coachTrackOf,
   daysUntil,
+  defaultMeetingWeek,
+  pendingAttendance,
+  recapProgress,
   describeDaysUntil,
   googleCalendarUrl,
   isValidMeetingLink,
@@ -82,9 +85,13 @@ const prevBtn = document.getElementById("admin-meetings-prev-btn");
 const nextBtn = document.getElementById("admin-meetings-next-btn");
 const statusEl = document.getElementById("admin-meetings-status");
 const bodyEl = document.getElementById("admin-meetings-body");
+const actionsEl = document.getElementById("admin-meetings-actions");
 
 let viewMonth = thisMonthBangkok();
 let selectedWeek = 1;
+let weekChosen = false; // false = ให้ระบบเลือกสัปดาห์ (นัดล่าสุดที่ถึงวันแล้ว)
+let activeTeam = null; // แท็บโรงเรียนที่เปิดอยู่ (null = โรงเรียนแรกที่ยังรอบันทึก)
+let openFolds = new Set(); // ส่วนที่กางไว้ (agenda / link / manage) — คงไว้ตอนวาดใหม่
 let pickedWeeks = null; // สัปดาห์ที่เลือกในตัวเลือก "จำนวนครั้งประชุม" (null = ยังไม่ได้แตะ)
 let adjusting = false; // กำลังปรับจำนวนครั้งของเดือนที่สร้างตารางแล้ว
 let pickedDays = {}; // week -> "wed" | "thu" ที่กดเลือกเองในตัวเลือก (ไม่มี = ใช้วันเดิมของนัด หรือค่าเริ่มต้นสลับพุธ/พฤหัสบดี)
@@ -123,6 +130,7 @@ async function reload() {
   monthLabelEl.textContent = thaiMonthLabel(viewMonth);
   if (view !== renderedView) {
     renderedView = "";
+    actionsEl.innerHTML = "";
     bodyEl.innerHTML = '<p class="text-sm text-slate-400">กำลังโหลด...</p>';
   }
   try {
@@ -435,8 +443,92 @@ function scheduleGapsHtml() {
   return `<div class="card card-warning card-pad"><p class="text-sm text-amber-800">${icon("alert-triangle")} ${escapeHtml(problems)} — กด "ปรับจำนวนครั้ง" แล้วบันทึกเพื่อตั้งให้ตรงกันทั้ง 3 โรงเรียน</p></div>`;
 }
 
+const shortDate = (dateStr) => thaiMeetingDateLabel(dateStr).replace("ที่ ", " ").replace(/\s\d{4}$/, "");
+
+function foldHtml(key, iconName, title, hint, body) {
+  return `<details class="card meet-fold" data-fold="${key}"${openFolds.has(key) ? " open" : ""}>
+      <summary>${icon(iconName)} <span class="meet-fold-title">${title}</span> <span class="meet-sub">${hint}</span></summary>
+      <div class="meet-fold-body space-y-3">${body}</div>
+    </details>`;
+}
+
+// ปุ่มเลือกสัปดาห์: วันที่ จำนวนโค้ช และสถานะการบันทึกผลรวมของโรงเรียนที่แสดงอยู่
+function weekTilesHtml(weeks, todayStr) {
+  const tiles = weeks.map((w) => {
+    const date = dateOfWeek(w);
+    const list = scopedSlots().map((s) => meetings.get(meetingKey(s.team, w))).filter(Boolean);
+    const total = list.reduce((n, m) => n + keptCoachIds(m).length, 0);
+    const pending = list.reduce((n, m) => n + (pendingAttendance({ ...m, coachIds: keptCoachIds(m) }, todayStr) ?? 0), 0);
+    const state = todayStr < date ? ["badge badge-neutral", "ยังไม่ถึงวัน"] : pending ? ["badge badge-warning", `รอบันทึก ${pending}`] : ["badge badge-success", "บันทึกครบ"];
+    const tileClass = w === selectedWeek ? "meet-week is-on" : "meet-week";
+    return `<button type="button" class="${tileClass}" data-action="select-week" data-week="${w}" aria-pressed="${w === selectedWeek}">
+        <span class="meet-week-date">${escapeHtml(shortDate(date))}</span>
+        <span class="meet-sub">สัปดาห์ ${w} · โค้ช ${total} คน</span>
+        <span class="${state[0]}">${state[1]}</span>
+      </button>`;
+  });
+  return `<div class="meet-weeks">${tiles.join("")}</div>`;
+}
+
+// หัวการ์ดของโรงเรียน: หลายโรงเรียน = แท็บ (ตัวเลข = ยังรอบันทึก) · โรงเรียนเดียว = ชื่อกับเวลา
+function schoolHeadHtml(slots, todayStr) {
+  const timeOf = (team) => meetings.get(meetingKey(team, selectedWeek))?.startTime ?? "";
+  if (slots.length === 1) {
+    const m = meetings.get(meetingKey(slots[0].team, selectedWeek));
+    return `<p class="meet-school">${escapeHtml(slots[0].team)}${m ? ` <span class="meet-sub">${escapeHtml(m.startTime)}–${escapeHtml(m.endTime)} น.</span>` : ""}</p>`;
+  }
+  const tabs = slots.map((s) => {
+    const m = meetings.get(meetingKey(s.team, selectedWeek));
+    const pending = m ? pendingAttendance({ ...m, coachIds: keptCoachIds(m) }, todayStr) : 0;
+    const tabClass = s.team === activeTeam ? "meet-tab is-on" : "meet-tab";
+    return `<button type="button" class="${tabClass}" data-action="school-tab" data-team="${escapeHtml(s.team)}" aria-pressed="${s.team === activeTeam}">${escapeHtml(s.team)} <span class="meet-sub">${escapeHtml(timeOf(s.team))}</span>${pending ? ` <span class="badge badge-warning">${pending}</span>` : ""}</button>`;
+  });
+  return `<div class="meet-tabs">${tabs.join("")}</div>`;
+}
+
+// ผลเข้าประชุมของโรงเรียนที่เลือก: ยอดสรุป + ตาราง โค้ช / ผลเข้าประชุม / งานหลังประชุม
+function attendanceTableHtml(m, todayStr) {
+  const keptIds = keptCoachIds(m);
+  const sum = summarizeMeetingAttendance({ ...m, coachIds: keptIds });
+  const progress = recapProgress(m, keptIds, recaps, todayStr);
+  const upcoming = todayStr < m.date;
+  const box = (label, value) => `<div><p class="meet-sub">${label}</p><p class="meet-sum-value">${value}</p></div>`;
+  const names = m.coachNames || [];
+  const rows = (m.coachIds || [])
+    .map((id, i) => {
+      if (!keptIds.includes(id)) return "";
+      const current = (m.attendance || {})[id] || "";
+      // ปุ่มเลือกผล 3 ปุ่ม กดซ้ำเพื่อล้าง (เฉพาะแอดมินหลัก — ทีมสต๊าฟ/ผู้บริหารเห็นผลอย่างเดียว)
+      const buttons = ["attended", "leave", "absent"]
+        .map((status) => {
+          const cls = status === current ? `is-${status}` : "";
+          return `<button type="button" class="${cls}" data-action="attendance-set" data-doc="${escapeHtml(m.id)}" data-coach="${escapeHtml(id)}" data-status="${status}" aria-pressed="${status === current}">${MEETING_ATTENDANCE_LABELS[status]}</button>`;
+        })
+        .join("");
+      const control = staffMode
+        ? `<span class="badge badge-neutral">${current ? MEETING_ATTENDANCE_LABELS[current] : "ยังไม่บันทึกผลเข้าประชุม"}</span>`
+        : `<span class="meet-seg">${buttons}</span>`;
+      const recap = recaps.get(recapDocId(m.id, id)) || null;
+      return `<div class="meet-row">
+          <span class="meet-name">${escapeHtml(names[i] ?? id)}</span>
+          <span>${control}</span>
+          <span class="meet-recap">${recapStatusBadge(recapStatus(m, id, recap, todayStr))}${recap ? recapAnswerHtml(recap) : ""}</span>
+        </div>`;
+    })
+    .join("");
+  return `<div class="meet-sum">
+      ${box("เข้าร่วม", sum.attended)}${box("ลา", sum.leave)}${box("ขาด", sum.absent)}${box("ส่งงานแล้ว", upcoming ? "-" : `${progress.sent}/${progress.need}`)}
+    </div>
+    <div>
+      <div class="meet-row meet-row-head"><span>โค้ช</span><span>ผลเข้าประชุม</span><span>งานหลังประชุม (ส่งภายใน ${escapeHtml(shortDate(recapDeadline(m.month)))})</span></div>
+      ${rows || '<p class="meet-sub">ไม่มีโค้ชในกลุ่มนี้</p>'}
+    </div>
+    ${staffMode ? "" : '<p class="meet-sub">กดซ้ำที่ปุ่มเดิมเพื่อล้างผล · ผู้ที่ลา/ขาดไม่ต้องส่งงาน</p>'}`;
+}
+
 function render() {
   setStatus("");
+  actionsEl.innerHTML = "";
   if (meetings.size === 0) {
     if (staffMode) {
       bodyEl.innerHTML = `<div class="card card-pad text-center"><p class="text-sm text-slate-500">ยังไม่มีตารางประชุมของ${escapeHtml(thaiMonthLabel(viewMonth))} — ผู้ดูแลระบบหลักเป็นผู้สร้างตาราง</p></div>`;
@@ -455,137 +547,106 @@ function render() {
 
   pickedDays = {};
   const weeks = scheduledWeeks();
-  if (!weeks.includes(selectedWeek)) selectedWeek = weeks[0] ?? 1;
-  let html = `<div class="flex items-center gap-2 flex-wrap">
-      <p class="font-semibold text-slate-900">ตารางประชุมเดือนนี้ (${weeks.length} ครั้ง)</p>
-      <span class="flex gap-2 flex-wrap ml-auto">
-        ${readOnly || lineMessage.open ? "" : `<button type="button" class="btn btn-secondary btn-sm" data-action="msg-open">${icon("mail")} ข้อความแจ้งไลน์</button>`}
-        ${staffMode ? "" : '<button type="button" class="btn btn-secondary btn-sm" data-action="adjust">ปรับจำนวนครั้ง</button>'}
-      </span>
-    </div>
-    ${lineMessage.open && !readOnly ? lineMessageHtml() : ""}
-    ${staffMode || scopeTeam ? "" : scheduleGapsHtml()}
-    <div class="space-y-2">`;
-  for (const w of weeks) {
-    const day = weekdayOfWeek(w);
-    const selected = w === selectedWeek;
-    const counts = scopedSlots().map((s) => keptCoachIds(meetings.get(meetingKey(s.team, w))).length);
-    html += `
-      <div class="card card-pad flex items-center gap-3 flex-wrap cursor-pointer ${selected ? "ring-2 ring-blue-500" : ""}" data-action="select-week" data-week="${w}">
-        <span class="font-semibold text-slate-900 w-24">สัปดาห์ ${w}</span>
-        ${
-          staffMode
-            ? `<span class="badge badge-neutral">วัน${MEETING_WEEKDAY_LABELS[day]}</span>`
-            : `<span class="inline-flex rounded-lg border border-slate-200 overflow-hidden">
-          ${["wed", "thu"]
-            .map((d) => {
-              const dayCls = d === day ? "bg-blue-50 text-blue-700 font-semibold" : "bg-white text-slate-600";
-              return `<button type="button" data-action="weekday" data-week="${w}" data-day="${d}" class="px-3 py-1 text-sm ${dayCls}">${MEETING_WEEKDAY_LABELS[d]}</button>`;
-            })
-            .join("")}
-        </span>`
-        }
-        <span class="text-sm text-slate-700">${escapeHtml(thaiMeetingDateLabel(dateOfWeek(w)))}</span>
-        <span class="text-xs text-slate-500 ml-auto">โค้ช ${counts.join(" / ")} คน</span>
-      </div>`;
+  const todayStr = todayBangkok();
+  if (!weekChosen || !weeks.includes(selectedWeek)) {
+    selectedWeek = defaultMeetingWeek(weeks.map((w) => ({ week: w, date: dateOfWeek(w) })), todayStr);
+    weekChosen = true;
+    activeTeam = null;
   }
-  html += "</div>";
 
-  html += `<div class="flex items-center gap-2 flex-wrap mt-4">
-      <h3 class="font-semibold text-slate-900">สัปดาห์ ${selectedWeek} · ${escapeHtml(thaiMeetingDateLabel(dateOfWeek(selectedWeek)))}</h3>
-      ${staffMode ? "" : `<button type="button" class="btn btn-secondary btn-sm ml-auto" data-action="regroup">${icon("refresh")} แบ่งกลุ่มใหม่อัตโนมัติ</button>`}
-    </div>
-    <div class="space-y-3">`;
+  if (!readOnly) {
+    actionsEl.innerHTML = `${lineMessage.open ? "" : `<button type="button" class="btn btn-secondary btn-sm" data-action="msg-open">${icon("mail")} ข้อความแจ้งไลน์</button>`}
+      ${staffMode ? "" : '<button type="button" class="btn btn-secondary btn-sm" data-action="adjust">ปรับจำนวนครั้ง</button>'}`;
+  }
 
-  for (const slot of scopedSlots()) {
-    const m = meetings.get(meetingKey(slot.team, selectedWeek));
-    if (!m) {
-      html += `<div class="card card-pad"><p class="font-semibold text-slate-900">${escapeHtml(slot.team)}</p><p class="text-sm text-slate-500">ไม่มีนัดในสัปดาห์นี้</p></div>`;
-      continue;
-    }
-    const keptIds = keptCoachIds(m);
-    const sum = summarizeMeetingAttendance({ ...m, coachIds: keptIds });
-    const names = m.coachNames || [];
-    const todayStr = todayBangkok();
-    // แถวละโค้ช มีปุ่มเลือกผลชัดเจน 3 ปุ่ม (เข้าร่วม/ลา/ขาด) ปุ่มที่เลือกอยู่เป็นสีเต็ม กดซ้ำเพื่อล้าง (เฉพาะแอดมินหลัก — ทีมสต๊าฟเห็นผลอย่างเดียว)
-    const statusStyles = {
-      attended: "bg-emerald-600 text-white",
-      leave: "bg-amber-500 text-white",
-      absent: "bg-red-600 text-white"
-    };
-    const rows = (m.coachIds || [])
-      .map((id, i) => {
-        if (!keptIds.includes(id)) return "";
-        const current = (m.attendance || {})[id] || "";
-        const buttons = ["attended", "leave", "absent"]
-          .map((status) => {
-            const cls = status === current ? statusStyles[status] : "bg-white text-slate-600";
-            return `<button type="button" class="px-3 py-1 text-sm ${cls}" data-action="attendance-set" data-doc="${escapeHtml(m.id)}" data-coach="${escapeHtml(id)}" data-status="${status}" aria-pressed="${status === current}">${MEETING_ATTENDANCE_LABELS[status]}</button>`;
-          })
-          .join("");
-        const attendanceControl = staffMode
-          ? `<span class="badge badge-neutral">${current ? MEETING_ATTENDANCE_LABELS[current] : "ยังไม่บันทึกผลเข้าประชุม"}</span>`
-          : `<span class="inline-flex rounded-lg border border-slate-200 overflow-hidden">${buttons}</span>${current ? "" : '<span class="text-xs text-slate-400">ยังไม่บันทึก</span>'}`;
-        const recap = recaps.get(recapDocId(m.id, id)) || null;
-        const recapBadge = recapStatusBadge(recapStatus(m, id, recap, todayStr));
-        return `<div class="flex items-center gap-3 flex-wrap">
-          <span class="text-sm font-medium text-slate-800 w-32">${escapeHtml(names[i] ?? id)}</span>
-          ${attendanceControl}
-          ${recapBadge}
-          ${recap ? recapAnswerHtml(recap) : ""}
-        </div>`;
-      })
-      .join("");
-    const moveOptions = (m.coachIds || []).map((id, i) => `<option value="${escapeHtml(id)}">${escapeHtml(names[i] ?? id)}</option>`).join("");
-    const weekOptions = Array.from({ length: MEETING_WEEKS_PER_MONTH }, (_, i) => i + 1)
-      .filter((w) => w !== selectedWeek && meetings.has(meetingKey(slot.team, w)))
-      .map((w) => `<option value="${w}">สัปดาห์ ${w}</option>`)
-      .join("");
+  const slots = scopedSlots();
+  if (!slots.some((s) => s.team === activeTeam)) {
+    const waiting = slots.find((s) => {
+      const m = meetings.get(meetingKey(s.team, selectedWeek));
+      return m && pendingAttendance({ ...m, coachIds: keptCoachIds(m) }, todayStr) > 0;
+    });
+    activeTeam = (waiting ?? slots.find((s) => meetings.has(meetingKey(s.team, selectedWeek))) ?? slots[0])?.team ?? null;
+  }
+
+  let html = `${lineMessage.open && !readOnly ? lineMessageHtml() : ""}
+    ${staffMode || scopeTeam ? "" : scheduleGapsHtml()}
+    ${weekTilesHtml(weeks, todayStr)}`;
+
+  const m = meetings.get(meetingKey(activeTeam, selectedWeek));
+  if (!m) {
+    html += `<div class="card card-pad space-y-3">${schoolHeadHtml(slots, todayStr)}<p class="meet-sub">ไม่มีนัดในสัปดาห์นี้</p></div>`;
+  } else {
     const sec = activeSection.get(m.id) || "all";
     const tabs = MEETING_SECTIONS.map((s) => {
       const filled = sectionHasPlan((m.sections || {})[s.key]) || String((comments.get(m.id) || {})[s.key] || "").trim() !== "";
-      return `<button type="button" class="badge ${s.key === sec ? "badge-info" : "badge-neutral"} cursor-pointer" data-action="sec-tab" data-doc="${escapeHtml(m.id)}" data-sec="${s.key}">${s.label}${filled ? " ●" : ""}</button>`;
+      const chipClass = s.key === sec ? "badge badge-info cursor-pointer" : "badge badge-neutral cursor-pointer";
+      return `<button type="button" class="${chipClass}" data-action="sec-tab" data-doc="${escapeHtml(m.id)}" data-sec="${s.key}">${s.label}${filled ? " ●" : ""}</button>`;
     }).join(" ");
+    const planned = MEETING_SECTIONS.filter((s) => sectionHasPlan((m.sections || {})[s.key])).length;
+    const agenda = foldHtml(
+      "agenda",
+      "clipboard-list",
+      readOnly ? "วาระและเอกสารประกอบการประชุม" : "วาระและความคิดเห็น",
+      planned ? `มีวาระ ${planned} ส่วน` : "ยังไม่มีวาระ",
+      `<div class="flex flex-wrap gap-2">${tabs}</div>${readOnly ? sectionReadHtml(m, sec) : sectionFormHtml(m, sec)}`
+    );
+
     const safeLink = safeHttpUrl(m.meetLink);
-    const linkControl = staffMode
-      ? `<p class="text-sm text-slate-600">${icon("link")} ${safeLink ? `<a href="${safeLink}" target="_blank" rel="noopener noreferrer">${escapeHtml(m.meetLink)}</a>` : "ผู้ดูแลระบบหลักยังไม่ได้ใส่ลิงก์ Google Meet"}</p>`
-      : `<div class="flex items-center gap-2 flex-wrap">
-          <input type="text" class="field-input flex-1" data-link-input placeholder="https://meet.google.com/abc-defg-hij" value="${escapeHtml(m.meetLink || "")}" />
-          <button type="button" class="btn btn-secondary btn-sm" data-action="save-link" data-doc="${escapeHtml(m.id)}">บันทึกลิงก์</button>
-        </div>`;
-    const moveControl =
-      !staffMode && moveOptions && weekOptions
-        ? `<div class="flex items-center gap-2 flex-wrap">
-          <span class="text-xs text-slate-500">ย้ายโค้ช</span>
-          <select class="field-input" style="width:auto" data-move-coach>${moveOptions}</select>
-          <span class="text-xs text-slate-500">ไป</span>
-          <select class="field-input" style="width:auto" data-move-week>${weekOptions}</select>
-          <button type="button" class="btn btn-secondary btn-sm" data-action="move" data-doc="${escapeHtml(m.id)}">ย้าย</button>
-        </div>`
-        : "";
-    const rowsHeading = staffMode ? "ผลเข้าประชุม + งานหลังประชุมของโค้ช" : "ผลเข้าประชุม (เลือกได้ทีละคน กดซ้ำที่ปุ่มเดิมเพื่อล้าง) + งานหลังประชุมของโค้ช";
-    html += `
-      <div class="card card-pad space-y-3" data-slot-doc="${escapeHtml(m.id)}">
-        <div class="flex items-center gap-2 flex-wrap">
-          <span class="font-semibold text-slate-900">${escapeHtml(slot.team)}</span>
-          <span class="text-sm text-slate-500 whitespace-nowrap">${icon("clock")} ${escapeHtml(m.startTime)}–${escapeHtml(m.endTime)} น.</span>
-          <span class="text-xs text-slate-500 ml-auto">เข้าร่วม ${sum.attended} · ลา ${sum.leave} · ขาด ${sum.absent} · รอบันทึก ${sum.pending}</span>
-        </div>
-        <div class="space-y-2">
-          <p class="text-xs font-semibold text-slate-600">${rowsHeading}</p>
-          ${rows || '<span class="text-sm text-slate-400">ไม่มีโค้ชในกลุ่มนี้</span>'}
-          <p class="text-xs text-slate-400">โค้ชส่งงานได้ถึง ${escapeHtml(thaiMeetingDateLabel(recapDeadline(m.month)))} (ก่อน 2 วันสุดท้ายของเดือน) ผู้ที่ลา/ขาดไม่ต้องส่ง</p>
-        </div>
-        ${linkControl}
-        ${moveControl}
-        <div class="border-t border-slate-100 pt-3 space-y-3">
-          <p class="font-semibold text-slate-900 text-sm">${readOnly ? "วาระและเอกสารประกอบการประชุม" : "วาระก่อนประชุม และความคิดเห็นหลังประชุม"}</p>
-          <div class="flex flex-wrap gap-2">${tabs}</div>
-          ${readOnly ? sectionReadHtml(m, sec) : sectionFormHtml(m, sec)}
-        </div>
+    const link = foldHtml(
+      "link",
+      "link",
+      "ลิงก์ Google Meet",
+      m.meetLink ? "ใส่แล้ว" : "ยังไม่ได้ใส่",
+      staffMode
+        ? `<p class="text-sm text-slate-600">${safeLink ? `<a href="${safeLink}" target="_blank" rel="noopener noreferrer">${escapeHtml(m.meetLink)}</a>` : "ผู้ดูแลระบบหลักยังไม่ได้ใส่ลิงก์ Google Meet"}</p>`
+        : `<div class="flex items-center gap-2 flex-wrap">
+            <input type="text" class="field-input flex-1" data-link-input placeholder="https://meet.google.com/abc-defg-hij" value="${escapeHtml(m.meetLink || "")}" />
+            <button type="button" class="btn btn-secondary btn-sm" data-action="save-link" data-doc="${escapeHtml(m.id)}">บันทึกลิงก์</button>
+          </div>`
+    );
+
+    let manage = "";
+    if (!staffMode) {
+      const names = m.coachNames || [];
+      const moveOptions = (m.coachIds || []).map((id, i) => `<option value="${escapeHtml(id)}">${escapeHtml(names[i] ?? id)}</option>`).join("");
+      const weekOptions = Array.from({ length: MEETING_WEEKS_PER_MONTH }, (_, i) => i + 1)
+        .filter((w) => w !== selectedWeek && meetings.has(meetingKey(activeTeam, w)))
+        .map((w) => `<option value="${w}">สัปดาห์ ${w}</option>`)
+        .join("");
+      const day = weekdayOfWeek(selectedWeek);
+      const dayButtons = ["wed", "thu"]
+        .map((d) => {
+          const cls = d === day ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm";
+          return `<button type="button" class="${cls}" data-action="weekday" data-week="${selectedWeek}" data-day="${d}" aria-pressed="${d === day}">${MEETING_WEEKDAY_LABELS[d]}</button>`;
+        })
+        .join("");
+      manage = foldHtml(
+        "manage",
+        "users",
+        "จัดการสัปดาห์นี้",
+        "เปลี่ยนวัน ย้ายโค้ช แบ่งกลุ่มใหม่",
+        `<div class="flex items-center gap-2 flex-wrap"><span class="meet-sub">วันประชุม (เปลี่ยนพร้อมกันทั้ง ${MEETING_TEAM_SLOTS.length} โรงเรียน)</span>${dayButtons}</div>
+          ${moveOptions && weekOptions
+            ? `<div class="flex items-center gap-2 flex-wrap">
+                <span class="meet-sub">ย้ายโค้ช ${escapeHtml(activeTeam)}</span>
+                <select class="field-input" style="width:auto" data-move-coach>${moveOptions}</select>
+                <span class="meet-sub">ไป</span>
+                <select class="field-input" style="width:auto" data-move-week>${weekOptions}</select>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="move" data-doc="${escapeHtml(m.id)}">ย้าย</button>
+              </div>`
+            : ""}
+          <div><button type="button" class="btn btn-secondary btn-sm" data-action="regroup">${icon("refresh")} แบ่งกลุ่มใหม่อัตโนมัติ (ทั้งเดือน)</button></div>`
+      );
+    }
+
+    html += `<div class="space-y-3" data-slot-doc="${escapeHtml(m.id)}">
+        <div class="card card-pad space-y-3">${schoolHeadHtml(slots, todayStr)}${attendanceTableHtml(m, todayStr)}</div>
+        ${agenda}
+        ${link}
+        ${manage}
       </div>`;
   }
-  html += "</div>";
+
   const missing = staffMode ? [] : unassignedCoaches();
   if (missing.length > 0) {
     html += `<div class="card card-warning card-pad space-y-2 mt-4">
@@ -685,6 +746,12 @@ async function uploadSectionFile(m, sec, file) {
 const actions = {
   "select-week": (el) => {
     selectedWeek = Number(el.dataset.week);
+    weekChosen = true;
+    activeTeam = null;
+    render();
+  },
+  "school-tab": (el) => {
+    activeTeam = el.dataset.team;
     render();
   },
   weekday: (el) =>
@@ -902,18 +969,23 @@ const actions = {
 };
 
 // ทีมสต๊าฟแก้ได้เฉพาะวาระ/ไฟล์/ความคิดเห็น (กฎ Firestore บังคับอีกชั้น) — action อื่นของแอดมินหลักถูกปิดไว้ที่นี่ด้วย
-const STAFF_ALLOWED_ACTIONS = new Set(["select-week", "sec-tab", "pick-file", "remove-file", "save-section", "msg-open", "msg-close", "msg-type", "msg-week", "msg-team", "msg-copy"]);
-const READONLY_ALLOWED_ACTIONS = new Set(["select-week", "sec-tab"]);
+const STAFF_ALLOWED_ACTIONS = new Set(["school-tab", "select-week", "sec-tab", "pick-file", "remove-file", "save-section", "msg-open", "msg-close", "msg-type", "msg-week", "msg-team", "msg-copy"]);
+const READONLY_ALLOWED_ACTIONS = new Set(["school-tab", "select-week", "sec-tab"]);
 
-bodyEl.addEventListener("click", (e) => {
+function onAction(e) {
   const el = e.target.closest("[data-action]");
-  if (!el || !bodyEl.contains(el)) return;
+  if (!el) return;
   if (readOnly && !READONLY_ALLOWED_ACTIONS.has(el.dataset.action)) return;
   if (staffMode && !STAFF_ALLOWED_ACTIONS.has(el.dataset.action)) return;
-  // ปุ่มวันพุธ/พฤหัสบดีอยู่ในแถวที่คลิกเลือกสัปดาห์ได้ — ทำงานของปุ่มอย่างเดียว ไม่ให้แถวทำซ้ำ
-  e.stopPropagation();
   actions[el.dataset.action]?.(el);
-});
+}
+bodyEl.addEventListener("click", onAction);
+actionsEl.addEventListener("click", onAction);
+// จำว่าส่วนไหนกางอยู่ (toggle ไม่ bubble จึงรับแบบ capture)
+bodyEl.addEventListener("toggle", (e) => {
+  const key = e.target.dataset?.fold;
+  if (key) openFolds[e.target.open ? "add" : "delete"](key);
+}, true);
 
 // เก็บข้อความที่กำลังพิมพ์ไว้ทุกครั้ง เพื่อไม่ให้หายเมื่อสลับแท็บสาย/บันทึกอย่างอื่นแล้วหน้าโหลดใหม่
 bodyEl.addEventListener("input", (e) => {
@@ -945,6 +1017,8 @@ bodyEl.addEventListener("change", (e) => {
 function changeMonth(delta) {
   viewMonth = addMonthsToMonth(viewMonth, delta);
   selectedWeek = 1;
+  weekChosen = false;
+  activeTeam = null;
   pickedWeeks = null;
   pickedDays = {};
   adjusting = false;
@@ -960,6 +1034,10 @@ export function openAdminMeetings(opts = {}) {
   staffMode = opts.staffMode === true || readOnly;
   scopeTeam = opts.team || null;
   scopeAgeGroup = opts.ageGroup || "";
+  weekChosen = false;
+  activeTeam = null;
+  // ทีมสต๊าฟ (เขียนวาระ) และผู้บริหาร (อ่านวาระ) เปิดส่วนวาระไว้ให้เลย
+  openFolds = new Set(staffMode || readOnly ? ["agenda"] : []);
   pickedWeeks = null;
   pickedDays = {};
   adjusting = false;

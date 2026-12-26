@@ -94,7 +94,7 @@
   <link rel="modulepreload" href="./js/perf-math.js" />
   <link rel="modulepreload" href="./js/injury-attendance.js" />
   <link rel="modulepreload" href="./js/screen-route.js" />
-  <!-- modulepreload:end -->
+  <!-- modulepreload:end -->
   <!-- Tailwind สร้างเป็นไฟล์ static (ดูวิธีสร้างที่ tailwind.config.js) — ต้องอยู่ท้ายสุดของ <head> (หลังทั้ง styles.css และ <style> ในหน้า)
        เพื่อให้ cascade เหมือนตอนใช้ CDN ซึ่งฉีด <style> ต่อท้ายสุดของ head เสมอ (utility เช่น px-0 ต้องทับ .btn ได้) -->
   <link rel="stylesheet" href="./css/tailwind.css" />
@@ -770,11 +770,14 @@
           <p>โค้ชแต่ละคนประชุมเดือนละ 1 ครั้ง วันพุธหรือพฤหัสบดี ทีมละไม่เกิน 25 นาที (THAWEE SC 09:00 · THAMMASATHIT 09:25 · KHAMPHEE FOOTBALL 09:50)</p>
         </div>
       </div>
-      <div class="card card-pad flex items-center gap-3 flex-wrap">
-        <button type="button" id="admin-meetings-prev-btn" class="btn btn-secondary btn-sm" aria-label="เดือนก่อนหน้า">←</button>
-        <span id="admin-meetings-month-label" class="font-semibold text-slate-900 min-w-[8rem] text-center"></span>
-        <button type="button" id="admin-meetings-next-btn" class="btn btn-secondary btn-sm" aria-label="เดือนถัดไป">→</button>
+      <div class="meet-bar">
+        <span class="meet-month">
+          <button type="button" id="admin-meetings-prev-btn" class="btn btn-secondary btn-sm" aria-label="เดือนก่อนหน้า">‹</button>
+          <span id="admin-meetings-month-label" class="font-semibold text-slate-900 min-w-[8rem] text-center"></span>
+          <button type="button" id="admin-meetings-next-btn" class="btn btn-secondary btn-sm" aria-label="เดือนถัดไป">›</button>
+        </span>
         <p id="admin-meetings-status" class="text-sm text-slate-500"></p>
+        <span id="admin-meetings-actions" class="meet-bar-actions"></span>
       </div>
       <div id="admin-meetings-body" class="space-y-3"></div>
     </section>

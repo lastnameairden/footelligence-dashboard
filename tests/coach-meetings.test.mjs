@@ -342,3 +342,15 @@ test("recapTasksForCoach: only meetings that already happened, newest first, wit
   const tasks = recapTasksForCoach(list, "me", recaps, "2026-10-15");
   assert.deepEqual(tasks.map((t) => [t.meeting.id, t.status.state]), [["oct", "pending"], ["sep", "submitted"]]);
 });
+test("หน้านัดประชุม: เปิดสัปดาห์ล่าสุดที่ถึงวันแล้ว และนับผลเข้าประชุม/งานที่ค้างเฉพาะนัดที่ถึงวัน", async () => {
+  const { defaultMeetingWeek, pendingAttendance, recapProgress, recapDocId } = await import("../js/coach-meetings.js");
+  const list = [{ week: 3, date: "2026-12-16" }, { week: 2, date: "2026-12-09" }, { week: 4, date: "2026-12-23" }];
+  assert.equal(defaultMeetingWeek(list, "2026-12-26"), 4);
+  assert.equal(defaultMeetingWeek(list, "2026-12-16"), 3);
+  assert.equal(defaultMeetingWeek(list, "2026-12-01"), 2);
+  const meeting = { id: "m", month: "2026-12", date: "2026-12-23", coachIds: ["a", "b", "c"], attendance: { a: "attended", b: "leave" } };
+  assert.equal(pendingAttendance(meeting, "2026-12-26"), 1);
+  assert.equal(pendingAttendance(meeting, "2026-12-01"), null);
+  const recaps = new Map([[recapDocId("m", "a"), { submittedOn: "2026-12-24" }]]);
+  assert.deepEqual(recapProgress(meeting, meeting.coachIds, recaps, "2026-12-26"), { sent: 1, need: 2 });
+});
