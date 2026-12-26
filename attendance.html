@@ -29,6 +29,7 @@
   <link rel="modulepreload" href="./js/player-gallery.js" />
   <link rel="modulepreload" href="./js/fitness-rounds-ui.js" />
   <link rel="modulepreload" href="./js/fitness-calc.js" />
+  <link rel="modulepreload" href="./js/fitness-rounds-view.js" />
   <link rel="modulepreload" href="./js/athlete-windows-ui.js" />
   <link rel="modulepreload" href="./js/athlete-windows.js" />
   <link rel="modulepreload" href="./js/plan-report-data.js" />
@@ -95,7 +96,7 @@
   <link rel="modulepreload" href="./js/perf-math.js" />
   <link rel="modulepreload" href="./js/injury-attendance.js" />
   <link rel="modulepreload" href="./js/screen-route.js" />
-  <!-- modulepreload:end -->
+  <!-- modulepreload:end -->
   <!-- Tailwind สร้างเป็นไฟล์ static (ดูวิธีสร้างที่ tailwind.config.js) — ต้องอยู่ท้ายสุดของ <head> (หลังทั้ง styles.css และ <style> ในหน้า)
        เพื่อให้ cascade เหมือนตอนใช้ CDN ซึ่งฉีด <style> ต่อท้ายสุดของ head เสมอ (utility เช่น px-0 ต้องทับ .btn ได้) -->
   <link rel="stylesheet" href="./css/tailwind.css" />
@@ -784,7 +785,7 @@
     </section>
 
     <!-- รอบทดสอบสมรรถภาพ (ผู้ดูแลระบบเปิด/ปิดรอบ — โค้ชกรอกผลเฉพาะรอบที่เปิดอยู่) -->
-    <section id="admin-fitness-rounds-section" class="hidden space-y-6">
+    <section id="admin-fitness-rounds-section" class="hidden space-y-4">
       <button data-admin-back class="btn btn-ghost px-0">← กลับหน้า Dashboard</button>
       <div class="page-heading">
         <div class="icon-badge icon-badge-lg"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-0.15em;flex-shrink:0" aria-hidden="true" ><path d="m3 17 6-6 4 4 8-9"/><path d="M15 6h6v6"/></svg></div>
@@ -794,7 +795,19 @@
         </div>
       </div>
 
-      <div class="card card-pad space-y-4">
+      <div class="meet-bar">
+        <span class="meet-month">
+          <button type="button" id="fitness-season-prev" class="btn btn-secondary btn-sm" aria-label="ปีการศึกษาก่อนหน้า">‹</button>
+          <span id="fitness-season-label" class="font-semibold text-slate-900 text-center"></span>
+          <button type="button" id="fitness-season-next" class="btn btn-secondary btn-sm" aria-label="ปีการศึกษาถัดไป">›</button>
+        </span>
+        <p id="fitness-list-status" class="text-sm text-red-600"></p>
+        <span class="meet-bar-actions">
+          <button type="button" id="fitness-round-new-btn" class="btn btn-secondary btn-sm" aria-expanded="false" aria-controls="fitness-round-form">+ เปิดรอบใหม่</button>
+        </span>
+      </div>
+
+      <div id="fitness-round-form" class="hidden card card-pad space-y-4">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label class="field-label">ปีการศึกษา</label>
@@ -830,23 +843,13 @@
         </div>
       </div>
 
-      <div class="card table-wrap">
-        <table class="pro-table">
-          <thead>
-            <tr>
-              <th>รอบ</th>
-              <th>รูปแบบ</th>
-              <th>ช่วงกรอก</th>
-              <th>ทดสอบซ่อมถึง</th>
-              <th>สถานะ</th>
-              <th>ดำเนินการ</th>
-            </tr>
-          </thead>
-          <tbody id="fitness-round-list-body">
-            <tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">กำลังโหลด...</td></tr>
-          </tbody>
-        </table>
-      </div>
+      <!-- เลือกรอบ → ความคืบหน้าการกรอกผลรายทีม/รุ่น → รายการทดสอบ (HTML สร้างที่ js/fitness-rounds-view.js) -->
+      <div id="fitness-round-tiles" class="meet-weeks"></div>
+      <div id="fitness-round-progress" class="hidden card card-pad space-y-3"></div>
+      <details id="fitness-round-detail" class="hidden card meet-fold">
+        <summary><span class="meet-fold-title">รายการทดสอบในรอบนี้</span> <span id="fitness-round-detail-count" class="meet-sub"></span></summary>
+        <div id="fitness-round-detail-body" class="meet-fold-body"></div>
+      </details>
     </section>
     <!-- เปิดสมุดพกให้โค้ช (Athlete Results ของโค้ชเปิดได้เฉพาะช่วงที่ผู้ดูแลระบบกำหนดที่นี่) -->
     <!-- แอดมินหลัก: ประกาศถึงทีมหลังบ้าน — ขึ้นที่ Home ของหน้าทีมสำหรับทีมหลังบ้าน -->

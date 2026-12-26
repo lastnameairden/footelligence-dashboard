@@ -2120,7 +2120,7 @@ function openAdminAthleteWindowsSection() {
 function openAdminFitnessRoundsSection() {
   hideAllScreens();
   adminFitnessRoundsSection.classList.remove("hidden");
-  openAdminFitnessRounds();
+  openAdminFitnessRounds({ teams: TEAMS, team: teamSpace() ? myTeam : null });
 }
 
 function openAdminMeetingsSection() {

@@ -6,10 +6,12 @@ import {
   getDocs,
   doc,
   updateDoc,
+  query,
+  where,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { db, auth } from "./firebase-init.js";
-import { escapeHtml, todayBangkok } from "./ui-utils.js";
+import { teamLogoImg, todayBangkok } from "./ui-utils.js";
 import {
   FITNESS_TESTS,
   MAKEUP_DAYS,
@@ -22,11 +24,23 @@ import {
   defaultRoundDates,
   defaultTestCodes,
   roundLabel,
-  roundState,
   seasonLabelFor,
+  seasonStartYear,
   thaiDateShort,
   validateRoundForm
 } from "./fitness-calc.js";
+import {
+  defaultFitnessRound,
+  fitnessProgressHtml,
+  fitnessTilesHtml,
+  progressTally,
+  roundHeadHtml,
+  roundProgress,
+  roundTestsHtml,
+  seasonOfDate,
+  seasonOfRound,
+  seasonTiles
+} from "./fitness-rounds-view.js";
 
 const seasonSelect = document.getElementById("fitness-round-season");
 const typeSelect = document.getElementById("fitness-round-type");
@@ -37,12 +51,33 @@ const makeupEl = document.getElementById("fitness-round-makeup");
 const testsWrap = document.getElementById("fitness-round-tests");
 const submitBtn = document.getElementById("fitness-round-submit");
 const statusEl = document.getElementById("fitness-round-status");
-const listBody = document.getElementById("fitness-round-list-body");
+const sectionEl = document.getElementById("admin-fitness-rounds-section");
+const formEl = document.getElementById("fitness-round-form");
+const newBtn = document.getElementById("fitness-round-new-btn");
+const prevSeasonBtn = document.getElementById("fitness-season-prev");
+const nextSeasonBtn = document.getElementById("fitness-season-next");
+const seasonLabelEl = document.getElementById("fitness-season-label");
+const listStatusEl = document.getElementById("fitness-list-status");
+const tilesEl = document.getElementById("fitness-round-tiles");
+const progressEl = document.getElementById("fitness-round-progress");
+const detailEl = document.getElementById("fitness-round-detail");
+const detailCountEl = document.getElementById("fitness-round-detail-count");
+const detailBodyEl = document.getElementById("fitness-round-detail-body");
 
 let mode = "full";
 let selectedCodes = new Set(defaultTestCodes("full"));
 let rounds = [];
 let initialized = false;
+
+// สิ่งที่กำลังดู: ปีการศึกษา · รอบ · ทีม — และข้อมูลที่โหลดแล้ว (โหลดซ้ำคงหน้าเดิมไว้จนได้ข้อมูลใหม่ หน้าจะได้ไม่เด้ง)
+let viewSeason = "";
+let viewRoundId = null;
+let viewTeam = null;
+let teamNames = [];
+let scopeTeam = null; // หน้าทีม = ดูเฉพาะทีมนั้น
+let players = null;
+const resultsByRound = new Map();
+let loadRequest = 0;
 
 function setStatus(text, isError = false) {
   statusEl.textContent = text;
@@ -141,7 +176,7 @@ submitBtn.addEventListener("click", async () => {
   submitBtn.disabled = true;
   try {
     setStatus("กำลังเปิดรอบ...");
-    await addDoc(collection(db, "fitnessRounds"), {
+    const created = await addDoc(collection(db, "fitnessRounds"), {
       ...form,
       makeupUntil: addDays(form.closeDate, MAKEUP_DAYS),
       status: "open",
@@ -149,6 +184,9 @@ submitBtn.addEventListener("click", async () => {
       createdAt: serverTimestamp()
     });
     setStatus("เปิดรอบทดสอบแล้ว ✓");
+    viewSeason = form.season;
+    viewRoundId = created.id;
+    viewTeam = null;
     await loadRounds();
   } catch (err) {
     console.error(err);
@@ -158,79 +196,154 @@ submitBtn.addEventListener("click", async () => {
   }
 });
 
-const STATE_BADGE = {
-  open: ["badge-success", "เปิดอยู่"],
-  makeup: ["badge-warning", "ช่วงทดสอบซ่อม"],
-  upcoming: ["badge-warning", "ยังไม่ถึงวันเปิด"],
-  closed: ["badge-neutral", "ปิดแล้ว"]
-};
-
-function renderList() {
-  if (rounds.length === 0) {
-    listBody.innerHTML = '<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">ยังไม่เคยเปิดรอบทดสอบ</td></tr>';
-    return;
-  }
-  const today = todayBangkok();
-  listBody.innerHTML = rounds
-    .map((r) => {
-      const state = roundState(r, today);
-      const [cls, text] = STATE_BADGE[state];
-      const modeLabel = ROUND_MODES.find((m) => m.key === r.mode)?.label ?? r.mode;
-      const manualClosed = r.status === "closed";
-      let action = "";
-      if (!manualClosed && state !== "closed") {
-        action = `<button type="button" class="btn btn-secondary btn-sm" data-close-round="${escapeHtml(r.id)}">ปิดรอบ</button>`;
-      } else if (manualClosed && today <= r.makeupUntil) {
-        action = `<button type="button" class="btn btn-secondary btn-sm" data-reopen-round="${escapeHtml(r.id)}">เปิดอีกครั้ง</button>`;
-      }
-      return `
-        <tr>
-          <td class="emphasis">${escapeHtml(roundLabel(r))}<div class="text-xs text-slate-400">ปีการศึกษา ${escapeHtml(r.season)}</div></td>
-          <td>${escapeHtml(modeLabel)}<div class="text-xs text-slate-400">${(r.testCodes || []).length} รายการ</div></td>
-          <td>${thaiDateShort(r.openDate)} – ${thaiDateShort(r.closeDate)}</td>
-          <td>${thaiDateShort(r.makeupUntil)}</td>
-          <td><span class="badge ${cls}">${manualClosed && state === "closed" ? "ปิดโดยแอดมิน" : text}</span></td>
-          <td>${action}</td>
-        </tr>`;
-    })
-    .join("");
+function showForm(show) {
+  formEl.classList.toggle("hidden", !show);
+  newBtn.setAttribute("aria-expanded", String(show));
+  newBtn.textContent = show ? "ปิดฟอร์ม" : "+ เปิดรอบใหม่";
 }
 
-listBody.addEventListener("click", async (e) => {
-  const closeBtn = e.target.closest("[data-close-round]");
-  const reopenBtn = e.target.closest("[data-reopen-round]");
-  const btn = closeBtn || reopenBtn;
-  if (!btn) return;
-  const id = btn.dataset.closeRound || btn.dataset.reopenRound;
+const currentSeason = () => seasonOfDate(todayBangkok());
+
+// ปีที่เลื่อนดูได้: ตั้งแต่ปีของรอบเก่าสุด ถึงสองปีข้างหน้า (เท่ากับตัวเลือกในฟอร์ม)
+function seasonBounds() {
+  const current = seasonStartYear(currentSeason());
+  return [Math.min(current, ...rounds.map((r) => seasonStartYear(seasonOfRound(r)))), current + 2];
+}
+
+const teamPlayers = () => players.filter((p) => teamNames.includes(p.team) && (!scopeTeam || p.team === scopeTeam));
+
+function renderView() {
+  const today = todayBangkok();
+  const [first, last] = seasonBounds();
+  seasonLabelEl.textContent = `ปีการศึกษา ${viewSeason}`;
+  prevSeasonBtn.disabled = seasonStartYear(viewSeason) <= first;
+  nextSeasonBtn.disabled = seasonStartYear(viewSeason) >= last;
+
+  const inSeason = rounds.filter((r) => seasonOfRound(r) === viewSeason);
+  if (!inSeason.some((r) => r.id === viewRoundId)) viewRoundId = defaultFitnessRound(inSeason, today)?.id ?? null;
+  const round = inSeason.find((r) => r.id === viewRoundId) ?? null;
+
+  const listed = teamPlayers();
+  const rowsByRound = new Map(inSeason.filter((r) => resultsByRound.has(r.id)).map((r) => [r.id, roundProgress(r, listed, resultsByRound.get(r.id))]));
+  const tallies = new Map([...rowsByRound].map(([id, rows]) => [id, progressTally(rows)]));
+  tilesEl.innerHTML = fitnessTilesHtml(seasonTiles(rounds, viewSeason, today), viewRoundId, tallies, today);
+
+  if (!round) {
+    progressEl.classList.add("hidden");
+    detailEl.classList.add("hidden");
+    return;
+  }
+  const rows = rowsByRound.get(round.id);
+  let body = '<p class="meet-sub">กำลังโหลดผลการทดสอบ...</p>';
+  if (rows) {
+    const byTeam = new Map(teamNames.map((t) => [t, rows.filter((r) => r.player.team === t)]).filter(([, list]) => list.length > 0));
+    if (!byTeam.has(viewTeam)) viewTeam = ([...byTeam].find(([, list]) => progressTally(list).pending > 0) ?? [...byTeam][0])?.[0] ?? null;
+    body = fitnessProgressHtml({ byTeam, team: viewTeam, logo: teamLogoImg });
+  }
+  progressEl.innerHTML = roundHeadHtml(round, today) + body;
+  progressEl.classList.remove("hidden");
+  detailCountEl.textContent = `${(round.testCodes || []).length} รายการ`;
+  detailBodyEl.innerHTML = roundTestsHtml(round);
+  detailEl.classList.remove("hidden");
+}
+
+// ผลการทดสอบโหลดเฉพาะรอบของปีที่กำลังดู
+async function loadSeasonResults() {
+  const request = loadRequest;
+  const missing = rounds.filter((r) => seasonOfRound(r) === viewSeason && !resultsByRound.has(r.id));
+  if (missing.length === 0) return;
+  try {
+    const snaps = await Promise.all(missing.map((r) => getDocs(query(collection(db, "fitnessResults"), where("roundId", "==", r.id)))));
+    if (request !== loadRequest) return;
+    missing.forEach((r, i) => resultsByRound.set(r.id, snaps[i].docs.map((d) => d.data())));
+    renderView();
+  } catch (err) {
+    console.error(err);
+    listStatusEl.textContent = "โหลดผลการทดสอบไม่สำเร็จ: " + err.message;
+  }
+}
+
+async function loadRounds() {
+  const request = ++loadRequest;
+  listStatusEl.textContent = "";
+  try {
+    const [roundSnap, playerSnap] = await Promise.all([getDocs(collection(db, "fitnessRounds")), getDocs(collection(db, "players"))]);
+    if (request !== loadRequest) return;
+    rounds = [];
+    roundSnap.forEach((d) => rounds.push({ id: d.id, ...d.data() }));
+    players = playerSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    resultsByRound.clear();
+    if (!viewSeason) {
+      const start = defaultFitnessRound(rounds, todayBangkok());
+      viewSeason = start ? seasonOfRound(start) : currentSeason();
+      viewRoundId = start?.id ?? null;
+    }
+    renderView();
+    await loadSeasonResults();
+  } catch (err) {
+    console.error(err);
+    if (request !== loadRequest) return;
+    if (!players) tilesEl.innerHTML = "";
+    listStatusEl.textContent = "โหลดรอบทดสอบไม่สำเร็จ: " + err.message;
+  }
+}
+
+function changeSeason(delta) {
+  if (!players) return;
+  viewSeason = seasonLabelFor(seasonStartYear(viewSeason) + delta);
+  viewRoundId = null;
+  viewTeam = null;
+  renderView();
+  loadSeasonResults();
+}
+prevSeasonBtn.addEventListener("click", () => changeSeason(-1));
+nextSeasonBtn.addEventListener("click", () => changeSeason(1));
+
+newBtn.addEventListener("click", () => {
+  setStatus("");
+  showForm(formEl.classList.contains("hidden"));
+});
+
+async function setRoundStatus(id, status, btn) {
   const round = rounds.find((r) => r.id === id);
   if (!round) return;
-  if (closeBtn && !confirm(`ปิดรอบ "${roundLabel(round)}" ตอนนี้? โค้ชจะกรอกหรือแก้ผลของรอบนี้ไม่ได้อีก (เปิดอีกครั้งได้ถ้ายังไม่พ้นช่วงทดสอบซ่อม)`)) return;
+  if (status === "closed" && !confirm(`ปิดรอบ "${roundLabel(round)}" ตอนนี้? โค้ชจะกรอกหรือแก้ผลของรอบนี้ไม่ได้อีก (เปิดอีกครั้งได้ถ้ายังไม่พ้นช่วงทดสอบซ่อม)`)) return;
   btn.disabled = true;
   try {
-    await updateDoc(doc(db, "fitnessRounds", id), { status: closeBtn ? "closed" : "open", updatedAt: serverTimestamp() });
+    await updateDoc(doc(db, "fitnessRounds", id), { status, updatedAt: serverTimestamp() });
     await loadRounds();
   } catch (err) {
     console.error(err);
-    setStatus("อัปเดตรอบไม่สำเร็จ: " + err.message, true);
+    listStatusEl.textContent = "อัปเดตรอบไม่สำเร็จ: " + err.message;
     btn.disabled = false;
-  }
-});
-
-async function loadRounds() {
-  listBody.innerHTML = '<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">กำลังโหลด...</td></tr>';
-  try {
-    const snap = await getDocs(collection(db, "fitnessRounds"));
-    rounds = [];
-    snap.forEach((d) => rounds.push({ id: d.id, ...d.data() }));
-    rounds.sort((a, b) => (b.openDate || "").localeCompare(a.openDate || ""));
-    renderList();
-  } catch (err) {
-    console.error(err);
-    listBody.innerHTML = `<tr><td colspan="6" class="px-4 py-6 text-center text-red-600">โหลดรอบทดสอบไม่สำเร็จ: ${escapeHtml(err.message)}</td></tr>`;
   }
 }
 
-export function openAdminFitnessRounds() {
+sectionEl.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-fitness-action]");
+  if (!el) return;
+  const { fitnessAction: action, id, team, type } = el.dataset;
+  if (action === "close") setRoundStatus(id, "closed", el);
+  else if (action === "reopen") setRoundStatus(id, "open", el);
+  else if (action === "round") {
+    viewRoundId = id;
+    viewTeam = null;
+    renderView();
+  } else if (action === "team") {
+    viewTeam = team;
+    renderView();
+  } else if (action === "new-type") {
+    // ช่องว่างของรอบที่ยังไม่เปิด → กางฟอร์มพร้อมค่าตั้งต้นของรอบนั้นในปีที่ดูอยู่
+    typeSelect.value = type;
+    seasonSelect.value = viewSeason;
+    applyDefaults();
+    setStatus("");
+    showForm(true);
+    formEl.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+});
+
+export function openAdminFitnessRounds({ teams = [], team = null } = {}) {
   if (!initialized) {
     initialized = true;
     initSeasonOptions();
@@ -238,5 +351,18 @@ export function openAdminFitnessRounds() {
     applyDefaults();
   }
   setStatus("");
+  showForm(false);
+  teamNames = teams;
+  scopeTeam = team;
+  viewSeason = "";
+  viewRoundId = null;
+  viewTeam = null;
+  players = null;
+  resultsByRound.clear();
+  detailEl.open = false;
+  seasonLabelEl.textContent = "";
+  tilesEl.innerHTML = '<p class="meet-sub">กำลังโหลด...</p>';
+  progressEl.classList.add("hidden");
+  detailEl.classList.add("hidden");
   return loadRounds();
 }

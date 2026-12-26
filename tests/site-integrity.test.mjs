@@ -151,3 +151,23 @@ test("Firestore indexes file is valid JSON with the composite team+date indexes"
     assert.deepEqual(i.fields.map((f) => f.fieldPath), ["team", "date"], `unexpected index on ${i.collectionGroup}`);
   }
 });
+
+// ชื่อที่ import จากไฟล์ในโปรเจกต์ต้องมี export จริง — พิมพ์ผิดแม้ชื่อเดียว เบราว์เซอร์จะโหลดโมดูลไม่ได้ทั้งหน้า (ค้างที่ "กำลังโหลด...")
+test("every named import from a local module is exported by it", () => {
+  const exportsOf = (file) => {
+    const text = read(file);
+    const names = [...text.matchAll(/^export\s+(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z0-9_$]+)/gm)].map((m) => m[1]);
+    for (const m of text.matchAll(/^export\s*\{([^}]*)\}/gm)) names.push(...m[1].split(",").map((s) => s.trim().split(/\s+as\s+/).pop()).filter(Boolean));
+    return new Set(names);
+  };
+  for (const file of jsFiles) {
+    for (const m of read(file).matchAll(/^import\s*\{([^}]*)\}\s*from\s*"\.\/([^"]+)"/gm)) {
+      const target = `js/${m[2]}`;
+      const available = exportsOf(target);
+      for (const part of m[1].split(",")) {
+        const name = part.trim().split(/\s+as\s+/)[0];
+        if (name) assert.ok(available.has(name), `${file} imports "${name}" which ${target} does not export`);
+      }
+    }
+  }
+});
