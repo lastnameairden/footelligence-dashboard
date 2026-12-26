@@ -82,7 +82,8 @@ import { openAdminAnnouncements } from "./admin-announcements-ui.js";
 import { openFitnessEntry } from "./fitness-entry-ui.js";
 import { parseParentHeights } from "./fitness-calc.js";
 import { applyTeamTheme } from "./team-theme.js";
-import { mascPeriodName } from "./masc-period.js";
+import { mascPeriodName, MASC_SEASON_YEAR } from "./masc-period.js";
+import { groupRoundsByPeriod, defaultMascPeriod, mascTally, periodTilesHtml, progressHtml, historyHtml } from "./masc-rounds-view.js";
 import { normalizeEmail, registrationProblem, buildPendingProfile, requestSentLabel, sentTime, isEmailInUse, isWrongCredential, WRONG_PASSWORD_FOR_EXISTING_EMAIL } from "./registration.js";
 import { initMatchDay, openMatchDay } from "./match-day-ui.js";
 import { buildAttendanceGrid, gridHtml, legendHtml } from "./attendance-grid.js";
@@ -380,15 +381,20 @@ const adminMascRoundStartInput = document.getElementById("admin-masc-round-start
 const adminMascRoundEndInput = document.getElementById("admin-masc-round-end-input");
 const adminMascRoundStartBtn = document.getElementById("admin-masc-round-start-btn");
 const adminMascRoundStatus = document.getElementById("admin-masc-round-status");
-const adminMascRoundListBody = document.getElementById("admin-masc-round-list-body");
+const adminMascSeasonLabel = document.getElementById("admin-masc-season-label");
+const adminMascListStatus = document.getElementById("admin-masc-list-status");
+const adminMascRoundNewBtn = document.getElementById("admin-masc-round-new-btn");
+const adminMascPeriodTiles = document.getElementById("admin-masc-period-tiles");
+const adminMascProgress = document.getElementById("admin-masc-progress");
+const adminMascHistory = document.getElementById("admin-masc-history");
+const adminMascHistoryTitle = document.getElementById("admin-masc-history-title");
+const adminMascHistoryCount = document.getElementById("admin-masc-history-count");
+const adminMascHistoryBody = document.getElementById("admin-masc-history-body");
 const adminMascRoundCreateCard = document.getElementById("admin-masc-round-create-card");
 const adminMascRoundCorrectionNote = document.getElementById("admin-masc-round-correction-note");
 const adminMascRoundCorrectionLabel = document.getElementById("admin-masc-round-correction-label");
 const adminMascRoundCorrectionSummary = document.getElementById("admin-masc-round-correction-summary");
 const adminMascRoundCorrectionCancelBtn = document.getElementById("admin-masc-round-correction-cancel");
-const mascProgressRoundSelect = document.getElementById("masc-progress-round-select");
-const mascProgressTeamTabs = document.getElementById("masc-progress-team-tabs");
-const mascProgressBody = document.getElementById("masc-progress-body");
 const adminPrintStatus = document.getElementById("admin-print-status");
 const adminStatus = document.getElementById("admin-status");
 const hamburgerBtn = document.getElementById("hamburger-btn");
@@ -1954,13 +1960,6 @@ adminGenerateReportCardBtn.addEventListener("click", () => {
 // ---------- ผู้ดูแลระบบ: กำหนดรอบการประเมิน MASC (ช่วงวันที่ + แจ้งเตือนโค้ชทุกทีม) ----------
 // รอบเดียวใช้ทั้งองค์กรพร้อมกันทุกทีม (ไม่แยกทีม) ตามที่ตกลงกันไว้ — สถานะคำนวณสดจากวันที่ปัจจุบันเทียบกับ
 // startDate/endDate ที่บันทึกไว้ ไม่ต้องมีฟิลด์สถานะแยกเก็บเอง (กันข้อมูลเพี้ยนถ้าเปิดแอปข้ามวันไป)
-function mascRoundStatus(round) {
-  const todayStr = todayBangkok();
-  if (todayStr < round.startDate) return { label: "ยังไม่เริ่ม", className: "badge-neutral" };
-  if (todayStr > round.endDate) return { label: "สิ้นสุดแล้ว", className: "badge-neutral" };
-  return { label: "กำลังดำเนินการ", className: "badge-success" };
-}
-
 // ---------- "รอบแก้ไข" — เปิดรอบเดิมซ้ำ (label เดิม) อีกครั้งด้วยวันที่ใหม่ สำหรับทีม/รุ่นที่ยังประเมินไม่ครบ
 // หลังรอบเดิมหมดเขตแล้ว ไม่ต้องมี field แยกในสคีมา เพราะ playerEvaluations ผูกกับ label อยู่แล้ว การเปิดรอบใหม่
 // ด้วย label เดิมก็ทำให้ hasActiveMascRound ในหน้า masc.html กลับมาเป็นจริงสำหรับ "ช่วงที่ N" นั้นได้ทันที โดยไม่
@@ -1984,6 +1983,7 @@ async function enterMascCorrectionMode(round) {
   adminMascRoundCorrectionLabel.textContent = mascPeriodName(round.label);
   adminMascRoundCorrectionSummary.innerHTML = '<p class="text-slate-500">กำลังตรวจสอบว่ารุ่นไหนยังประเมินไม่ครบ...</p>';
   adminMascRoundCorrectionNote.classList.remove("hidden");
+  showMascRoundForm(true);
   adminMascRoundCreateCard.scrollIntoView({ behavior: "smooth", block: "center" });
   try {
     const groups = await computeIncompleteGroupsForLabel(round.label);
@@ -2018,6 +2018,19 @@ function exitMascCorrectionMode() {
 adminMascRoundCorrectionCancelBtn.addEventListener("click", () => {
   exitMascCorrectionMode();
   adminMascRoundStatus.textContent = "";
+});
+
+// ฟอร์มเปิดรอบพับไว้ — กางเมื่อกด "+ เปิดรอบใหม่" หรือ "สร้างรอบแก้ไข"
+function showMascRoundForm(show) {
+  adminMascRoundCreateCard.classList.toggle("hidden", !show);
+  adminMascRoundNewBtn.setAttribute("aria-expanded", String(show));
+  adminMascRoundNewBtn.textContent = show ? "ปิดฟอร์ม" : "+ เปิดรอบใหม่";
+}
+adminMascRoundNewBtn.addEventListener("click", () => {
+  const show = adminMascRoundCreateCard.classList.contains("hidden");
+  exitMascCorrectionMode();
+  adminMascRoundStatus.textContent = "";
+  showMascRoundForm(show);
 });
 
 // ---------- Evaluation (เมนู 7) ----------
@@ -2122,27 +2135,45 @@ function openAdminMascRoundsSection() {
   adminMascRoundsSection.classList.remove("hidden");
   exitMascCorrectionMode();
   adminMascRoundStatus.textContent = "";
+  showMascRoundForm(false);
+  mascPeriod = null;
+  mascTeam = null;
+  mascView = null;
+  adminMascHistory.open = false;
+  adminMascSeasonLabel.textContent = `ปีการศึกษา ${MASC_SEASON_YEAR}`;
+  adminMascPeriodTiles.innerHTML = '<p class="meet-sub">กำลังโหลด...</p>';
+  adminMascProgress.classList.add("hidden");
+  adminMascHistory.classList.add("hidden");
   loadMascRounds();
 }
 
-// เก็บรอบทั้งหมดที่โหลดล่าสุดไว้ใช้ร่วมกับ dropdown "ดูความคืบหน้าของรอบ" ด้านล่าง กันไม่ต้อง query ซ้ำ
-let mascRoundsCache = [];
+// ช่วง/ทีมที่เลือกอยู่ และข้อมูลที่โหลดล่าสุด — โหลดซ้ำ (หลังเปิด/ลบรอบ) คงหน้าเดิมไว้จนได้ข้อมูลใหม่ หน้าจะได้ไม่เด้ง
+let mascPeriod = null;
+let mascTeam = null;
+let mascView = null; // { groups, players, statusByLabel }
+let mascLoadRequest = 0;
 
 async function loadMascRounds() {
-  adminMascRoundListBody.innerHTML =
-    '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">กำลังโหลด...</td></tr>';
+  const request = ++mascLoadRequest;
+  adminMascListStatus.textContent = "";
   try {
     const snap = await getDocs(collection(db, "mascRounds"));
     const rounds = [];
     snap.forEach((d) => rounds.push({ id: d.id, ...d.data() }));
-    rounds.sort((a, b) => (b.startDate || "").localeCompare(a.startDate || ""));
-    mascRoundsCache = rounds;
-    renderMascRoundList(rounds);
-    populateMascProgressRoundSelect(rounds);
+    const groups = groupRoundsByPeriod(rounds, todayBangkok());
+    // หน้าทีม: ดูความคืบหน้าเฉพาะนักกีฬาของทีมที่เลือก
+    const [players, ...statuses] = await Promise.all([
+      fetchMascPlayers(teamSpace() ? myTeam : null),
+      ...groups.map((g) => fetchEvaluationStatusByPlayer(g.label))
+    ]);
+    if (request !== mascLoadRequest) return;
+    mascView = { groups, players, statusByLabel: new Map(groups.map((g, i) => [g.label, statuses[i]])) };
+    renderMascView();
   } catch (err) {
     console.error(err);
-    adminMascRoundListBody.innerHTML =
-      `<tr><td colspan="5" class="px-4 py-6 text-center text-red-600">โหลดไม่สำเร็จ: ${escapeHtml(err.message)}</td></tr>`;
+    if (request !== mascLoadRequest) return;
+    if (!mascView) adminMascPeriodTiles.innerHTML = "";
+    adminMascListStatus.textContent = "โหลดไม่สำเร็จ: " + err.message;
   }
 }
 
@@ -2151,37 +2182,18 @@ function isEvaluationStarted(ev) {
   return ["M", "A", "S", "C"].some((cat) => (ev.scores?.[cat] || []).some((v) => v !== null && v !== undefined));
 }
 
-function populateMascProgressRoundSelect(rounds) {
-  if (rounds.length === 0) {
-    mascProgressRoundSelect.innerHTML = '<option value="">— ยังไม่มีรอบ —</option>';
-    mascProgressTeamTabs.innerHTML = "";
-    mascProgressBody.innerHTML = '<p class="text-sm text-slate-400 py-2">ยังไม่เคยกำหนดรอบการประเมิน MASC</p>';
-    return;
-  }
-  mascProgressRoundSelect.innerHTML = rounds
-    .map((r) => `<option value="${r.id}">${escapeHtml(mascPeriodName(r.label))} (${escapeHtml(r.startDate)} – ${escapeHtml(r.endDate)}) · ${mascRoundStatus(r).label}</option>`)
-    .join("");
-  // ค่าเริ่มต้น: รอบที่ "กำลังดำเนินการ" อยู่ตอนนี้ถ้ามี ไม่งั้นใช้รอบล่าสุด (rounds เรียงจากใหม่ไปเก่าอยู่แล้ว)
-  const activeRound = rounds.find((r) => mascRoundStatus(r).label === "กำลังดำเนินการ");
-  mascProgressRoundSelect.value = (activeRound || rounds[0]).id;
-  loadMascProgressBreakdown();
+// รายชื่อนักกีฬา + สถานะการประเมิน (complete/partial/none) ของ assessmentPeriod หนึ่ง — ใช้ร่วมกันทั้งหน้าความคืบหน้า
+// (loadMascRounds) และตัวสรุปรุ่นที่ยังค้างตอนสร้างรอบแก้ไข (computeIncompleteGroupsForLabel)
+async function fetchMascPlayers(team = null) {
+  const snap = await getDocs(team ? query(collection(db, "players"), where("team", "==", team)) : collection(db, "players"));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
-mascProgressRoundSelect.addEventListener("change", loadMascProgressBreakdown);
-
-// ดึงรายชื่อนักกีฬาทั้งหมด + สถานะการประเมิน (complete/partial/none) สำหรับ assessmentPeriod หนึ่ง — ใช้ร่วมกัน
-// ทั้งตัวแสดงความคืบหน้ารายทีม (loadMascProgressBreakdown) และตัวสรุปรุ่นที่ยังค้างตอนสร้างรอบแก้ไข
-// (computeIncompleteGroupsForLabel) กันเขียน query + logic คำนวณสถานะซ้ำสองที่
-async function fetchPlayerEvaluationStatusForLabel(label, team = null) {
-  const [playersSnap, evalSnap] = await Promise.all([
-    getDocs(team ? query(collection(db, "players"), where("team", "==", team)) : collection(db, "players")),
-    // กรองด้วย assessmentPeriod (ค่าเป็น label ของรอบ ไม่ใช่ id) ตามโครงสร้างข้อมูลเดิมของ playerEvaluations —
-    // ถ้าเคยตั้ง label ซ้ำกันข้ามรอบ (เช่นปีถัดไปใช้ "ช่วงที่ 1" ซ้ำ) การประเมินจากรอบเก่าจะปนมาด้วย เป็น
-    // ข้อจำกัดเดิมของระบบเพราะ playerEvaluations ผูกกับ label ไม่ได้ผูกกับ id ของรอบโดยตรง
-    getDocs(query(collection(db, "playerEvaluations"), where("assessmentPeriod", "==", label)))
-  ]);
-  const players = playersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-
+async function fetchEvaluationStatusByPlayer(label) {
+  // กรองด้วย assessmentPeriod (ค่าเป็น label ของรอบ ไม่ใช่ id) ตามโครงสร้างข้อมูลเดิมของ playerEvaluations —
+  // ถ้าเคยตั้ง label ซ้ำกันข้ามรอบ (เช่นปีถัดไปใช้ "ช่วงที่ 1" ซ้ำ) การประเมินจากรอบเก่าจะปนมาด้วย เป็น
+  // ข้อจำกัดเดิมของระบบเพราะ playerEvaluations ผูกกับ label ไม่ได้ผูกกับ id ของรอบโดยตรง
+  const evalSnap = await getDocs(query(collection(db, "playerEvaluations"), where("assessmentPeriod", "==", label)));
   const rank = { complete: 2, partial: 1, none: 0 };
   const statusByPlayerId = new Map();
   evalSnap.forEach((d) => {
@@ -2191,13 +2203,13 @@ async function fetchPlayerEvaluationStatusForLabel(label, team = null) {
     const existing = statusByPlayerId.get(ev.playerId);
     if (!existing || rank[status] > rank[existing]) statusByPlayerId.set(ev.playerId, status);
   });
-  return { players, statusByPlayerId };
+  return statusByPlayerId;
 }
 
 // สรุปรุ่นอายุของแต่ละทีมที่ "ยังประเมินไม่ครบ" สำหรับ assessmentPeriod ที่กำหนด — ใช้ตอนผู้ดูแลระบบกำลังจะสร้าง
 // รอบแก้ไข เพื่อให้เห็นก่อนตัดสินใจว่ายังจำเป็นต้องเปิดรอบแก้ไขจริงไหม และแจ้งเตือนเฉพาะทีมที่เกี่ยวข้องเท่านั้น
 async function computeIncompleteGroupsForLabel(label) {
-  const { players, statusByPlayerId } = await fetchPlayerEvaluationStatusForLabel(label);
+  const [players, statusByPlayerId] = await Promise.all([fetchMascPlayers(), fetchEvaluationStatusByPlayer(label)]);
   const byTeamAgeGroup = new Map();
   for (const p of players) {
     if (!p.team || !p.ageGroup) continue;
@@ -2212,143 +2224,67 @@ async function computeIncompleteGroupsForLabel(label) {
     .sort((a, b) => TEAMS.indexOf(a.team) - TEAMS.indexOf(b.team) || ageGroupNumber(a.ageGroup) - ageGroupNumber(b.ageGroup));
 }
 
-async function loadMascProgressBreakdown() {
-  const round = mascRoundsCache.find((r) => r.id === mascProgressRoundSelect.value);
-  if (!round) {
-    mascProgressTeamTabs.innerHTML = "";
-    mascProgressBody.innerHTML = "";
+function renderMascView() {
+  const { groups, players, statusByLabel } = mascView;
+  if (groups.length === 0) {
+    adminMascPeriodTiles.innerHTML = '<p class="meet-sub">ยังไม่เคยกำหนดรอบการประเมิน MASC — กด "+ เปิดรอบใหม่" เพื่อเริ่ม</p>';
+    adminMascProgress.classList.add("hidden");
+    adminMascHistory.classList.add("hidden");
     return;
   }
-  mascProgressTeamTabs.innerHTML = "";
-  mascProgressBody.innerHTML = '<p class="text-sm text-slate-400 py-4 text-center">กำลังโหลด...</p>';
+  if (!groups.some((g) => g.label === mascPeriod)) mascPeriod = defaultMascPeriod(groups);
+  const group = groups.find((g) => g.label === mascPeriod);
+  const statusByPlayerId = statusByLabel.get(group.label);
+
+  const byTeam = new Map(TEAMS.map((t) => [t, players.filter((p) => p.team === t)]).filter(([, list]) => list.length > 0));
+  if (!byTeam.has(mascTeam)) {
+    const waiting = [...byTeam].find(([, list]) => { const t = mascTally(list, statusByPlayerId); return t.done < t.total; });
+    mascTeam = (waiting ?? [...byTeam][0])?.[0] ?? null;
+  }
+
+  const listed = players.filter((p) => TEAMS.includes(p.team));
+  const tallies = new Map(groups.map((g) => [g.label, mascTally(listed, statusByLabel.get(g.label))]));
+  adminMascPeriodTiles.innerHTML = periodTilesHtml(groups, mascPeriod, tallies);
+  adminMascProgress.innerHTML = progressHtml({ byTeam, team: mascTeam, statusByPlayerId, logo: teamLogoImg, fixLabel: group.state === "ended" ? group.label : "" });
+  adminMascProgress.classList.remove("hidden");
+  adminMascHistoryTitle.textContent = `ประวัติการเปิดรอบ ${mascPeriodName(group.label)}`;
+  adminMascHistoryCount.textContent = `${group.rounds.length} ครั้ง`;
+  adminMascHistoryBody.innerHTML = historyHtml(group, todayBangkok());
+  adminMascHistory.classList.remove("hidden");
+}
+
+async function deleteMascRound(id) {
+  if (!confirm("ยืนยันลบรอบการประเมินนี้? การลบนี้ไม่แจ้งเตือนโค้ชว่ายกเลิก และไม่สามารถย้อนกลับได้")) return;
   try {
-    // หน้าทีม: ดูความคืบหน้าเฉพาะนักกีฬาของทีมที่เลือก
-    const { players, statusByPlayerId } = await fetchPlayerEvaluationStatusForLabel(round.label, teamSpace() ? myTeam : null);
-
-    const byTeam = new Map();
-    for (const p of players) {
-      if (!p.team) continue;
-      if (!byTeam.has(p.team)) byTeam.set(p.team, []);
-      byTeam.get(p.team).push(p);
-    }
-    const teamsPresent = TEAMS.filter((t) => byTeam.has(t));
-    if (teamsPresent.length === 0) {
-      mascProgressBody.innerHTML = '<p class="text-sm text-slate-400 py-4 text-center">ยังไม่มีนักกีฬาในระบบ</p>';
-      return;
-    }
-
-    function showTeam(team, btn) {
-      for (const tabBtn of mascProgressTeamTabs.children) {
-        tabBtn.classList.toggle("btn-primary", tabBtn === btn);
-        tabBtn.classList.toggle("btn-secondary", tabBtn !== btn);
-      }
-      renderMascProgressBody(byTeam.get(team) || [], statusByPlayerId);
-    }
-
-    for (const team of teamsPresent) {
-      const tabBtn = document.createElement("button");
-      tabBtn.type = "button";
-      tabBtn.className = "btn btn-secondary btn-sm";
-      tabBtn.innerHTML = `${teamLogoImg(team)}${team}`;
-      tabBtn.addEventListener("click", () => showTeam(team, tabBtn));
-      mascProgressTeamTabs.appendChild(tabBtn);
-    }
-    showTeam(teamsPresent[0], mascProgressTeamTabs.children[0]);
+    await deleteDoc(doc(db, "mascRounds", id));
+    await loadMascRounds();
   } catch (err) {
     console.error(err);
-    mascProgressBody.innerHTML = `<p class="text-sm text-red-600 py-4 text-center">โหลดไม่สำเร็จ: ${escapeHtml(err.message)}</p>`;
+    alert("ลบไม่สำเร็จ: " + err.message);
   }
 }
 
-// การ์ดแบบเปิด/ปิดได้ (details/summary) หนึ่งใบต่อหนึ่งรุ่นอายุของทีมที่เลือก — เปิดรุ่นแรกให้อัตโนมัติ
-// ที่เหลือพับไว้ก่อนกันหน้ายาวเกินไปถ้าทีมมีหลายรุ่น คลิกหัวข้อเพื่อเปิด/ปิดดูรายชื่อได้ทีละรุ่น
-function renderMascProgressBody(teamPlayers, statusByPlayerId) {
-  const ageGroups = Array.from(new Set(teamPlayers.map((p) => p.ageGroup).filter(Boolean))).sort(
-    (a, b) => ageGroupNumber(a) - ageGroupNumber(b)
-  );
-  if (ageGroups.length === 0) {
-    mascProgressBody.innerHTML = '<p class="text-sm text-slate-400 py-4 text-center">ทีมนี้ยังไม่มีนักกีฬา</p>';
+adminMascRoundsSection.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-masc-action]");
+  if (!el || !mascView) return;
+  const action = el.dataset.mascAction;
+  if (action === "delete") {
+    deleteMascRound(el.dataset.id);
     return;
   }
-  const nameChip = (p, cls) => `<span class="badge ${cls}">${escapeHtml(p.nickname || p.fullName || "-")}</span>`;
-  mascProgressBody.innerHTML = ageGroups
-    .map((ag, i) => {
-      const groupPlayers = teamPlayers
-        .filter((p) => p.ageGroup === ag)
-        .sort((a, b) => (a.nickname || a.fullName || "").localeCompare(b.nickname || b.fullName || ""));
-      const done = groupPlayers.filter((p) => statusByPlayerId.get(p.id) === "complete");
-      const partial = groupPlayers.filter((p) => statusByPlayerId.get(p.id) === "partial");
-      const notStarted = groupPlayers.filter((p) => (statusByPlayerId.get(p.id) ?? "none") === "none");
-      const total = groupPlayers.length;
-      const badgeClass = total > 0 && done.length === total ? "badge-success" : done.length > 0 ? "badge-info" : "badge-neutral";
-      const doneChips = done.map((p) => nameChip(p, "badge-success")).join("") || '<span class="masc-progress-empty">— ไม่มี —</span>';
-      const pendingChips =
-        [...partial.map((p) => nameChip(p, "badge-warning")), ...notStarted.map((p) => nameChip(p, "badge-neutral"))].join("") ||
-        '<span class="masc-progress-empty">— ไม่มี —</span>';
-      return `
-        <details class="masc-progress-group"${i === 0 ? " open" : ""}>
-          <summary>
-            <span>รุ่น ${escapeHtml(ag)}</span>
-            <span class="badge ${badgeClass}">${done.length}/${total} คน</span>
-          </summary>
-          <div class="masc-progress-columns">
-            <div>
-              <p class="masc-progress-col-title">${icon("check-circle")} ประเมินครบแล้ว (${done.length})</p>
-              <div class="masc-progress-names">${doneChips}</div>
-            </div>
-            <div>
-              <p class="masc-progress-col-title">${icon("clock")} ยังไม่ประเมิน / ยังไม่ครบ (${partial.length + notStarted.length})</p>
-              <div class="masc-progress-names">${pendingChips}</div>
-            </div>
-          </div>
-        </details>`;
-    })
-    .join("");
-}
-
-function renderMascRoundList(rounds) {
-  if (rounds.length === 0) {
-    adminMascRoundListBody.innerHTML =
-      '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">ยังไม่เคยกำหนดรอบการประเมิน</td></tr>';
+  if (action === "fix") {
+    const group = mascView.groups.find((g) => g.label === mascPeriod);
+    if (group) enterMascCorrectionMode(group.latest);
     return;
   }
-  adminMascRoundListBody.innerHTML = rounds
-    .map((r) => {
-      const status = mascRoundStatus(r);
-      const isEnded = status.label === "สิ้นสุดแล้ว";
-      return `
-        <tr>
-          <td class="emphasis">${escapeHtml(mascPeriodName(r.label) ?? "-")}${r.isCorrectionRound ? ' <span class="badge badge-warning">รอบแก้ไข</span>' : ""}</td>
-          <td>${escapeHtml(r.startDate ?? "-")}</td>
-          <td>${escapeHtml(r.endDate ?? "-")}</td>
-          <td><span class="badge ${status.className}">${status.label}</span></td>
-          <td class="whitespace-nowrap">
-            ${isEnded ? `<button type="button" class="btn btn-secondary btn-sm" data-masc-round-fix="${r.id}">สร้างรอบแก้ไข</button>` : ""}
-            <button type="button" class="btn btn-ghost-danger btn-sm" data-masc-round-delete="${r.id}">ลบ</button>
-          </td>
-        </tr>`;
-    })
-    .join("");
-  applyDataLabels(adminMascRoundListBody);
-  adminMascRoundListBody.querySelectorAll("[data-masc-round-fix]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const round = rounds.find((r) => r.id === btn.dataset.mascRoundFix);
-      if (round) enterMascCorrectionMode(round);
-    });
-  });
-  adminMascRoundListBody.querySelectorAll("[data-masc-round-delete]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      if (!confirm("ยืนยันลบรอบการประเมินนี้? การลบนี้ไม่แจ้งเตือนโค้ชว่ายกเลิก และไม่สามารถย้อนกลับได้")) return;
-      try {
-        await deleteDoc(doc(db, "mascRounds", btn.dataset.mascRoundDelete));
-        await loadMascRounds();
-      } catch (err) {
-        console.error(err);
-        alert("ลบไม่สำเร็จ: " + err.message);
-      }
-    });
-  });
-}
+  if (action === "period") {
+    mascPeriod = el.dataset.label;
+    mascTeam = null;
+  } else if (action === "team") {
+    mascTeam = el.dataset.team;
+  }
+  renderMascView();
+});
 
 adminMascRoundStartBtn.addEventListener("click", async () => {
   const label = adminMascRoundPeriodSelect.value;

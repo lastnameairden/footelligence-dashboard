@@ -237,52 +237,22 @@ table.pro-table td.emphasis { font-weight: 600; color: var(--text-1); }
 .badge-neutral { background: var(--surface-2); color: var(--text-2); }
 .badge-danger { background: var(--danger-bg); color: var(--danger); }
 
-/* ---------- ความคืบหน้าการประเมิน MASC รายรุ่น (การ์ดเปิด/ปิดได้ ทีละรุ่นอายุ) ---------- */
-.masc-progress-group {
-  border: 1px solid var(--border);
-  border-radius: 0.9rem;
-  overflow: hidden;
-  background: var(--surface);
-}
-.masc-progress-group + .masc-progress-group { margin-top: 0.6rem; }
-.masc-progress-group summary {
-  list-style: none;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.85rem 1.1rem;
-  font-weight: 600;
-  color: var(--text-1);
-}
-.masc-progress-group summary::-webkit-details-marker { display: none; }
-.masc-progress-group summary::after {
-  content: "▾";
-  color: var(--text-3);
-  font-size: 0.75rem;
-  transition: transform 0.15s;
-}
-.masc-progress-group[open] summary::after { transform: rotate(180deg); }
-.masc-progress-group summary:hover { background: var(--surface-2); }
-.masc-progress-columns {
-  padding: 0 1.1rem 1.1rem;
-  border-top: 1px solid var(--surface-2);
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.5rem 1.25rem;
-}
-.masc-progress-col-title {
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--text-2);
-  margin: 0.85rem 0 0.5rem;
-}
+/* ---------- รอบการประเมิน MASC (แอดมิน): ใช้ปุ่มช่วง/แท็บทีมชุดเดียวกับหน้านัดประชุม (.meet-*) ---------- */
+.masc-tile-badges { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.masc-age + .masc-age { border-top: 1px solid var(--surface-2); }
+.masc-age summary { display: grid; grid-template-columns: 4rem minmax(0, 1fr) auto 1rem; align-items: center; gap: 0.75rem; padding: 0.65rem 0; cursor: pointer; list-style: none; }
+.masc-age summary::-webkit-details-marker { display: none; }
+.masc-age summary::after { content: "▾"; color: var(--text-2); }
+.masc-age[open] summary::after { content: "▴"; }
+.masc-age-name { font-weight: 600; color: var(--text-1); }
+.masc-age-bar { width: 100%; height: 0.55rem; border: 0; border-radius: 999px; overflow: hidden; appearance: none; background: var(--surface-2); }
+.masc-age-bar::-webkit-progress-bar { background: var(--surface-2); }
+.masc-age-bar::-webkit-progress-value { background: var(--accent); }
+.masc-age-bar::-moz-progress-bar { background: var(--accent); }
+.masc-age-body { display: flex; flex-direction: column; gap: 0.4rem; padding: 0 0 0.75rem; }
+.masc-history-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; padding: 0.4rem 0; border-top: 1px solid var(--surface-2); }
+.masc-history-row button { margin-left: auto; }
 .masc-progress-names { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.masc-progress-empty { font-size: 0.8125rem; color: var(--text-3); }
-@media (max-width: 640px) {
-  .masc-progress-columns { grid-template-columns: 1fr; }
-}
 
 /* ---------- Inputs ---------- */
 .field-label { display: block; font-size: 0.8125rem; font-weight: 500; color: var(--text-2); margin-bottom: 0.35rem; }
@@ -1193,7 +1163,7 @@ body.central-space #header-switch-team-btn, body.central-space #header-logout-bt
 body.central-space #header-logout-btn { border-color: transparent; color: #b91c1c; }
 body.central-space [data-admin-back], body.central-space [data-library-back] { display: none !important; }
 @media (min-width: 768px) {
-  body.central-space #admin-masc-round-create-card { max-width: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+  body.central-space #admin-masc-round-create-card:not(.hidden) { max-width: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
   body.central-space #admin-masc-round-create-card > * { grid-column: 1 / -1; margin-top: 0; }
   body.central-space #admin-masc-round-create-card > div:has(> #admin-masc-round-period-select) { grid-column: span 1; }
   body.central-space #admin-masc-round-create-card > .grid { grid-column: span 2; }

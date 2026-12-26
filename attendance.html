@@ -39,6 +39,7 @@
   <link rel="modulepreload" href="./js/attendance-save.js" />
   <link rel="modulepreload" href="./js/team-theme.js" />
   <link rel="modulepreload" href="./js/masc-period.js" />
+  <link rel="modulepreload" href="./js/masc-rounds-view.js" />
   <link rel="modulepreload" href="./js/registration.js" />
   <link rel="modulepreload" href="./js/match-day-ui.js" />
   <link rel="modulepreload" href="./js/match-lineup.js" />
@@ -94,7 +95,7 @@
   <link rel="modulepreload" href="./js/perf-math.js" />
   <link rel="modulepreload" href="./js/injury-attendance.js" />
   <link rel="modulepreload" href="./js/screen-route.js" />
-  <!-- modulepreload:end -->
+  <!-- modulepreload:end -->
   <!-- Tailwind สร้างเป็นไฟล์ static (ดูวิธีสร้างที่ tailwind.config.js) — ต้องอยู่ท้ายสุดของ <head> (หลังทั้ง styles.css และ <style> ในหน้า)
        เพื่อให้ cascade เหมือนตอนใช้ CDN ซึ่งฉีด <style> ต่อท้ายสุดของ head เสมอ (utility เช่น px-0 ต้องทับ .btn ได้) -->
   <link rel="stylesheet" href="./css/tailwind.css" />
@@ -1064,7 +1065,7 @@
     </section>
 
     <!-- กำหนดรอบการประเมิน MASC (ช่วงวันที่ + แจ้งเตือนโค้ชทุกทีม) -->
-    <section id="admin-masc-rounds-section" class="hidden space-y-6">
+    <section id="admin-masc-rounds-section" class="hidden space-y-4">
       <button data-admin-back class="btn btn-ghost px-0">← กลับหน้า Dashboard</button>
       <div class="page-heading">
         <div class="icon-badge icon-badge-lg"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-0.15em;flex-shrink:0" aria-hidden="true" ><path d="M7 3c0 4 10 4 10 8s-10 4-10 8"/><path d="M17 3c0 4-10 4-10 8s10 4 10 8"/><path d="M8 7h8M8 12h8M8 17h8"/></svg></div>
@@ -1073,7 +1074,14 @@
           <p>ตั้งช่วงวันที่ให้โค้ชดำเนินการประเมิน MASC — เริ่มรอบแล้วระบบจะแจ้งเตือนไปยังทุกทีมโดยอัตโนมัติ</p>
         </div>
       </div>
-      <div id="admin-masc-round-create-card" class="card card-pad space-y-3 max-w-md">
+      <div class="meet-bar">
+        <span id="admin-masc-season-label" class="font-semibold text-slate-900"></span>
+        <p id="admin-masc-list-status" class="text-sm text-red-600"></p>
+        <span class="meet-bar-actions">
+          <button type="button" id="admin-masc-round-new-btn" class="btn btn-secondary btn-sm" aria-expanded="false" aria-controls="admin-masc-round-create-card">+ เปิดรอบใหม่</button>
+        </span>
+      </div>
+      <div id="admin-masc-round-create-card" class="hidden card card-pad space-y-3 max-w-md">
         <!-- โหมด "สร้างรอบแก้ไข" — ล็อกช่วงที่ไว้กับรอบเดิมที่เลือกจากตารางประวัติด้านล่าง พร้อมสรุปว่ารุ่นไหนของทีม
              ไหนยังประเมินไม่ครบ ให้ผู้ดูแลระบบตัดสินใจก่อนกำหนดวันที่ใหม่ (ซ่อนไว้ปกติ แสดงเมื่อกด "สร้างรอบแก้ไข") -->
         <div id="admin-masc-round-correction-note" class="hidden card card-warning card-pad text-sm space-y-2">
@@ -1104,42 +1112,13 @@
         <button id="admin-masc-round-start-btn" class="btn btn-primary btn-block">เริ่มรอบประเมิน (แจ้งเตือนทุกทีม)</button>
         <p id="admin-masc-round-status" class="text-sm text-red-600 w-full"></p>
       </div>
-      <div>
-        <h2 class="section-title mb-3"><span class="icon-badge"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-0.15em;flex-shrink:0" aria-hidden="true" ><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1"/><path d="M9 11h6M9 15h6M9 19h3"/></svg></span> ประวัติรอบการประเมิน</h2>
-        <div class="card table-wrap">
-          <table class="pro-table">
-            <thead>
-              <tr>
-                <th>ช่วงประเมิน</th>
-                <th>วันที่เริ่ม</th>
-                <th>วันที่สิ้นสุด</th>
-                <th>สถานะ</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody id="admin-masc-round-list-body">
-              <tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">กำลังโหลด...</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- ความคืบหน้าการประเมินแยกทีม/รุ่น — ดูได้ทีละทีม แต่ละรุ่นคลิกเปิด/ปิดดูรายชื่อได้ -->
-      <div>
-        <h2 class="section-title mb-3"><span class="icon-badge"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-0.15em;flex-shrink:0" aria-hidden="true" ><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.3 2.3L16 10"/></svg></span> ความคืบหน้าการประเมินรายทีม</h2>
-        <div class="card card-pad space-y-3">
-          <div class="max-w-sm">
-            <label class="field-label">ดูความคืบหน้าของรอบ</label>
-            <select id="masc-progress-round-select" class="field-input w-full">
-              <option value="">— ยังไม่มีรอบ —</option>
-            </select>
-          </div>
-          <div id="masc-progress-team-tabs" class="flex flex-wrap gap-2"></div>
-          <div id="masc-progress-body" class="space-y-2">
-            <p class="text-sm text-slate-400 py-2">เลือกรอบด้านบนเพื่อดูความคืบหน้า</p>
-          </div>
-        </div>
-      </div>
+      <!-- เลือกช่วงประเมิน → ความคืบหน้ารายทีม/รุ่น → ประวัติการเปิดรอบ (HTML สร้างที่ js/masc-rounds-view.js) -->
+      <div id="admin-masc-period-tiles" class="meet-weeks"></div>
+      <div id="admin-masc-progress" class="hidden card card-pad space-y-3"></div>
+      <details id="admin-masc-history" class="hidden card meet-fold">
+        <summary><span id="admin-masc-history-title" class="meet-fold-title"></span> <span id="admin-masc-history-count" class="meet-sub"></span></summary>
+        <div id="admin-masc-history-body" class="meet-fold-body"></div>
+      </details>
     </section>
 
     <!-- Injury/Sick (เมนู 8): หน้าเลือก Recording / Results -->
