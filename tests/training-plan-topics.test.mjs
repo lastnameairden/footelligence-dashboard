@@ -45,3 +45,8 @@ test("แก้แผนเก่า: หัวข้อเดิมไม่ห
   const other = mainPartChoices({ ageGroups: ["U16"], trainingType: "Player", saved });
   assert.ok(!values(other).includes("Passing"));
 });
+
+test("รุ่น U6-U8 ใช้หัวข้อของแผนกลาง", () => {
+  assert.equal(bracketForAgeGroups(["U8", "U9"]), "U6-8");
+  assert.deepEqual(values(mainPartChoices({ ageGroups: ["U7"], trainingType: "Player" })), MAIN_PART_BY_BRACKET["U6-8"]);
+});

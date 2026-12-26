@@ -151,6 +151,36 @@ await expect(G4, "staff(view) reads entries", true, () => uses("staffView").get(
 for (const uid of ["execK", "staffMeet", "pending", "stranger", "nobody"]) await expect(G4, `${uid} reads entries`, false, () => uses(uid).get());
 await expect(G4, "coach cannot read other teams' plans", false, () => db("coachK").collection("trainingPlans").where("team", "==", T).get());
 
+// ---------- คลังแผนกลาง (trainingLibrary) และวันเริ่มรอบ (curriculumSettings) ----------
+const G5 = "training library";
+const libDoc = (uid) => db(uid).doc("trainingLibrary/U9-12_w1");
+const settings = (uid) => db(uid).doc("curriculumSettings/phases");
+await expect(G5, "admin publishes a week", true, () => libDoc("admin").set({ bracket: "U9-12", week: 1 }));
+await expect(G5, "admin replaces a week", true, () => libDoc("admin").set({ bracket: "U9-12", week: 1, topic: "Passing" }));
+await expect(G5, "admin sets round dates", true, () => settings("admin").set({ starts: { 1: "2027-05-17" } }));
+for (const uid of ["coachK", "execK", "staffView", "staffNone"]) {
+  await expect(G5, `${uid} lists the library`, true, () => db(uid).collection("trainingLibrary").get());
+  await expect(G5, `${uid} reads round dates`, true, () => settings(uid).get());
+  await expect(G5, `${uid} writes the library`, false, () => libDoc(uid).set({ topic: "x" }));
+  await expect(G5, `${uid} writes round dates`, false, () => settings(uid).set({ starts: {} }));
+}
+for (const uid of ["pending", "stranger", "nobody"]) {
+  await expect(G5, `${uid} lists the library`, false, () => db(uid).collection("trainingLibrary").get());
+  await expect(G5, `${uid} reads round dates`, false, () => settings(uid).get());
+}
+const libFile = "trainingLibrary/U9-12_w1/1/plan.pdf";
+const libPut = (uid, p) => () => upload(uid, p);
+await expect(G5, "admin uploads a library file", true, libPut("admin", libFile));
+await expect(G5, "coach opens a library file", true, () => bucket("coachK").ref(libFile).getDownloadURL());
+await expect(G5, "coach overwrites a library file", false, libPut("coachK", libFile));
+await expect(G5, "admin overwrites a library file (new path each time instead)", false, libPut("admin", libFile));
+await expect(G5, "coach deletes a library file", false, () => bucket("coachK").ref(libFile).delete());
+await expect(G5, "nobody opens a library file", false, () => bucket("nobody").ref(libFile).getDownloadURL());
+await expect(G5, "nobody uploads a library file", false, libPut("nobody", "trainingLibrary/x/y.pdf"));
+await expect(G5, "coach lists library files", false, () => bucket("coachK").ref("trainingLibrary/U9-12_w1/1").listAll());
+await expect("known gap", "coach uploads a new file into the library folder (not shown: the list comes from Firestore)", true, libPut("coachK", "trainingLibrary/x/new.pdf"));
+await expect(G5, "admin removes a week", true, () => libDoc("admin").delete());
+
 await env.cleanup();
 
 const failed = results.filter((r) => !r.ok);

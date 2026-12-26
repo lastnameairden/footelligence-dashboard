@@ -48,7 +48,7 @@ service firebase.storage {
     // หรือโดยบัญชีอื่น เพราะชั้นนี้ยังแยกบทบาทไม่ได้) รายการที่โค้ชเห็นมาจาก Firestore ซึ่งแอดมินเท่านั้นเขียนได้
     match /trainingLibrary/{allPaths=**} {
       allow get: if isSignedInCoach();
-      allow create: if isSignedInCoach() && request.resource.size < 10 * 1024 * 1024;
+      allow create: if isSignedInCoach() && resource == null && request.resource.size < 10 * 1024 * 1024;
       allow update, delete: if false;
     }
 
