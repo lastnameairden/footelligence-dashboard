@@ -83,34 +83,65 @@ export function validateWindowForm({ team, startMonth, endMonth, openDate, close
 }
 
 const STATE_BADGE = {
-  open: ["badge-success", "กำลังเปิด"],
-  upcoming: ["badge-warning", "ยังไม่ถึงวันเปิด"],
-  closed: ["badge-neutral", "ปิดแล้ว"]
+  open: ["badge badge-success", "กำลังเปิด"],
+  upcoming: ["badge badge-warning", "ยังไม่ถึงวันเปิด"],
+  closed: ["badge badge-neutral", "ปิดแล้ว"]
 };
 
-// ตารางฝั่งแอดมิน — ปุ่ม data-window-close / data-window-reopen / data-window-delete
-export function windowsTableHtml(windows, todayStr, { readOnly = () => false } = {}) {
-  if (windows.length === 0) return '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">ยังไม่เคยเปิดสมุดพกให้โค้ช</td></tr>';
-  return [...windows]
-    .sort((a, b) => String(b.openDate).localeCompare(String(a.openDate)))
-    .map((w) => {
-      const state = windowState(w, todayStr);
-      const [cls, text] = STATE_BADGE[state];
-      const manual = w.status === "closed";
-      const id = escapeHtml(w.id);
-      const toggle =
-        state !== "closed" || (manual && todayStr <= w.closeDate)
-          ? manual
-            ? `<button type="button" class="btn btn-secondary btn-sm" data-window-reopen="${id}">เปิดอีกครั้ง</button>`
-            : `<button type="button" class="btn btn-secondary btn-sm" data-window-close="${id}">ปิดเลย</button>`
-          : "";
-      return `<tr>
-        <td class="emphasis">${w.team === ALL_TEAMS ? "ทุกทีม" : escapeHtml(w.team)}</td>
-        <td>${escapeHtml(windowLabel(w))}</td>
-        <td>${escapeHtml(dateLabel(w.openDate))} – ${escapeHtml(dateLabel(w.closeDate))}</td>
-        <td><span class="badge ${cls}">${manual && state === "closed" ? "ปิดโดยแอดมิน" : text}</span></td>
-        <td class="whitespace-nowrap">${readOnly(w) ? '<span class="text-xs text-slate-500">ตั้งค่าส่วนกลาง</span>' : `${toggle} <button type="button" class="btn btn-danger-soft btn-sm" data-window-delete="${id}">ลบ</button>`}</td>
-      </tr>`;
+// การ์ดรายโรงเรียน: ตอนนี้โค้ชเปิดดูสมุดพกได้ไหม ช่วงไหน เหลือกี่วัน
+export function teamTilesHtml(windows, teams, selected, todayStr) {
+  return teams
+    .map((team) => {
+      const open = openWindowsFor(windows, team, todayStr);
+      const next = nextWindowFor(windows, team, todayStr);
+      let detail = "ไม่มีช่วงที่เปิด";
+      let badge = '<span class="badge badge-neutral">ปิดอยู่</span>';
+      if (open.length > 0) {
+        const left = daysLeft(open[0], todayStr);
+        detail = windowLabel(open[0]) + (open.length > 1 ? ` และอีก ${open.length - 1} ช่วง` : "");
+        badge = `<span class="badge badge-success">เปิดอยู่ · ${left === 0 ? "วันสุดท้าย" : `เหลือ ${left} วัน`}</span>`;
+      } else if (next) {
+        detail = `${windowLabel(next)} · เปิด ${dateLabel(next.openDate)}`;
+        badge = '<span class="badge badge-warning">รอเปิด</span>';
+      }
+      const tileClass = team === selected ? "meet-week is-on" : "meet-week";
+      return `<button type="button" class="${tileClass}" data-window-action="team" data-team="${escapeHtml(team)}" aria-pressed="${team === selected}">
+          <span class="meet-week-date">${escapeHtml(team)}</span>
+          <span class="meet-sub">${escapeHtml(detail)}</span>
+          ${badge}
+        </button>`;
     })
     .join("");
+}
+
+function windowRowHtml(w, todayStr, readOnly) {
+  const state = windowState(w, todayStr);
+  const [badgeClass, text] = STATE_BADGE[state];
+  const manual = w.status === "closed";
+  const id = escapeHtml(w.id);
+  let toggle = "";
+  if (state !== "closed" || (manual && todayStr <= w.closeDate)) {
+    toggle = manual
+      ? `<button type="button" class="btn btn-secondary btn-sm" data-window-action="reopen" data-id="${id}">เปิดอีกครั้ง</button>`
+      : `<button type="button" class="btn btn-secondary btn-sm" data-window-action="close" data-id="${id}">ปิดเลย</button>`;
+  }
+  const actions = readOnly
+    ? '<span class="meet-sub">ตั้งค่าส่วนกลาง</span>'
+    : `${toggle}<button type="button" class="btn btn-ghost-danger btn-sm" data-window-action="delete" data-id="${id}" aria-label="ลบช่วง ${escapeHtml(windowLabel(w))}">ลบ</button>`;
+  return `<div class="window-row">
+      <div>
+        <p class="meet-school">สมุดพก ${escapeHtml(windowLabel(w))} ${w.team === ALL_TEAMS ? '<span class="badge badge-neutral">ทุกทีม</span>' : ""} <span class="${badgeClass}">${manual && state === "closed" ? "ปิดโดยแอดมิน" : text}</span></p>
+        <p class="meet-sub">โค้ชเปิดดูได้ ${escapeHtml(dateLabel(w.openDate))} – ${escapeHtml(dateLabel(w.closeDate))}</p>
+      </div>
+      <span class="fitness-round-actions">${actions}</span>
+    </div>`;
+}
+
+// ช่วงของโรงเรียนหนึ่ง (รวมช่วงของ "ทุกทีม") ใหม่สุดอยู่ก่อน — current = เปิด/รอเปิด/สั่งปิดเองที่ยังเปิดอีกครั้งได้ · past = ที่เหลือ
+export function teamWindowsHtml(windows, team, todayStr, { readOnly = () => false } = {}) {
+  const list = windows.filter((w) => windowAppliesTo(w, team)).sort((a, b) => String(b.openDate).localeCompare(String(a.openDate)));
+  const isCurrent = (w) => windowState(w, todayStr) !== "closed" || (w.status === "closed" && todayStr <= w.closeDate);
+  const rows = (items) => items.map((w) => windowRowHtml(w, todayStr, readOnly(w))).join("");
+  const past = list.filter((w) => !isCurrent(w));
+  return { current: rows(list.filter(isCurrent)), past: rows(past), pastCount: past.length };
 }

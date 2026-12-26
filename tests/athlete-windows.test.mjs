@@ -11,7 +11,8 @@ import {
   validateWindowForm,
   windowLabel,
   windowState,
-  windowsTableHtml
+  teamTilesHtml,
+  teamWindowsHtml
 } from "../js/athlete-windows.js";
 
 const W = (o) => ({ id: "w", team: ALL_TEAMS, startMonth: "2026-08", endMonth: "2026-10", openDate: "2026-11-01", closeDate: "2026-11-14", status: "open", ...o });
@@ -80,33 +81,45 @@ test("validateWindowForm: required fields, order of months and dates, past close
   assert.equal(validateWindowForm(ok, [W({ team: "THAWEE SC" })], "2026-10-20"), null, "different team scope");
 });
 
-test("windowsTableHtml: newest first, labels, status badges, actions, escaped team", () => {
-  const html = windowsTableHtml(
-    [W({ id: "old", openDate: "2026-08-01", closeDate: "2026-08-14", startMonth: "2026-05", endMonth: "2026-07" }), W({ id: "new" }), W({ id: "x", team: "<b>t</b>", status: "closed" })],
-    "2026-11-05"
-  );
-  assert.ok(html.indexOf("data-window-delete=\"new\"") < html.indexOf("data-window-delete=\"old\""));
-  assert.match(html, /ทุกทีม/);
-  assert.match(html, /ส\.ค\.–ต\.ค\. 2026/);
-  assert.match(html, /1 พ\.ย\. 2026 – 14 พ\.ย\. 2026/);
-  assert.match(html, /badge-success[^>]*>กำลังเปิด/);
-  assert.match(html, /ปิดแล้ว/);
-  assert.match(html, /data-window-close="new"/);
-  assert.match(html, /data-window-reopen="x"/);
-  assert.ok(!html.includes("data-window-close=\"old\"") && !html.includes("data-window-reopen=\"old\""), "an expired window has no toggle");
-  assert.ok(!html.includes("<b>t</b>"));
-  assert.match(windowsTableHtml([], "2026-11-05"), /ยังไม่เคยเปิด/);
+test("teamWindowsHtml: newest first, labels, status badges, actions, escaped text; past windows are separate", () => {
+  const rows = [
+    { id: "old", team: "ALL", startMonth: "2026-05", endMonth: "2026-07", openDate: "2026-08-01", closeDate: "2026-08-10", status: "open" },
+    { id: "now", team: "THAWEE SC", startMonth: "2026-08", endMonth: "2026-10", openDate: "2026-11-01", closeDate: "2026-11-15", status: "open" },
+    { id: "shut", team: "ALL", startMonth: "2026-09", endMonth: "2026-10", openDate: "2026-11-02", closeDate: "2026-11-20", status: "closed" },
+    { id: "<x>", team: "THAWEE SC", startMonth: "2026-11", endMonth: "2026-11", openDate: "2026-12-01", closeDate: "2026-12-05", status: "open" },
+    { id: "other", team: "THAMMASATHIT", startMonth: "2026-08", endMonth: "2026-10", openDate: "2026-11-01", closeDate: "2026-11-15", status: "open" }
+  ];
+  const out = teamWindowsHtml(rows, "THAWEE SC", "2026-11-05");
+  const ids = (html) => [...html.matchAll(/data-window-action="delete" data-id="([^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual(ids(out.current), ["&lt;x&gt;", "shut", "now"]);
+  assert.deepEqual(ids(out.past), ["old"]);
+  assert.equal(out.pastCount, 1);
+  assert.match(out.current, /data-window-action="close" data-id="now"/);
+  assert.match(out.current, /data-window-action="reopen" data-id="shut"/);
+  assert.match(out.current, /ปิดโดยแอดมิน/);
+  assert.match(out.current, /ยังไม่ถึงวันเปิด/);
+  assert.doesNotMatch(out.past, /data-window-action="(close|reopen)"/);
 });
 
-test("windowsTableHtml: read-only rows (central settings viewed from one team) have no close/delete buttons", () => {
+test("teamWindowsHtml: read-only rows (central settings viewed from one team) have no close/delete buttons", () => {
   const rows = [
-    { id: "a", team: "ทุกทีม", startMonth: "2026-08", endMonth: "2026-10", openDate: "2026-10-01", closeDate: "2026-10-31", status: "open" },
-    { id: "b", team: "THAWEE SC", startMonth: "2026-08", endMonth: "2026-10", openDate: "2026-10-01", closeDate: "2026-10-31", status: "open" }
+    { id: "a", team: "ALL", startMonth: "2026-08", endMonth: "2026-10", openDate: "2026-10-01", closeDate: "2026-10-30", status: "open" },
+    { id: "b", team: "THAWEE SC", startMonth: "2026-08", endMonth: "2026-10", openDate: "2026-10-01", closeDate: "2026-10-30", status: "open" }
   ];
-  const html = windowsTableHtml(rows, "2026-10-10", { readOnly: (w) => w.team !== "THAWEE SC" });
-  assert.equal(html.includes('data-window-delete="a"'), false);
-  assert.equal(html.includes('data-window-close="a"'), false);
-  assert.ok(html.includes("ตั้งค่าส่วนกลาง"));
-  assert.ok(html.includes('data-window-delete="b"') && html.includes('data-window-close="b"'));
-  assert.ok(windowsTableHtml(rows, "2026-10-10").includes('data-window-delete="a"'), "default stays editable");
+  const { current } = teamWindowsHtml(rows, "THAWEE SC", "2026-10-10", { readOnly: (w) => w.team !== "THAWEE SC" });
+  assert.match(current, /ตั้งค่าส่วนกลาง/);
+  assert.ok(!current.includes('data-id="a"'));
+  assert.ok(current.includes('data-window-action="delete" data-id="b"'));
+});
+
+test("teamTilesHtml: each school shows open (days left), waiting or closed", () => {
+  const rows = [
+    { id: "a", team: "THAWEE SC", startMonth: "2026-08", endMonth: "2026-10", openDate: "2026-11-01", closeDate: "2026-11-05", status: "open" },
+    { id: "b", team: "THAMMASATHIT", startMonth: "2026-08", endMonth: "2026-10", openDate: "2026-11-09", closeDate: "2026-11-15", status: "open" }
+  ];
+  const html = teamTilesHtml(rows, ["THAWEE SC", "THAMMASATHIT", "KHAMPHEE FOOTBALL"], "THAWEE SC", "2026-11-05");
+  assert.match(html, /เปิดอยู่ · วันสุดท้าย/);
+  assert.match(html, /รอเปิด/);
+  assert.match(html, /ปิดอยู่/);
+  assert.equal(html.match(/is-on/g).length, 1);
 });

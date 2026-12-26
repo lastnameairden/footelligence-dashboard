@@ -2,7 +2,7 @@
 import { addDoc, collection, deleteDoc, doc, getDocs, limit, orderBy, query, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { db } from "./firebase-init.js";
 import { escapeHtml } from "./ui-utils.js";
-import { announcementCardHtml, sortAnnouncements, validateAnnouncement } from "./staff-announcements.js";
+import { announcementFoldHtml, sortAnnouncements, validateAnnouncement } from "./staff-announcements.js";
 
 const el = (id) => document.getElementById(id);
 let list = [];
@@ -14,30 +14,50 @@ function setStatus(text, isError = false) {
   el("announce-status").className = isError ? "text-sm text-red-600" : "text-sm text-slate-500";
 }
 
+let openIds = null; // ประกาศที่กางอยู่ (null = ยังไม่เคยวาด → กางอันล่าสุด)
+let loaded = false; // โหลดซ้ำ (หลังประกาศ/ลบ) คงรายการเดิมไว้ หน้าจะได้ไม่เด้ง
+
 function renderList() {
+  el("announce-count").textContent = list.length ? `ประกาศทั้งหมด ${list.length} รายการ` : "";
   if (list.length === 0) {
     el("announce-list").innerHTML = '<p class="text-sm text-slate-400">ยังไม่มีประกาศ</p>';
     return;
   }
-  el("announce-list").innerHTML = list
-    .map((a) => `<div class="space-y-1">${announcementCardHtml(a)}<button type="button" class="btn btn-ghost-danger btn-sm" data-announce-delete="${escapeHtml(a.id)}">ลบประกาศนี้</button></div>`)
-    .join("");
+  if (!openIds) openIds = new Set([list[0].id]);
+  el("announce-list").innerHTML = list.map((a) => announcementFoldHtml(a, { open: openIds.has(a.id) })).join("");
 }
 
 async function load() {
-  el("announce-list").innerHTML = '<p class="text-sm text-slate-400">กำลังโหลด...</p>';
   try {
     const snap = await getDocs(query(collection(db, "staffAnnouncements"), orderBy("createdAt", "desc"), limit(50)));
     list = sortAnnouncements(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    loaded = true;
     renderList();
   } catch (err) {
     console.error(err);
-    el("announce-list").innerHTML = `<p class="text-sm text-red-600">โหลดประกาศไม่สำเร็จ: ${escapeHtml(err.message)}</p>`;
+    const message = `โหลดประกาศไม่สำเร็จ: ${err.message}`;
+    if (loaded) setStatus(message, true);
+    else el("announce-list").innerHTML = `<p class="text-sm text-red-600">${escapeHtml(message)}</p>`;
   }
+}
+
+function showForm(show) {
+  el("announce-form").classList.toggle("hidden", !show);
+  el("announce-new").setAttribute("aria-expanded", String(show));
+  el("announce-new").textContent = show ? "ปิดฟอร์ม" : "+ เขียนประกาศ";
 }
 
 function init() {
   initialized = true;
+  el("announce-new").addEventListener("click", () => {
+    setStatus("");
+    showForm(el("announce-form").classList.contains("hidden"));
+  });
+  // จำว่าอันไหนกางอยู่ (toggle ไม่ bubble จึงรับแบบ capture)
+  el("announce-list").addEventListener("toggle", (e) => {
+    const id = e.target.dataset?.announce;
+    if (id && openIds) openIds[e.target.open ? "add" : "delete"](id);
+  }, true);
   el("announce-submit").addEventListener("click", async () => {
     const { value, error } = validateAnnouncement({ title: el("announce-title").value, message: el("announce-message").value });
     if (error) return setStatus(error, true);
@@ -48,6 +68,7 @@ function init() {
       el("announce-title").value = "";
       el("announce-message").value = "";
       setStatus("ประกาศแล้ว — ทีมหลังบ้านเห็นที่ Home ของหน้าทีม");
+      openIds = null; // กางประกาศใหม่ให้ตรวจดู
       await load();
     } catch (err) {
       console.error(err);
@@ -76,5 +97,10 @@ export function openAdminAnnouncements(opts = {}) {
   if (opts.authorName) authorName = opts.authorName;
   if (!initialized) init();
   setStatus("");
+  showForm(false);
+  openIds = null;
+  loaded = false;
+  el("announce-count").textContent = "";
+  el("announce-list").innerHTML = '<p class="text-sm text-slate-400">กำลังโหลด...</p>';
   return load();
 }

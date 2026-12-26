@@ -83,8 +83,9 @@ import { openFitnessEntry } from "./fitness-entry-ui.js";
 import { parseParentHeights } from "./fitness-calc.js";
 import { applyTeamTheme } from "./team-theme.js";
 import { mascPeriodName, MASC_SEASON_YEAR } from "./masc-period.js";
+import { approvalCardHtml, roleBadgeHtml } from "./approvals-view.js";
 import { groupRoundsByPeriod, defaultMascPeriod, mascTally, periodTilesHtml, progressHtml, historyHtml } from "./masc-rounds-view.js";
-import { normalizeEmail, registrationProblem, buildPendingProfile, requestSentLabel, sentTime, isEmailInUse, isWrongCredential, WRONG_PASSWORD_FOR_EXISTING_EMAIL } from "./registration.js";
+import { normalizeEmail, registrationProblem, buildPendingProfile, sentTime, isEmailInUse, isWrongCredential, WRONG_PASSWORD_FOR_EXISTING_EMAIL } from "./registration.js";
 import { initMatchDay, openMatchDay } from "./match-day-ui.js";
 import { buildAttendanceGrid, gridHtml, legendHtml } from "./attendance-grid.js";
 import { initMatchData, showMatchForm, showMatchHistory } from "./match-data-ui.js";
@@ -353,7 +354,10 @@ const adminPlayerAuditSection = document.getElementById("admin-player-audit-sect
 const playerAuditStatus = document.getElementById("player-audit-status");
 const playerAuditBody = document.getElementById("player-audit-body");
 const adminBackButtons = document.querySelectorAll("[data-admin-back]");
-const pendingApprovalsBody = document.getElementById("pending-approvals-body");
+const approvalsSection = document.getElementById("admin-approvals-section");
+const approvalsList = document.getElementById("pending-approvals-list");
+const approvalsCount = document.getElementById("pending-approvals-count");
+const approvalsStatus = document.getElementById("pending-approvals-status");
 const adminTeamSelect = document.getElementById("admin-team-select");
 const adminSelectTeamBtn = document.getElementById("admin-select-team-btn");
 const adminSelectTeamExecutiveBtn = document.getElementById("admin-select-team-executive-btn");
@@ -1779,6 +1783,10 @@ function openAdminProgressSection() {
 function openAdminApprovalsSection() {
   hideAllScreens();
   adminApprovalsSection.classList.remove("hidden");
+  approvalChoices.clear();
+  setApprovalsStatus("");
+  approvalsCount.textContent = "";
+  approvalsList.innerHTML = '<p class="meet-sub">กำลังโหลด...</p>';
   loadPendingApprovals();
 }
 
@@ -2460,149 +2468,95 @@ for (const btn of backButtons) {
 }
 
 // ---------- ผู้ดูแลระบบ: อนุมัติ/ปฏิเสธคำขอลงทะเบียน ----------
-function roleLabel(role) {
-  if (role === "admin") return '<span class="badge badge-info">ผู้ดูแลระบบ</span>';
-  if (role === "executive") return '<span class="badge badge-neutral">ผู้บริหารทีม</span>';
-  if (role === "staff") return '<span class="badge badge-warning">ทีมหลังบ้าน</span>';
-  return '<span class="badge badge-success">โค้ช</span>';
+let pendingRequests = [];
+const approvalChoices = new Map(); // id → { team, perms } ที่เลือกค้างไว้ (คงไว้ตอนวาดใหม่)
+const choiceOf = (id) => {
+  if (!approvalChoices.has(id)) approvalChoices.set(id, { team: "", perms: new Set() });
+  return approvalChoices.get(id);
+};
+
+function setApprovalsStatus(text, tone = "text-slate-500") {
+  approvalsStatus.textContent = text;
+  approvalsStatus.className = `text-sm ${tone}`;
 }
 
-function requestSentHtml(createdAt) {
-  const sent = requestSentLabel(createdAt);
-  if (!sent) return '<span class="text-slate-400">ไม่มีข้อมูลเวลา</span>';
-  return `<span class="whitespace-nowrap">${escapeHtml(sent.date)} · ${escapeHtml(sent.time)}</span><span class="block text-xs text-slate-500">${escapeHtml(sent.ago)}</span>`;
+function renderApprovals() {
+  approvalsCount.textContent = pendingRequests.length ? `รออนุมัติ ${pendingRequests.length} คำขอ` : "";
+  approvalsList.innerHTML = pendingRequests.length
+    ? pendingRequests
+        .map((c) => approvalCardHtml(c, { teams: TEAMS, permissions: STAFF_PERMISSIONS, team: choiceOf(c.id).team, checked: choiceOf(c.id).perms }))
+        .join("")
+    : '<div class="card card-pad"><p class="meet-sub">ไม่มีคำขอที่รอการอนุมัติ</p></div>';
 }
 
+// โหลดซ้ำหลังอนุมัติ/ปฏิเสธ คงการ์ดเดิมไว้จนได้ข้อมูลใหม่ หน้าจะได้ไม่เด้ง
 async function loadPendingApprovals() {
-  pendingApprovalsBody.innerHTML =
-    '<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">กำลังโหลด...</td></tr>';
-  const q = query(collection(db, "coaches"), where("status", "==", "pending"));
-  const snapshot = await getDocs(q);
-  const allPending = [];
-  snapshot.forEach((docSnap) => allPending.push({ id: docSnap.id, ...docSnap.data() }));
-  // ทีมหลังบ้านที่มีสิทธิ์ coaches อนุมัติได้เฉพาะโค้ช/ผู้บริหารทีม — คำขอของทีมหลังบ้านและแอดมินเห็น/อนุมัติได้เฉพาะแอดมินหลัก
-  const pending = isStaffSession() ? allPending.filter((c) => c.role === "coach" || c.role === "executive") : allPending;
-
-  if (pending.length === 0) {
-    pendingApprovalsBody.innerHTML =
-      '<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">ไม่มีคำขอที่รอการอนุมัติ</td></tr>';
-    return;
-  }
-
-  pendingApprovalsBody.innerHTML = "";
-  for (const c of [...pending].sort((a, b) => sentTime(b.createdAt) - sentTime(a.createdAt))) {
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td class="emphasis">${escapeHtml(c.name ?? "-")}</td>
-      <td>${escapeHtml(c.email ?? "-")}</td>
-      <td>${roleLabel(c.role)}</td>
-      <td>${requestSentHtml(c.createdAt)}</td>
-    `;
-
-    // คำขอของทีมหลังบ้านไม่ต้องเลือกทีม แต่ต้องติ๊กสิทธิ์รายข้อ (สิทธิ์ที่ติ๊กเป็นตัวกำหนดเมนูและข้อมูลที่เห็นหลังเข้าสู่ระบบ)
-    const isStaffRequest = c.role === "staff";
-    const teamTd = document.createElement("td");
-    const teamSelect = document.createElement("select");
-    const permBoxes = [];
-    if (isStaffRequest) {
-      teamTd.className = "space-y-1";
-      for (const perm of STAFF_PERMISSIONS) {
-        const label = document.createElement("label");
-        label.className = "flex items-start gap-2 text-sm text-slate-700";
-        const box = document.createElement("input");
-        box.type = "checkbox";
-        box.value = perm.key;
-        box.className = "mt-1";
-        permBoxes.push(box);
-        const text = document.createElement("span");
-        text.textContent = perm.label;
-        label.append(box, text);
-        teamTd.appendChild(label);
-      }
-    } else {
-      teamSelect.className = "field-input w-48";
-      populateTeamSelect(teamSelect, "-- เลือกทีม --");
-      teamTd.appendChild(teamSelect);
-    }
-    tr.appendChild(teamTd);
-
-    const actionTd = document.createElement("td");
-    actionTd.className = "space-x-2";
-
-    const approveBtn = document.createElement("button");
-    approveBtn.textContent = isStaffRequest ? "อนุมัติ + บันทึกสิทธิ์" : "กำหนดทีม + อนุมัติ";
-    approveBtn.className = "btn btn-success btn-sm";
-    approveBtn.addEventListener("click", () =>
-      isStaffRequest
-        ? approveStaff(c.id, permBoxes.filter((b) => b.checked).map((b) => b.value))
-        : approveCoach(c.id, teamSelect.value)
-    );
-
-    const rejectBtn = document.createElement("button");
-    rejectBtn.textContent = "ปฏิเสธ";
-    rejectBtn.className = "btn btn-danger-soft btn-sm";
-    rejectBtn.addEventListener("click", () => rejectCoach(c.id));
-
-    actionTd.appendChild(approveBtn);
-    actionTd.appendChild(rejectBtn);
-    tr.appendChild(actionTd);
-    pendingApprovalsBody.appendChild(tr);
-  }
-  applyDataLabels(pendingApprovalsBody);
-}
-
-async function approveCoach(coachId, team) {
-  if (!team) {
-    adminStatus.textContent = "กรุณาเลือกทีมก่อนอนุมัติ";
-    adminStatus.className = "text-sm text-red-600 w-full";
-    return;
-  }
   try {
-    await updateDoc(doc(db, "coaches", coachId), { status: "approved", team });
-    adminStatus.innerHTML = `อนุมัติเรียบร้อย ${icon("check")}`;
-    adminStatus.className = "text-sm text-emerald-600 w-full";
-    await loadPendingApprovals();
-    await loadCoachDirectory();
+    const snapshot = await getDocs(query(collection(db, "coaches"), where("status", "==", "pending")));
+    const allPending = [];
+    snapshot.forEach((docSnap) => allPending.push({ id: docSnap.id, ...docSnap.data() }));
+    // ทีมหลังบ้านที่มีสิทธิ์ coaches อนุมัติได้เฉพาะโค้ช/ผู้บริหารทีม — คำขอของทีมหลังบ้านและแอดมินเห็น/อนุมัติได้เฉพาะแอดมินหลัก
+    const pending = isStaffSession() ? allPending.filter((c) => c.role === "coach" || c.role === "executive") : allPending;
+    pendingRequests = pending.sort((a, b) => sentTime(b.createdAt) - sentTime(a.createdAt));
+    renderApprovals();
   } catch (err) {
     console.error(err);
-    adminStatus.textContent = "อนุมัติไม่สำเร็จ: " + err.message;
-    adminStatus.className = "text-sm text-red-600 w-full";
+    setApprovalsStatus("โหลดคำขอไม่สำเร็จ: " + err.message, "text-red-600");
   }
 }
 
-// อนุมัติบัญชีทีมหลังบ้าน: ต้องติ๊กสิทธิ์อย่างน้อย 1 ข้อ (manageTeams ให้ view ด้วยเสมอ) ไม่ผูกทีม — เฉพาะแอดมินหลัก (กฎ Firestore)
-async function approveStaff(accountId, perms) {
-  const permissions = normalizePermissions(perms);
-  if (permissions.length === 0) {
-    adminStatus.textContent = "กรุณาติ๊กสิทธิ์อย่างน้อย 1 ข้อก่อนอนุมัติ";
-    adminStatus.className = "text-sm text-red-600 w-full";
-    return;
-  }
+// งานอนุมัติ/ปฏิเสธ: ปิดปุ่มกันกดซ้ำ → บันทึก → โหลดรายการใหม่ + อัปเดตตัวเลขบนแถบเมนู
+async function runApproval(button, action, doneText, failText) {
+  button.disabled = true;
   try {
-    await updateDoc(doc(db, "coaches", accountId), { status: "approved", team: null, permissions });
-    adminStatus.innerHTML = `อนุมัติเรียบร้อย ${icon("check")}`;
-    adminStatus.className = "text-sm text-emerald-600 w-full";
+    await action();
+    setApprovalsStatus(doneText, "text-emerald-600");
     await loadPendingApprovals();
-    await loadCoachDirectory();
+    refreshNotifications();
+    return true;
   } catch (err) {
     console.error(err);
-    adminStatus.textContent = "อนุมัติไม่สำเร็จ: " + err.message;
-    adminStatus.className = "text-sm text-red-600 w-full";
+    setApprovalsStatus(`${failText}: ${err.message}`, "text-red-600");
+    button.disabled = false;
+    return false;
   }
 }
 
-async function rejectCoach(coachId) {
-  try {
-    await deleteDoc(doc(db, "coaches", coachId));
-    adminStatus.textContent = "ปฏิเสธคำขอเรียบร้อย";
-    adminStatus.className = "text-sm text-slate-500 w-full";
-    await loadPendingApprovals();
-  } catch (err) {
-    console.error(err);
-    adminStatus.textContent = "ปฏิเสธไม่สำเร็จ: " + err.message;
-    adminStatus.className = "text-sm text-red-600 w-full";
+async function approveRequest(request, button) {
+  const choice = choiceOf(request.id);
+  if (request.role === "staff") {
+    // บัญชีทีมหลังบ้าน: ต้องติ๊กสิทธิ์อย่างน้อย 1 ข้อ (manageTeams ให้ view ด้วยเสมอ) ไม่ผูกทีม — เฉพาะแอดมินหลัก (กฎ Firestore)
+    const permissions = normalizePermissions([...choice.perms]);
+    if (permissions.length === 0) return setApprovalsStatus("กรุณาติ๊กสิทธิ์อย่างน้อย 1 ข้อก่อนอนุมัติ", "text-red-600");
+    await runApproval(button, () => updateDoc(doc(db, "coaches", request.id), { status: "approved", team: null, permissions }), `อนุมัติ ${request.name ?? ""} เรียบร้อย ✓`, "อนุมัติไม่สำเร็จ");
+  } else {
+    if (!choice.team) return setApprovalsStatus("กรุณาเลือกทีมก่อนอนุมัติ", "text-red-600");
+    await runApproval(button, () => updateDoc(doc(db, "coaches", request.id), { status: "approved", team: choice.team }), `อนุมัติ ${request.name ?? ""} เข้า ${choice.team} เรียบร้อย ✓`, "อนุมัติไม่สำเร็จ");
   }
+  await loadCoachDirectory();
 }
+
+approvalsSection.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-approval-action]");
+  if (!el) return;
+  const { approvalAction: action, id, team } = el.dataset;
+  const request = pendingRequests.find((c) => c.id === id);
+  if (!request) return;
+  if (action === "team") {
+    choiceOf(id).team = team;
+    setApprovalsStatus("");
+    renderApprovals();
+  } else if (action === "approve") {
+    approveRequest(request, el);
+  } else if (action === "reject") {
+    if (!confirm(`ปฏิเสธคำขอของ "${request.name ?? "-"}"? คำขอจะถูกลบ และผู้สมัครต้องส่งคำขอใหม่`)) return;
+    runApproval(el, () => deleteDoc(doc(db, "coaches", id)), "ปฏิเสธคำขอเรียบร้อย", "ปฏิเสธไม่สำเร็จ");
+  }
+});
+approvalsSection.addEventListener("change", (e) => {
+  const box = e.target.closest("input[data-approval-perm]");
+  if (box) choiceOf(box.dataset.id).perms[box.checked ? "add" : "delete"](box.dataset.approvalPerm);
+});
 
 // ---------- ผู้ดูแลระบบ: รายชื่อโค้ช + % ส่งข้อมูลตรงเวลา ----------
 // เกณฑ์: แต่ละ session (วัน) ที่โค้ชคนนี้มีนักกีฬาของตัวเองบันทึกไว้ ถือว่า "ตรงเวลา" ถ้าเวลาแก้ไขล่าสุดของ
@@ -2662,7 +2616,7 @@ function buildCoachRow(c, sessions, attendanceRecords, players) {
   nameTd.appendChild(nameCell);
 
   const roleTd = document.createElement("td");
-  roleTd.innerHTML = roleLabel(c.role);
+  roleTd.innerHTML = roleBadgeHtml(c.role);
 
   tr.appendChild(nameTd);
   tr.insertAdjacentHTML("beforeend", `<td>${escapeHtml(c.email ?? "-")}</td>`);

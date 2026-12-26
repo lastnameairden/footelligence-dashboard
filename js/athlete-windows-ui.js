@@ -2,7 +2,7 @@
 import { collection, addDoc, getDocs, doc, updateDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { db, auth } from "./firebase-init.js";
 import { escapeHtml, thisMonthBangkok, todayBangkok } from "./ui-utils.js";
-import { ALL_TEAMS, validateWindowForm, windowLabel, windowsTableHtml } from "./athlete-windows.js";
+import { ALL_TEAMS, teamTilesHtml, teamWindowsHtml, validateWindowForm, windowLabel } from "./athlete-windows.js";
 import { addMonthsToMonth, thaiMonthLabel } from "./coach-meetings.js";
 import { monthsBack } from "./plan-report-data.js";
 
@@ -17,20 +17,40 @@ function setStatus(text, isError = false) {
   el("athlete-window-status").className = isError ? "text-sm text-red-600" : "text-sm text-slate-500";
 }
 
+let viewTeam = null; // โรงเรียนที่กำลังดู
+let loaded = false; // โหลดซ้ำ (หลังกดปุ่ม) คงรายการเดิมไว้ หน้าจะได้ไม่เด้ง
+
 function renderList() {
-  el("athlete-window-list-body").innerHTML = windowsTableHtml(windows, todayBangkok(), { readOnly: (w) => !!onlyTeam && w.team !== onlyTeam });
+  const today = todayBangkok();
+  const list = onlyTeam ? [onlyTeam] : teams;
+  if (!list.includes(viewTeam)) viewTeam = list[0] ?? null;
+  el("athlete-window-tiles").innerHTML = teamTilesHtml(windows, list, viewTeam, today);
+  const { current, past, pastCount } = teamWindowsHtml(windows, viewTeam, today, { readOnly: (w) => !!onlyTeam && w.team !== onlyTeam });
+  el("athlete-window-current").innerHTML = current || '<p class="meet-sub">ไม่มีช่วงที่เปิดหรือรอเปิด — กด "+ เปิดสมุดพกใหม่" เพื่อเปิดให้โค้ช</p>';
+  el("athlete-window-current").classList.remove("hidden");
+  el("athlete-window-past-count").textContent = `${pastCount} ครั้ง`;
+  el("athlete-window-past-body").innerHTML = past;
+  el("athlete-window-past").classList.toggle("hidden", pastCount === 0);
 }
 
 async function loadWindows() {
-  el("athlete-window-list-body").innerHTML = '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">กำลังโหลด...</td></tr>';
+  el("athlete-window-list-status").textContent = "";
   try {
     const snap = await getDocs(collection(db, "athleteResultsWindows"));
     windows = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((w) => !onlyTeam || w.team === onlyTeam || w.team === ALL_TEAMS);
+    loaded = true;
     renderList();
   } catch (err) {
     console.error(err);
-    el("athlete-window-list-body").innerHTML = `<tr><td colspan="5" class="px-4 py-6 text-center text-red-600">โหลดไม่สำเร็จ: ${escapeHtml(err.message)}</td></tr>`;
+    if (!loaded) el("athlete-window-tiles").innerHTML = "";
+    el("athlete-window-list-status").textContent = "โหลดไม่สำเร็จ: " + err.message;
   }
+}
+
+function showForm(show) {
+  el("athlete-window-form").classList.toggle("hidden", !show);
+  el("athlete-window-new").setAttribute("aria-expanded", String(show));
+  el("athlete-window-new").textContent = show ? "ปิดฟอร์ม" : "+ เปิดสมุดพกใหม่";
 }
 
 // ตัวเลือกทีมในฟอร์ม: ปกติ "ทุกทีม" + ทุกทีม · หน้าทีมมีเฉพาะทีมที่เลือก (ไม่เปิดช่วงของทุกทีมจากหน้าทีมเดียว)
@@ -74,23 +94,33 @@ function init() {
     }
   });
 
-  el("athlete-window-list-body").addEventListener("click", async (e) => {
-    const btn = e.target.closest("[data-window-close],[data-window-reopen],[data-window-delete]");
+  el("athlete-window-new").addEventListener("click", () => {
+    setStatus("");
+    showForm(el("athlete-window-form").classList.contains("hidden"));
+  });
+
+  el("admin-athlete-windows-section").addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-window-action]");
     if (!btn) return;
-    const id = btn.dataset.windowClose || btn.dataset.windowReopen || btn.dataset.windowDelete;
+    const { windowAction: action, id, team } = btn.dataset;
+    if (action === "team") {
+      viewTeam = team;
+      renderList();
+      return;
+    }
     const w = windows.find((x) => x.id === id);
     if (!w) return;
-    const deleting = btn.hasAttribute("data-window-delete");
+    const deleting = action === "delete";
     if (deleting && !confirm(`ลบช่วงเปิดสมุดพก ${windowLabel(w)}? การลบนี้ไม่สามารถย้อนกลับได้`)) return;
-    if (btn.hasAttribute("data-window-close") && !confirm(`ปิดช่วงสมุดพก ${windowLabel(w)} ตอนนี้? โค้ชจะเปิดดูไม่ได้ทันที (เปิดอีกครั้งได้ถ้ายังไม่พ้นวันสุดท้าย)`)) return;
+    if (action === "close" && !confirm(`ปิดช่วงสมุดพก ${windowLabel(w)} ตอนนี้? โค้ชจะเปิดดูไม่ได้ทันที (เปิดอีกครั้งได้ถ้ายังไม่พ้นวันสุดท้าย)`)) return;
     btn.disabled = true;
     try {
       if (deleting) await deleteDoc(doc(db, "athleteResultsWindows", id));
-      else await updateDoc(doc(db, "athleteResultsWindows", id), { status: btn.hasAttribute("data-window-close") ? "closed" : "open", updatedAt: serverTimestamp() });
+      else await updateDoc(doc(db, "athleteResultsWindows", id), { status: action === "close" ? "closed" : "open", updatedAt: serverTimestamp() });
       await loadWindows();
     } catch (err) {
       console.error(err);
-      setStatus("อัปเดตไม่สำเร็จ: " + err.message, true);
+      el("athlete-window-list-status").textContent = "อัปเดตไม่สำเร็จ: " + err.message;
       btn.disabled = false;
     }
   });
@@ -103,5 +133,12 @@ export function openAdminAthleteWindows(c) {
   if (!initialized) init();
   renderTeamOptions();
   setStatus("");
+  showForm(false);
+  viewTeam = null;
+  loaded = false;
+  el("athlete-window-past").open = false;
+  el("athlete-window-tiles").innerHTML = '<p class="meet-sub">กำลังโหลด...</p>';
+  el("athlete-window-current").classList.add("hidden");
+  el("athlete-window-past").classList.add("hidden");
   return loadWindows();
 }

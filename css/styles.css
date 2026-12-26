@@ -1271,3 +1271,16 @@ button.library-week-head:hover, button.library-week-head:focus-visible { color: 
 .meet-week.is-empty:disabled { cursor: default; opacity: 0.6; }
 .fitness-round-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
 .fitness-round-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+
+/* เปิดสมุดพก / ประกาศ / คำขอลงทะเบียน (แอดมิน) */
+.window-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.6rem 0; }
+.window-row + .window-row { border-top: 1px solid var(--surface-2); }
+.window-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.announce-text { white-space: pre-line; }
+.approval-choice { border-top: 1px solid var(--surface-2); padding-top: 0.75rem; }
+.approval-perm { display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.875rem; color: var(--text-1); }
+.approval-perm input { margin-top: 0.25rem; }
+@media (max-width: 479px) {
+  .approval-choice .meet-seg { grid-template-columns: 1fr; }
+  .approval-choice .meet-seg button + button { border-left: 0; border-top: 1px solid var(--border); }
+}

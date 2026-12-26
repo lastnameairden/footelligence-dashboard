@@ -35,6 +35,18 @@ export function unreadAnnouncements(list, seenMs) {
 
 const dateLabel = (ms) => (ms ? new Date(ms).toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", year: "numeric" }) : "");
 
+// รายการประกาศฝั่งแอดมิน: แถวหัวข้อ+วันที่ กดกางอ่านเนื้อหาและลบ (ปุ่ม data-announce-delete)
+export function announcementFoldHtml(a, { open = false } = {}) {
+  const by = a.createdBy ? `โดย ${escapeHtml(a.createdBy)}` : "";
+  return `<details class="card meet-fold" data-announce="${escapeHtml(a.id)}"${open ? " open" : ""}>
+      <summary><span class="meet-fold-title">${escapeHtml(a.title)}</span> <span class="meet-sub">${escapeHtml(dateLabel(announcementTime(a)))}</span></summary>
+      <div class="meet-fold-body space-y-3">
+        <p class="text-sm text-slate-700 announce-text">${escapeHtml(a.message)}</p>
+        <div class="window-foot"><span class="meet-sub">${by}</span><button type="button" class="btn btn-ghost-danger btn-sm" data-announce-delete="${escapeHtml(a.id)}">ลบประกาศนี้</button></div>
+      </div>
+    </details>`;
+}
+
 // การ์ดประกาศหนึ่งรายการ (ข้อความ escape แล้ว ขึ้นบรรทัดใหม่ตามที่พิมพ์)
 export function announcementCardHtml(a, { unread = false } = {}) {
   const badge = unread ? ' <span class="badge badge-warning">ใหม่</span>' : "";

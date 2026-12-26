@@ -40,8 +40,9 @@
   <link rel="modulepreload" href="./js/attendance-save.js" />
   <link rel="modulepreload" href="./js/team-theme.js" />
   <link rel="modulepreload" href="./js/masc-period.js" />
-  <link rel="modulepreload" href="./js/masc-rounds-view.js" />
+  <link rel="modulepreload" href="./js/approvals-view.js" />
   <link rel="modulepreload" href="./js/registration.js" />
+  <link rel="modulepreload" href="./js/masc-rounds-view.js" />
   <link rel="modulepreload" href="./js/match-day-ui.js" />
   <link rel="modulepreload" href="./js/match-lineup.js" />
   <link rel="modulepreload" href="./js/photo-src.js" />
@@ -96,7 +97,7 @@
   <link rel="modulepreload" href="./js/perf-math.js" />
   <link rel="modulepreload" href="./js/injury-attendance.js" />
   <link rel="modulepreload" href="./js/screen-route.js" />
-  <!-- modulepreload:end -->
+  <!-- modulepreload:end -->
   <!-- Tailwind สร้างเป็นไฟล์ static (ดูวิธีสร้างที่ tailwind.config.js) — ต้องอยู่ท้ายสุดของ <head> (หลังทั้ง styles.css และ <style> ในหน้า)
        เพื่อให้ cascade เหมือนตอนใช้ CDN ซึ่งฉีด <style> ต่อท้ายสุดของ head เสมอ (utility เช่น px-0 ต้องทับ .btn ได้) -->
   <link rel="stylesheet" href="./css/tailwind.css" />
@@ -672,7 +673,7 @@
     </section>
 
     <!-- คำขอลงทะเบียนที่รอการอนุมัติ -->
-    <section id="admin-approvals-section" class="hidden space-y-6">
+    <section id="admin-approvals-section" class="hidden space-y-4">
       <button data-admin-back class="btn btn-ghost px-0">← กลับหน้า Dashboard</button>
       <div class="page-heading">
         <div class="icon-badge icon-badge-lg"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-0.15em;flex-shrink:0" aria-hidden="true" ><path d="M7 3h7l4 4v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M14 3v4h4"/><path d="M8.5 12.5h7M8.5 16h7"/></svg></div>
@@ -681,23 +682,11 @@
           <p>อนุมัติหรือปฏิเสธผู้ลงทะเบียนใหม่ พร้อมกำหนดทีม</p>
         </div>
       </div>
-      <div class="card table-wrap">
-        <table class="pro-table">
-          <thead>
-            <tr>
-              <th>ชื่อ</th>
-              <th>อีเมล</th>
-              <th>บทบาทที่ขอ</th>
-              <th>ส่งคำขอเมื่อ</th>
-              <th>กำหนดทีม</th>
-              <th>ดำเนินการ</th>
-            </tr>
-          </thead>
-          <tbody id="pending-approvals-body">
-            <tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">กำลังโหลด...</td></tr>
-          </tbody>
-        </table>
+      <div class="meet-bar">
+        <span id="pending-approvals-count" class="font-semibold text-slate-900"></span>
+        <p id="pending-approvals-status" class="text-sm text-slate-500"></p>
       </div>
+      <div id="pending-approvals-list" class="space-y-3"></div>
     </section>
 
     <!-- รายงานผลการแข่งขันทั้งหมด (ทุกทีม) -->
@@ -853,7 +842,7 @@
     </section>
     <!-- เปิดสมุดพกให้โค้ช (Athlete Results ของโค้ชเปิดได้เฉพาะช่วงที่ผู้ดูแลระบบกำหนดที่นี่) -->
     <!-- แอดมินหลัก: ประกาศถึงทีมหลังบ้าน — ขึ้นที่ Home ของหน้าทีมสำหรับทีมหลังบ้าน -->
-    <section id="admin-staff-announcements-section" class="hidden space-y-6">
+    <section id="admin-staff-announcements-section" class="hidden space-y-4">
       <button data-admin-back class="btn btn-ghost px-0">← กลับหน้า Dashboard</button>
       <div class="page-heading">
         <div class="icon-badge icon-badge-lg"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-0.15em;flex-shrink:0" aria-hidden="true" ><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7Z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg></div>
@@ -862,7 +851,13 @@
           <p>ทีมหลังบ้านเห็นประกาศที่ Home ของหน้าทีม (ผู้ที่ได้รับสิทธิ์ดู Dashboard)</p>
         </div>
       </div>
-      <div class="card card-pad space-y-4">
+      <div class="meet-bar">
+        <span id="announce-count" class="font-semibold text-slate-900"></span>
+        <span class="meet-bar-actions">
+          <button type="button" id="announce-new" class="btn btn-secondary btn-sm" aria-expanded="false" aria-controls="announce-form">+ เขียนประกาศ</button>
+        </span>
+      </div>
+      <div id="announce-form" class="hidden card card-pad space-y-4">
         <div>
           <label class="field-label" for="announce-title">หัวข้อ</label>
           <input id="announce-title" type="text" maxlength="80" class="field-input" />
@@ -879,7 +874,7 @@
       <div id="announce-list" class="space-y-3"></div>
     </section>
 
-    <section id="admin-athlete-windows-section" class="hidden space-y-6">
+    <section id="admin-athlete-windows-section" class="hidden space-y-4">
       <button data-admin-back class="btn btn-ghost px-0">← กลับหน้า Dashboard</button>
       <div class="page-heading">
         <div class="icon-badge icon-badge-lg"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-0.15em;flex-shrink:0" aria-hidden="true" ><path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2V5Z"/><path d="M8 7h6M8 11h6"/></svg></div>
@@ -889,7 +884,14 @@
         </div>
       </div>
 
-      <div class="card card-pad space-y-4">
+      <div class="meet-bar">
+        <span class="meet-sub">ตอนนี้โค้ชเปิดดูได้หรือไม่</span>
+        <p id="athlete-window-list-status" class="text-sm text-red-600"></p>
+        <span class="meet-bar-actions">
+          <button type="button" id="athlete-window-new" class="btn btn-secondary btn-sm" aria-expanded="false" aria-controls="athlete-window-form">+ เปิดสมุดพกใหม่</button>
+        </span>
+      </div>
+      <div id="athlete-window-form" class="hidden card card-pad space-y-4">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label class="field-label">ทีม</label>
@@ -919,22 +921,13 @@
         </div>
       </div>
 
-      <div class="card table-wrap">
-        <table class="pro-table">
-          <thead>
-            <tr>
-              <th>ทีม</th>
-              <th>สมุดพกช่วง</th>
-              <th>โค้ชเปิดดูได้</th>
-              <th>สถานะ</th>
-              <th>ดำเนินการ</th>
-            </tr>
-          </thead>
-          <tbody id="athlete-window-list-body">
-            <tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">กำลังโหลด...</td></tr>
-          </tbody>
-        </table>
-      </div>
+      <!-- การ์ดรายโรงเรียน → ช่วงที่เปิด/รอเปิด → ช่วงที่ปิดแล้ว (HTML สร้างที่ js/athlete-windows.js) -->
+      <div id="athlete-window-tiles" class="meet-weeks"></div>
+      <div id="athlete-window-current" class="hidden card card-pad"></div>
+      <details id="athlete-window-past" class="hidden card meet-fold">
+        <summary><span class="meet-fold-title">ช่วงที่ปิดแล้ว</span> <span id="athlete-window-past-count" class="meet-sub"></span></summary>
+        <div id="athlete-window-past-body" class="meet-fold-body"></div>
+      </details>
     </section>
     <!-- จัดการข้อมูลทีม -->
     <section id="admin-manage-team-section" class="hidden space-y-6">
