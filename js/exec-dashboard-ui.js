@@ -51,7 +51,15 @@ export async function showExecDashboard(body, team) {
 
   const model = execDashboardModel({ ...input, attendance });
   body.innerHTML = warn(failures) + execDashboardHtml(model, { ...opts, trendLoading: true });
-  body.querySelector("#exec-pdf-btn")?.addEventListener("click", () => printSheet("size: A4 portrait; margin: 10mm;"));
+  body.querySelector("#exec-pdf-btn")?.addEventListener("click", () => {
+    // รายงาน PDF ต้องมีครบทุกรุ่น — กางส่วน "ดูอีก N รุ่น" ก่อนพิมพ์ แล้วพับคืน
+    const more = body.querySelector(".exec-age-more");
+    if (more && !more.open) {
+      more.open = true;
+      window.addEventListener("afterprint", () => (more.open = false), { once: true });
+    }
+    printSheet("size: A4 portrait; margin: 10mm;");
+  });
 
   // จังหวะที่ 2: เช็คชื่อย้อนหลัง (ก่อนเดือนก่อน) เติมกราฟ 6 เดือน — ล้มเหลวก็เหลือกราฟเท่าที่มี ไม่กระทบการ์ด
   const olderStart = `${addMonthsToMonth(month, -(TREND_MONTHS - 1))}-01`;

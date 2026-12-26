@@ -1,5 +1,5 @@
 // Dashboard ของผู้บริหารทีม: ภาพรวมเดือนนี้ของทีมตัวเอง (ตรรกะล้วนๆ + HTML เป็นสตริง ไม่พึ่ง DOM/Firebase เพื่อเทสต์ใน Node ได้)
-// เห็นทันทีโดยไม่ต้องกด: การ์ดตัวเลข 6 ใบ (มีสีสถานะ + เทียบเดือนก่อน) · กราฟแนวโน้ม 6 เดือน · ประโยคสรุป 3 บรรทัด
+// เห็นทันทีโดยไม่ต้องกด: การ์ดตัวเลข 6 ใบ (มีสีสถานะ + เทียบเดือนก่อน) · กราฟมาซ้อม/บาดเจ็บ 6 เดือน · การเข้าซ้อมรายรุ่น · ประโยคสรุป 3 บรรทัด
 // ส่วนรายละเอียด (แนวโน้ม 30 วัน · เทียบรุ่นอายุ · ควรจับตา · ผลแข่งล่าสุด) พับไว้ใต้ลงมา — เกณฑ์สี/วันเริ่ม Phase แก้ที่ exec-config.js
 import { computeAvgScore, escapeHtml, isReportLate, isTrainingPlanLate, todayBangkok } from "./ui-utils.js";
 import { ageGroupsOf } from "./player-gallery.js";
@@ -73,9 +73,15 @@ export function curriculumProgress(today, startDates = PHASE_START_DATES, phases
 const endOfMonth = (month) => addDaysToDate(`${addMonthsToMonth(month, 1)}-01`, -1);
 const dateOfTimestamp = (ts) => (ts && typeof ts.toDate === "function" ? todayBangkok(ts.toDate()) : "");
 const resolvedOn = (r) => r.actualReturnDate || (r.status === HEALED ? dateOfTimestamp(r.updatedAt) : "");
-// จำนวนรายงานบาดเจ็บที่ยังค้าง ณ สิ้นวันที่กำหนด (ใช้ดูย้อนหลังรายเดือน) — เกิดก่อนหรือวันนั้น และยังไม่กลับมาซ้อม/หายก่อนหรือวันนั้น
-export function injuredOn(injuries, date) {
-  return injuries.filter((r) => r.date && r.date <= date && !(resolvedOn(r) && resolvedOn(r) <= date)).length;
+// รายงานบาดเจ็บที่ยังค้าง ณ สิ้นวันที่กำหนด (ใช้ดูย้อนหลังรายเดือน) — เกิดก่อนหรือวันนั้น และยังไม่กลับมาซ้อม/หายก่อนหรือวันนั้น
+const injuriesOn = (injuries, date) => injuries.filter((r) => r.date && r.date <= date && !(resolvedOn(r) && resolvedOn(r) <= date));
+export const injuredOn = (injuries, date) => injuriesOn(injuries, date).length;
+
+const SEVERITY_KEY = { รุนแรง: "severe", ปานกลาง: "moderate", เล็กน้อย: "minor" };
+function severityTally(list) {
+  const tallyBy = { severe: 0, moderate: 0, minor: 0, unknown: 0 };
+  for (const r of list) tallyBy[SEVERITY_KEY[r.severity] ?? "unknown"] += 1;
+  return tallyBy;
 }
 
 // ตรงเวลา = แผนซ้อมก่อน 14:00 และรายงานการฝึกซ้อมก่อน 23:59 ของวันนั้น (รวมกันนับเป็นก้อนเดียว)
@@ -125,10 +131,11 @@ export function execDashboardModel({ today, players = [], attendance = [], plans
   const fitness = fitnessProgress({ today, rounds, results: fitnessResults, players });
   const curriculum = curriculumProgress(today, phaseStarts);
 
-  // แนวโน้ม 6 เดือน (เดือนนี้อยู่ขวาสุด): % มาซ้อมของเดือน + จำนวนผู้เล่นที่บาดเจ็บค้าง ณ สิ้นเดือน (เดือนนี้นับ ณ วันนี้)
+  // แนวโน้ม 6 เดือน (เดือนนี้อยู่ขวาสุด): % มาซ้อมของเดือน + ผู้เล่นที่บาดเจ็บค้าง ณ สิ้นเดือน แยกความรุนแรง (เดือนนี้นับ ณ วันนี้)
   const trend6 = Array.from({ length: TREND_MONTHS }, (_, i) => {
     const m = addMonthsToMonth(month, i - (TREND_MONTHS - 1));
-    return { month: m, label: monthShortLabel(m), pct: attendanceStats(records.filter((r) => monthOf(r.date) === m)).pct, injured: m === month ? active.length : injuredOn(injuries, endOfMonth(m)) };
+    const hurt = m === month ? active : injuriesOn(injuries, endOfMonth(m));
+    return { month: m, label: monthShortLabel(m), pct: attendanceStats(records.filter((r) => monthOf(r.date) === m)).pct, injured: hurt.length, severity: severityTally(hurt) };
   });
 
   const groups = ageGroupsOf(players).map((g) => {
@@ -279,37 +286,142 @@ function kpiHtml(k, status) {
   </div>`;
 }
 
-const SVG_W = 360; // แคบแบบมือถือ ให้ตัวหนังสือในกราฟไม่เล็กเกินอ่าน (จอใหญ่จำกัดความกว้างที่ CSS .exec-trend6-svg)
-const SVG_H = 160;
-const AX_L = 32;
-const AX_R = 8;
-const AX_TOP = 22;
-const AX_BOTTOM = 30;
-// กราฟ 6 เดือน: เส้น = % มาซ้อม (0-100) · แท่งเทา = จำนวนผู้เล่นที่บาดเจ็บค้างสิ้นเดือน (แกนของตัวเอง ใช้ครึ่งล่างของกราฟไม่ให้ทับเส้น)
-export function execTrendSixHtml(trend6, { loading = false } = {}) {
-  const hasData = trend6.some((p) => p.pct !== null || p.injured > 0);
-  if (!hasData) return `<p class="admin-chart-sub">${loading ? "กำลังโหลดข้อมูลย้อนหลัง..." : "ยังไม่มีข้อมูลเพียงพอสำหรับแสดงแนวโน้ม"}</p>`;
-  const n = trend6.length;
-  const slot = (SVG_W - AX_L - AX_R) / n;
-  const plotH = SVG_H - AX_TOP - AX_BOTTOM;
-  const x = (i) => AX_L + slot * (i + 0.5);
-  const y = (v) => AX_TOP + plotH - (Math.max(0, Math.min(v, 100)) / 100) * plotH;
-  const maxInjured = Math.max(5, ...trend6.map((p) => p.injured));
-  const barH = (c) => (c / maxInjured) * plotH * 0.5;
-  const grid = [0, 50, 100].map((v) => `<line x1="${AX_L}" y1="${y(v).toFixed(1)}" x2="${SVG_W - AX_R}" y2="${y(v).toFixed(1)}" class="exec-trend-grid"/><text x="${AX_L - 4}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" class="exec-axis-text">${v}%</text>`).join("");
-  const bars = trend6
-    .map((p, i) => (p.injured > 0 ? `<rect x="${(x(i) - slot * 0.18).toFixed(1)}" y="${(AX_TOP + plotH - barH(p.injured)).toFixed(1)}" width="${(slot * 0.36).toFixed(1)}" height="${barH(p.injured).toFixed(1)}" rx="2" class="exec-bar-injured"/><text x="${x(i).toFixed(1)}" y="${(AX_TOP + plotH - barH(p.injured) - 3).toFixed(1)}" text-anchor="middle" class="exec-axis-text">${p.injured}</text>` : ""))
+// ---------- กราฟ 6 เดือน: มาซ้อมเทียบเป้า และบาดเจ็บแยกความรุนแรง (คนละกราฟ) ----------
+const BAR_REM = 8; // ความสูงของแท่งที่ค่าเต็ม (rem) — เส้นเป้าวางจากฐานด้วยหน่วยเดียวกัน
+const rem = (v) => `${(v * BAR_REM).toFixed(2)}rem`;
+// ลำดับจากบนลงล่างของแท่งซ้อน
+const SEVERITY_PARTS = [
+  { key: "severe", label: "รุนแรง", bar: "exec-col-bar exec-sev-severe", dot: "exec-key exec-key-severe" },
+  { key: "moderate", label: "ปานกลาง", bar: "exec-col-bar exec-sev-moderate", dot: "exec-key exec-key-moderate" },
+  { key: "minor", label: "เล็กน้อย", bar: "exec-col-bar exec-sev-minor", dot: "exec-key exec-key-minor" },
+  { key: "unknown", label: "ไม่ระบุ", bar: "exec-col-bar exec-sev-unknown", dot: "exec-key exec-key-unknown" }
+];
+const severityOf = (p) => p.severity ?? { severe: 0, moderate: 0, minor: 0, unknown: p.injured };
+
+const chartCard = (label, headline, note, body) => `<div class="card card-pad admin-chart-card exec-keep">
+    <p class="admin-chart-sub">${label}</p>
+    <h4 class="exec-chart-headline">${headline}</h4>
+    <p class="admin-chart-sub">${note}</p>
+    ${body}
+  </div>`;
+const monthsRow = (trend6, rowClass = "exec-months") => `<div class="${rowClass}">${trend6.map((p) => `<span>${escapeHtml(p.label)}</span>`).join("")}</div>`;
+
+function attendanceChartHtml(trend6, { loading, target }) {
+  const now = trend6.at(-1);
+  const prev = trend6.at(-2);
+  const known = trend6.filter((p) => p.pct !== null);
+  let headline = `ยังไม่มีข้อมูลเช็คชื่อเดือน ${escapeHtml(now.label)}`;
+  if (now.pct !== null) headline = now.pct >= target ? `${escapeHtml(now.label)} ${now.pct}% ถึงเป้า ${target}%` : `${escapeHtml(now.label)} ${now.pct}% ต่ำกว่าเป้า ${target - now.pct} จุด`;
+  const notes = [];
+  if (now.pct !== null && prev && prev.pct !== null) {
+    const d = now.pct - prev.pct;
+    notes.push(d === 0 ? `เท่ากับ ${escapeHtml(prev.label)}` : `${d > 0 ? "เพิ่ม" : "ลด"}จาก ${escapeHtml(prev.label)} ${Math.abs(d)} จุด`);
+  }
+  // ตัวเลขที่สรุปจากหลายเดือนรอจนข้อมูลย้อนหลังมาครบก่อน กันสรุปผิดจากข้อมูลแค่ 2 เดือน
+  const hit = known.filter((p) => p.pct >= target).length;
+  if (!loading && known.length > 1) notes.push(hit === 0 ? "ยังไม่มีเดือนไหนถึงเป้า" : `ถึงเป้า ${hit} จาก ${known.length} เดือน`);
+  const cols = trend6
+    .map((p) => {
+      const barClass = p === now ? "exec-col-bar exec-col-now" : "exec-col-bar exec-col-past";
+      const value = p.pct === null ? "-" : p.pct;
+      const bar = p.pct === null ? "" : `<span class="${barClass}" style="height:${rem(p.pct / 100)}"></span>`;
+      return `<div class="exec-col"><span class="exec-col-value">${value}</span>${bar}</div>`;
+    })
     .join("");
-  const pts = trend6.map((p, i) => ({ p, i })).filter(({ p }) => p.pct !== null);
-  const line = pts.map(({ p, i }, k) => `${k === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.pct).toFixed(1)}`).join(" ");
-  const dots = pts.map(({ p, i }) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.pct).toFixed(1)}" r="${i === n - 1 ? 5 : 3}" class="exec-trend-dot-att"/>`).join("");
-  const last = pts.at(-1);
-  const lastLabel = last ? `<text x="${x(last.i).toFixed(1)}" y="${(y(last.p.pct) - 9).toFixed(1)}" text-anchor="middle" class="exec-axis-text exec-axis-strong">${last.p.pct}%</text>` : "";
-  const labels = trend6.map((p, i) => `<text x="${x(i).toFixed(1)}" y="${SVG_H - 10}" text-anchor="middle" class="exec-axis-text">${escapeHtml(p.label)}</text>`).join("");
-  return `<svg viewBox="0 0 ${SVG_W} ${SVG_H}" width="100%" class="exec-trend6-svg" role="img" aria-label="การมาซ้อมและจำนวนผู้เล่นบาดเจ็บย้อนหลัง ${n} เดือน">
-    ${grid}${bars}${line ? `<path d="${line}" class="exec-trend-att"/>` : ""}${dots}${lastLabel}${labels}
-  </svg>
-  <p class="exec-legend"><span class="exec-legend-att">การมาซ้อม (%)</span><span class="exec-legend-bar">ผู้เล่นบาดเจ็บ (คน)</span></p>${loading ? '<p class="admin-chart-sub">กำลังโหลดข้อมูลย้อนหลัง...</p>' : ""}`;
+  let footer = "";
+  if (!loading && known.length > 1) {
+    const average = Math.round(mean(known.map((p) => p.pct)));
+    const top = known.reduce((a, b) => (b.pct > a.pct ? b : a));
+    const low = known.reduce((a, b) => (b.pct < a.pct ? b : a));
+    footer = `<p class="admin-chart-sub">เฉลี่ย ${known.length} เดือน ${average}% · สูงสุด ${escapeHtml(top.label)} ${top.pct}% · ต่ำสุด ${escapeHtml(low.label)} ${low.pct}%</p>`;
+  }
+  const spoken = known.map((p) => `${p.label} ${p.pct}%`).join(", ");
+  return chartCard(
+    `การมาซ้อม ${trend6.length} เดือน`,
+    headline,
+    notes.join(" · "),
+    `<div class="exec-plot exec-plot-target" role="img" aria-label="การมาซ้อมรายเดือนเทียบเป้า ${target}%: ${escapeHtml(spoken)}">
+      <span class="exec-target" style="bottom:${rem(target / 100)}"><span>เป้า ${target}%</span></span>${cols}
+    </div>${monthsRow(trend6, "exec-months exec-plot-target")}${footer}`
+  );
+}
+
+function injuryChartHtml(trend6) {
+  const now = trend6.at(-1);
+  const prev = trend6.at(-2);
+  const severe = severityOf(now).severe;
+  const headline = now.injured === 0 ? "ตอนนี้ไม่มีผู้เล่นบาดเจ็บ" : `ตอนนี้ ${now.injured} คน${severe > 0 ? ` รุนแรง ${severe}` : ""}`;
+  let note = "";
+  if (prev) {
+    const d = now.injured - prev.injured;
+    note = d === 0 ? `เท่ากับสิ้น ${escapeHtml(prev.label)}` : `${d > 0 ? "เพิ่ม" : "ลด"}จากสิ้น ${escapeHtml(prev.label)} ${Math.abs(d)} คน`;
+  }
+  const max = Math.max(5, ...trend6.map((p) => p.injured));
+  const cols = trend6
+    .map((p) => {
+      const s = severityOf(p);
+      const parts = SEVERITY_PARTS.filter((x) => s[x.key] > 0);
+      const title = `${p.label}: ${parts.map((x) => `${x.label} ${s[x.key]}`).join(" · ") || "ไม่มี"}`;
+      return `<div class="exec-col" title="${escapeHtml(title)}"><span class="exec-col-value">${p.injured}</span>${parts.map((x) => `<span class="${x.bar}" style="height:${rem(s[x.key] / max)}"></span>`).join("")}</div>`;
+    })
+    .join("");
+  const shown = SEVERITY_PARTS.filter((x) => x.key !== "unknown" || trend6.some((p) => severityOf(p).unknown > 0));
+  const spoken = trend6.map((p) => `${p.label} ${p.injured} คน`).join(", ");
+  return chartCard(
+    "ผู้เล่นบาดเจ็บ ณ สิ้นเดือน",
+    headline,
+    note,
+    `<div class="exec-plot" role="img" aria-label="ผู้เล่นบาดเจ็บรายเดือน: ${escapeHtml(spoken)}">${cols}</div>${monthsRow(trend6)}
+    <p class="exec-keys">${[...shown].reverse().map((x) => `<span><i class="${x.dot}"></i>${x.label}</span>`).join("")}</p>`
+  );
+}
+
+export function execTrendSixHtml(trend6, { loading = false, target = EXEC_THRESHOLDS.attendance.good } = {}) {
+  const hasData = trend6.some((p) => p.pct !== null || p.injured > 0);
+  if (!hasData) return `<div class="card card-pad admin-chart-card"><p class="admin-chart-sub">${loading ? "กำลังโหลดข้อมูลย้อนหลัง..." : "ยังไม่มีข้อมูลเพียงพอสำหรับแสดงแนวโน้ม"}</p></div>`;
+  return `<div class="exec-charts">${attendanceChartHtml(trend6, { loading, target })}${injuryChartHtml(trend6)}</div>${loading ? '<p class="admin-chart-sub">กำลังโหลดข้อมูลย้อนหลัง...</p>' : ""}`;
+}
+
+// ---------- การเข้าซ้อมรายรุ่น (เดือนนี้): ต่ำสุดอยู่บน เห็นก่อนว่าต้องตามรุ่นไหน ----------
+export const AGE_ROWS_SHOWN = 5;
+const AGE_FILL = { bad: "exec-age-fill exec-age-bad", warn: "exec-age-fill exec-age-warn", ok: "exec-age-fill exec-age-ok" };
+const groupDelta = (g) => (g.pct === null || g.prevPct === null || g.prevPct === undefined ? null : g.pct - g.prevPct);
+
+function ageRowHtml(g) {
+  const tone = g.pct === null ? null : g.pct < EXEC_THRESHOLDS.attendance.warn ? "bad" : g.pct < WATCH_ATTENDANCE_PCT ? "warn" : "ok";
+  const d = groupDelta(g);
+  let change = '<span class="exec-age-change">-</span>';
+  if (d === 0) change = '<span class="exec-age-change">เท่าเดิม</span>';
+  else if (d > 0) change = `<span class="exec-age-change exec-delta-good">▲ ${d}</span>`;
+  else if (d < 0) change = `<span class="exec-age-change exec-delta-bad">▼ ${-d}</span>`;
+  const fill = tone ? `<span class="${AGE_FILL[tone]}" style="width:${g.pct}%"></span>` : "";
+  return `<div class="exec-age-row">
+    <span class="exec-age-name">${escapeHtml(g.ageGroup)}</span>
+    <span class="exec-age-track">${fill}<span class="exec-age-target" style="left:${WATCH_ATTENDANCE_PCT}%"></span></span>
+    <span class="exec-age-pct">${pctText(g.pct)}</span>${change}
+  </div>`;
+}
+
+export function ageAttendanceHtml(groups) {
+  if (groups.length === 0) return "";
+  const sorted = [...groups].sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101));
+  const low = sorted[0];
+  let headline = "ยังไม่มีข้อมูลเช็คชื่อเดือนนี้";
+  if (low.pct !== null && low.pct >= WATCH_ATTENDANCE_PCT) headline = `ทุกรุ่นที่มีข้อมูลถึงเป้า ${WATCH_ATTENDANCE_PCT}%`;
+  else if (low.pct !== null) {
+    const d = groupDelta(low);
+    const worstDrop = d !== null && d < 0 && groups.every((g) => groupDelta(g) === null || groupDelta(g) >= d);
+    headline = `${escapeHtml(low.ageGroup)} ต่ำสุด ${low.pct}%${worstDrop && groups.length > 1 ? " และลดลงมากที่สุด" : ""}`;
+  }
+  const rest = sorted.slice(AGE_ROWS_SHOWN);
+  const more = rest.length ? `<details class="exec-age-more"><summary>ดูอีก ${rest.length} รุ่น</summary>${rest.map(ageRowHtml).join("")}</details>` : "";
+  return chartCard(
+    "การเข้าซ้อมรายรุ่น เดือนนี้",
+    headline,
+    `เรียงจากต่ำไปสูง · เส้นประ = เป้า ${WATCH_ATTENDANCE_PCT}% · ▲▼ เทียบเดือนก่อน`,
+    `<div>${sorted.slice(0, AGE_ROWS_SHOWN).map(ageRowHtml).join("")}${more}</div>
+    <p class="admin-chart-sub">สีแถบ: แดง ต่ำกว่า ${EXEC_THRESHOLDS.attendance.warn}% · เหลือง ${EXEC_THRESHOLDS.attendance.warn}–${WATCH_ATTENDANCE_PCT - 1}% · เขียว ${WATCH_ATTENDANCE_PCT}% ขึ้นไป</p>`
+  );
 }
 
 const WIDTH = 640;
@@ -354,19 +466,6 @@ function groupsHtml(groups) {
 }
 
 const WATCH_BADGE = { bad: "badge-danger", warn: "badge-warning" };
-// ช่องสีรายรุ่น: แดง = ต่ำกว่าเกณฑ์เตือน · เหลือง = ต่ำกว่าเกณฑ์จับตา · เขียว = ผ่าน — ลูกศรเทียบกับเดือนก่อน
-function groupTile(g) {
-  const tone = g.pct === null ? "none" : g.pct < EXEC_THRESHOLDS.attendance.warn ? "bad" : g.pct < WATCH_ATTENDANCE_PCT ? "warn" : "ok";
-  const delta = g.pct === null || g.prevPct === null || g.prevPct === undefined ? null : g.pct - g.prevPct;
-  const change = g.pct === null ? "ไม่มีข้อมูลเดือนนี้" : delta === null ? "ไม่มีเดือนก่อน" : delta === 0 ? "เท่าเดิม" : `${delta > 0 ? "▲" : "▼"} ${Math.abs(delta)}`;
-  return `<div class="watch-tile watch-tile-${tone}">
-    <span class="watch-tile-age">${escapeHtml(g.ageGroup)}</span>
-    <span class="watch-tile-pct">${pctText(g.pct)}</span>
-    <span class="watch-tile-bar"><span style="width:${g.pct ?? 0}%"></span></span>
-    <span class="watch-tile-change">${change}</span>
-  </div>`;
-}
-
 // แถบสัดส่วน: ส่วนสี = ครั้งที่ส่งแผนสาย จากแผนที่ส่งทั้งหมดของเดือน — เรียงจากสัดส่วนมากไปน้อย
 function lateCoachesHtml(items) {
   return [...items]
@@ -379,18 +478,15 @@ function lateCoachesHtml(items) {
     .join("");
 }
 
-function watchHtml(watch, groups = []) {
+function watchHtml(watch) {
   const injury = watch.find((w) => w.kind === "injury");
   const coaches = watch.filter((w) => w.kind === "coach");
   const others = watch.filter((w) => !["injury", "group", "coach"].includes(w.kind));
   const parts = [];
-  if (watch.length === 0) parts.push('<p class="text-sm text-slate-500">เดือนนี้ไม่มีเรื่องที่ต้องจับตา</p>');
+  // รุ่นที่เข้าซ้อมต่ำอยู่ในการ์ดรายรุ่นด้านบนแล้ว ไม่ซ้ำที่นี่
+  if (!injury && coaches.length === 0 && others.length === 0) parts.push('<p class="text-sm text-slate-500">ไม่มีเรื่องบาดเจ็บรุนแรงหรือแผนส่งสายที่ต้องจับตา</p>');
   if (injury) {
     parts.push(`<div class="watch-alert"><span class="watch-alert-icon">${icon("heart-pulse")}</span><span class="watch-alert-count">${injury.count}</span><span>นักกีฬาบาดเจ็บรุนแรง</span></div>`);
-  }
-  if (groups.length > 0) {
-    parts.push(`<p class="watch-heading">การเข้าซ้อมรายรุ่น (เดือนนี้)</p><div class="watch-tiles">${groups.map(groupTile).join("")}</div>
-      <p class="watch-note">แดง ต่ำกว่า ${EXEC_THRESHOLDS.attendance.warn}% · เหลือง ${EXEC_THRESHOLDS.attendance.warn}–${WATCH_ATTENDANCE_PCT - 1}% · เขียว ${WATCH_ATTENDANCE_PCT}% ขึ้นไป · ▲▼ เทียบเดือนก่อน</p>`);
   }
   if (coaches.length > 0) {
     parts.push(`<p class="watch-heading">โค้ชที่ส่งแผนสาย</p>${lateCoachesHtml(coaches)}<p class="watch-note">ส่วนสี = ครั้งที่สาย · ทั้งแถบ = แผนที่ส่งทั้งหมด</p>`);
@@ -412,10 +508,8 @@ export function execDashboardHtml(model, { team = "", teamLogo = "", monthLabel 
   return `<div class="exec-dash space-y-4">
     <div class="exec-dash-head">${teamLogo}<div class="exec-dash-title"><h2 class="section-title">${escapeHtml(team)}</h2><p class="admin-chart-sub">ภาพรวมเดือน${escapeHtml(monthLabel)} · นักกีฬา ${k.players} คน ${k.groupCount} รุ่นอายุ · ข้อมูล ณ ${escapeHtml(thaiFullDate(model.today))}</p></div><button type="button" id="exec-pdf-btn" class="btn btn-secondary btn-sm no-print">ดาวน์โหลดรายงาน PDF</button></div>
     ${kpiHtml(k, model.status)}
-    <div class="card card-pad admin-chart-card exec-keep">
-      <h4 class="admin-chart-title">แนวโน้ม ${TREND_MONTHS} เดือน</h4>
-      <div id="exec-trend6">${execTrendSixHtml(model.trend6, { loading: trendLoading })}</div>
-    </div>
+    <div id="exec-trend6">${execTrendSixHtml(model.trend6, { loading: trendLoading })}</div>
+    ${ageAttendanceHtml(model.groups)}
     <div class="card card-pad admin-chart-card exec-keep">
       <h4 class="admin-chart-title">สรุปเดือนนี้</h4>
       <ul class="exec-summary">${model.summary.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>
@@ -429,7 +523,7 @@ export function execDashboardHtml(model, { team = "", teamLogo = "", monthLabel 
           <p class="exec-legend"><span class="exec-legend-att">เข้าซ้อม ${pctText(k.attendance.pct)}</span><span class="exec-legend-score">คะแนนเฉลี่ย ${k.score.value === null ? "-" : `${k.score.value} / 4`} (แสดงเป็น % ของเต็ม)</span></p>
         </div>
         <div class="card card-pad admin-chart-card"><h4 class="admin-chart-title">เปรียบเทียบรุ่นอายุ (เดือนนี้)</h4>${groupsHtml(model.groups)}</div>
-        <div class="card card-pad admin-chart-card"><h4 class="admin-chart-title">ควรจับตา</h4>${watchHtml(model.watch, model.groups)}</div>
+        <div class="card card-pad admin-chart-card"><h4 class="admin-chart-title">ควรจับตา</h4>${watchHtml(model.watch)}</div>
         <div class="card card-pad admin-chart-card"><h4 class="admin-chart-title">ผลการแข่งขัน · ${TREND_MONTHS} เดือนล่าสุด</h4>${matchReviewHtml(model.matchReview)}</div>
       </div>
     </details>

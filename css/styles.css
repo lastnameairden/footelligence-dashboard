@@ -640,7 +640,7 @@ table.pro-table td.emphasis { font-weight: 600; color: var(--text-1); }
   body.printing-sheet main { padding: 0 !important; max-width: none !important; }
   body.printing-sheet .no-print { display: none !important; }
   body.printing-sheet .exec-dash { max-width: none; }
-  body.printing-sheet .exec-card, body.printing-sheet .exec-pill, body.printing-sheet .exec-bar-injured { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.printing-sheet .exec-card, body.printing-sheet .exec-pill, body.printing-sheet .exec-keep * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body.printing-sheet .exec-card, body.printing-sheet .exec-keep { break-inside: avoid; page-break-inside: avoid; }
   body.printing-sheet .match-sheet-wrap { overflow: visible; }
   body.printing-sheet .sheet { border: 0; padding: 0; border-radius: 0; }
@@ -912,11 +912,41 @@ html.booting main::before { content: "กำลังโหลด..."; display: 
 .exec-pill-warn { background: #fef3c7; color: #92400e; }
 .exec-pill-bad { background: #fee2e2; color: #991b1b; }
 .exec-pill-none { background: #f1f5f9; color: #475569; }
-.exec-trend6-svg { display: block; max-width: 36rem; margin: 0 auto; }
-.exec-axis-text { fill: var(--text-2); font-size: 10px; }
-.exec-axis-strong { fill: var(--accent); font-weight: 600; }
-.exec-bar-injured { fill: #cbd5e1; }
-.exec-legend-bar::before { content: ""; display: inline-block; width: 0.65rem; height: 0.65rem; border-radius: 2px; margin-right: 0.3rem; background: #cbd5e1; }
+/* กราฟผู้บริหาร: มาซ้อมเทียบเป้า · บาดเจ็บแยกความรุนแรง · การเข้าซ้อมรายรุ่น */
+.exec-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
+.exec-chart-headline { margin: 0; font-size: 1.05rem; font-weight: 600; }
+.exec-plot { position: relative; display: flex; align-items: flex-end; gap: 0.6rem; height: 9.75rem; margin-top: 1rem; }
+.exec-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; height: 100%; }
+.exec-col-value { font-size: 0.8rem; font-variant-numeric: tabular-nums; position: relative; z-index: 1; padding: 0 0.2rem; line-height: 1.2; background: #fff; border-radius: 3px; }
+/* เว้นช่องขวาไว้ให้ป้าย "เป้า" ไม่ทับตัวเลขของเดือนล่าสุด */
+.exec-plot-target { padding-right: 3.5rem; }
+.exec-col-bar { display: block; width: min(100%, 1.75rem); flex: none; }
+.exec-col-value + .exec-col-bar { border-radius: 4px 4px 0 0; }
+.exec-col-past { background: #c5cbc4; }
+.exec-col-now { background: var(--accent); }
+.exec-target { position: absolute; left: 0; right: 0; border-top: 1.5px dashed var(--text-2); pointer-events: none; }
+.exec-target span { position: absolute; right: 0; top: -0.55rem; padding-left: 0.3rem; font-size: 0.7rem; color: var(--text-2); background: #fff; }
+.exec-months { display: flex; gap: 0.6rem; font-size: 0.75rem; color: var(--text-2); }
+.exec-months span { flex: 1; text-align: center; }
+.exec-keys { display: flex; flex-wrap: wrap; gap: 1rem; margin: 0; font-size: 0.75rem; color: var(--text-2); }
+.exec-key { display: inline-block; width: 0.65rem; height: 0.65rem; border-radius: 2px; margin-right: 0.3rem; }
+.exec-sev-minor, .exec-key-minor { background: #f4b4b0; }
+.exec-sev-moderate, .exec-key-moderate { background: #dc4c46; }
+.exec-sev-severe, .exec-key-severe { background: #741a1a; }
+.exec-sev-unknown, .exec-key-unknown { background: #c5cbc4; }
+.exec-age-row { display: grid; grid-template-columns: minmax(2.75rem, max-content) 1fr 2.75rem 4rem; gap: 0.6rem; align-items: center; padding: 0.3rem 0; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.exec-age-name { font-weight: 500; }
+.exec-age-track { position: relative; height: 0.75rem; border-radius: 4px; background: var(--surface-2); }
+.exec-age-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+.exec-age-bad { background: var(--danger); }
+.exec-age-warn { background: #d98a1f; }
+.exec-age-ok { background: var(--success); }
+.exec-age-target { position: absolute; top: -3px; bottom: -3px; border-left: 1.5px dashed var(--text-2); }
+.exec-age-pct { text-align: right; }
+.exec-age-change { text-align: right; font-size: 0.8rem; color: var(--text-2); }
+.exec-age-change.exec-delta-good { color: #15803d; }
+.exec-age-change.exec-delta-bad { color: #b91c1c; }
+.exec-age-more > summary { cursor: pointer; padding: 0.35rem 0; font-size: 0.8rem; color: var(--text-2); }
 .exec-summary { margin: 0; padding-left: 1.1rem; list-style: disc; display: grid; gap: 0.3rem; font-size: 0.9rem; line-height: 1.6; color: var(--text-1); }
 .exec-more > summary { cursor: pointer; padding: 0.5rem 0; font-size: 0.85rem; color: var(--text-2); }
 .exec-more-body { padding-top: 0.5rem; }
@@ -972,17 +1002,6 @@ body .text-slate-500 { color: #475569; }
 .watch-alert-count { font-size: 1.75rem; font-weight: 700; line-height: 1; }
 .watch-heading { margin: 1rem 0 0.5rem; font-size: 0.875rem; font-weight: 600; }
 .watch-note { margin: 0.45rem 0 0; font-size: 0.75rem; color: var(--text-2); }
-.watch-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 0.6rem; }
-.watch-tile { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.55rem 0.45rem; border-radius: 0.75rem; border: 1px solid; border-bottom-width: 4px; box-shadow: 0 5px 10px rgba(15, 23, 42, 0.12); }
-.watch-tile-bad { background: linear-gradient(180deg, #fff5f4, #f9d0cc); border-color: #e59a93; color: #7d150e; }
-.watch-tile-warn { background: linear-gradient(180deg, #fffaf0, #fbe2b4); border-color: #e3b866; color: #6b3a05; }
-.watch-tile-ok { background: linear-gradient(180deg, #f4fbf6, #c9ead4); border-color: #86c59c; color: #12522f; }
-.watch-tile-none { background: var(--surface-2); border-color: var(--border); color: var(--text-2); }
-.watch-tile-age { font-size: 0.8rem; font-weight: 600; }
-.watch-tile-pct { font-size: 1.35rem; font-weight: 700; line-height: 1.15; }
-.watch-tile-bar { width: 100%; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.75); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2); overflow: hidden; }
-.watch-tile-bar span { display: block; height: 100%; border-radius: 99px; background: currentColor; }
-.watch-tile-change { font-size: 0.7rem; }
 .watch-coach { display: flex; align-items: center; gap: 0.6rem; padding: 0.25rem 0; font-size: 0.85rem; }
 .watch-coach-name { width: 5.5rem; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .watch-track { flex: 1; height: 0.9rem; border-radius: 99px; background: var(--surface-2); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.22); overflow: hidden; }
@@ -1022,7 +1041,6 @@ body .text-slate-500 { color: #475569; }
 /* ความกว้างสูงสุดของทุกหน้า (เดิม 64rem/72rem) — selector มีชื่อแท็กนำ เพื่อชนะคลาส max-w-* ของ tailwind.css ที่โหลดทีหลัง */
 :root { --page-max: 90rem; }
 @media screen { main.max-w-5xl, main.max-w-6xl, header.app-header > .max-w-5xl, header.app-header > .max-w-6xl { max-width: var(--page-max); } }
-@media screen { .exec-dash .exec-trend6-svg { max-width: 48rem; } }
 
 /* Home ของโค้ช (coach-home.js / home-todo.js) — การ์ดมุมโค้ง เงาบาง ไม่มีกรอบ */
 .coach-hero { display: flex; align-items: center; gap: 1rem; padding: 1.15rem 1.35rem; border-radius: 1.5rem; color: #fff; background: linear-gradient(120deg, var(--accent, #0e6b52), var(--header-bg, #14532d) 72%, color-mix(in srgb, var(--header-bg, #14532d) 65%, #000)); box-shadow: 0 12px 28px color-mix(in srgb, var(--header-bg, #14532d) 35%, transparent); }
