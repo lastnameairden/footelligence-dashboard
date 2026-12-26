@@ -17,7 +17,7 @@ const base = {
 
 test("teamPickerStats: counts done check-in/plan/report and active injuries", () => {
   const s = teamPickerStats({ ...base, pendingApprovals: 2 });
-  assert.deepEqual(s, { kind: "training", done: 2, total: 3, percent: 67, injured: 1, pending: 2 });
+  assert.deepEqual(s, { kind: "training", done: 2, total: 3, percent: 67, injured: 1, severe: 0, pending: 2 });
 });
 
 test("teamPickerStats: a rest day has no work due", () => {
@@ -28,10 +28,10 @@ test("teamPickerStats: a rest day has no work due", () => {
 });
 
 test("pickerSummary: complete vs behind teams, skips teams that failed to load", () => {
-  const done = { kind: "training", done: 3, total: 3, percent: 100, injured: 0, pending: 0 };
-  const behind = { kind: "training", done: 1, total: 3, percent: 33, injured: 4, pending: 0 };
-  const rest = { kind: "rest", done: 0, total: 0, percent: null, injured: 2, pending: 0 };
-  assert.deepEqual(pickerSummary([done, behind, rest, null], 5), { trainingTeams: 2, complete: 1, behind: 1, injured: 6, pending: 5 });
+  const done = { kind: "training", done: 3, total: 3, percent: 100, injured: 0, severe: 0, pending: 0 };
+  const behind = { kind: "training", done: 1, total: 3, percent: 33, injured: 4, severe: 2, pending: 0 };
+  const rest = { kind: "rest", done: 0, total: 0, percent: null, injured: 2, severe: 1, pending: 0 };
+  assert.deepEqual(pickerSummary([done, behind, rest, null], 5), { trainingTeams: 2, complete: 1, behind: 1, injured: 6, severe: 3, pending: 5 });
 });
 
 test("pickerStatsHtml: shows approvals only for the main admin, explains days with no work due", () => {
@@ -68,4 +68,14 @@ test("logoShiftStyle: shifts known team logos to the circle centre, unknown team
   assert.match(logoShiftStyle("THAWEE SC"), /--logo-dy:5\.5%/);
   assert.match(logoShiftStyle("THAMMASATHIT"), /--logo-dy:-4\.9%/);
   assert.equal(logoShiftStyle("ทีมใหม่"), "");
+});
+
+test("หน้าเลือกทีม: บอกจำนวนบาดเจ็บรุนแรงเฉพาะเมื่อมี (นับเฉพาะรายที่ยังไม่หาย)", () => {
+  const injuries = [{ severity: "รุนแรง" }, { severity: "รุนแรง", status: "หายแล้ว" }, { severity: "เล็กน้อย" }];
+  const s = teamPickerStats({ ...base, injuries });
+  assert.equal(s.injured, 2);
+  assert.equal(s.severe, 1);
+  assert.match(teamChipsHtml(s), /บาดเจ็บ 2 · รุนแรง 1</);
+  assert.match(pickerStatsHtml(pickerSummary([s])), /นักกีฬาบาดเจ็บ \(รุนแรง 1\)/);
+  assert.doesNotMatch(teamChipsHtml({ ...s, severe: 0 }), /รุนแรง/);
 });

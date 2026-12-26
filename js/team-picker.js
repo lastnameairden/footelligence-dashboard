@@ -1,6 +1,6 @@
 // หน้าเลือกทีมของแอดมิน/ทีมหลังบ้าน (index.html): การ์ดทีมแบบโปสเตอร์ + สถานะสดของวันนี้ (ตรรกะล้วนๆ + HTML เป็นสตริง เทสต์ใน Node ได้)
 // ตัวเลขทุกตัวใช้กติกาเดียวกับ Home ของแอดมิน (admin-home.js) — ไฟล์ team-picker-ui.js เป็นตัวดึงข้อมูลจาก Firestore
-import { DAY_KIND_LABEL, adminHomeModel, dayProgress } from "./admin-home.js";
+import { DAY_KIND_LABEL, adminHomeModel, dayProgress, isInjuryActive } from "./admin-home.js";
 import { thaiLongDate } from "./exec-home.js";
 import { escapeHtml } from "./ui-utils.js";
 
@@ -19,6 +19,7 @@ export function teamPickerStats(input) {
     total,
     percent: total ? Math.round((done / total) * 100) : null,
     injured: model.summary.injured,
+    severe: (input.injuries ?? []).filter((r) => isInjuryActive(r) && r.severity === "รุนแรง").length,
     pending: input.pendingApprovals ?? 0
   };
 }
@@ -32,6 +33,7 @@ export function pickerSummary(statsList, pendingTotal = 0) {
     complete: training.filter((s) => s.done === s.total).length,
     behind: training.filter((s) => s.done < s.total).length,
     injured: list.reduce((sum, s) => sum + s.injured, 0),
+    severe: list.reduce((sum, s) => sum + s.severe, 0),
     pending: pendingTotal
   };
 }
@@ -47,7 +49,8 @@ export function pickerStatsHtml(summary, { showPending = false } = {}) {
   } else {
     parts.push('<span class="picker-stat">วันนี้ไม่มีทีมที่ต้องส่งงานซ้อม</span>');
   }
-  parts.push(stat(summary.injured > 0 ? "bad" : "ok", summary.injured, "นักกีฬาบาดเจ็บ"));
+  const severeText = summary.severe > 0 ? ` (รุนแรง ${summary.severe})` : "";
+  parts.push(stat(summary.injured > 0 ? "bad" : "ok", summary.injured, `นักกีฬาบาดเจ็บ${severeText}`));
   if (showPending) parts.push(stat(summary.pending > 0 ? "warn" : "ok", summary.pending, "คำขอรออนุมัติ"));
   return parts.join("");
 }
@@ -57,7 +60,8 @@ export function teamChipsHtml(stat, { showPending = false } = {}) {
   if (!stat) return "";
   const working = stat.kind === "training" && stat.total > 0;
   const chips = [working ? `<span class="team-chip">งานวันนี้ครบ ${stat.percent}%</span>` : `<span class="team-chip">${escapeHtml(DAY_KIND_LABEL[stat.kind])}</span>`];
-  chips.push(stat.injured > 0 ? `<span class="team-chip team-chip-alert">บาดเจ็บ ${stat.injured}</span>` : '<span class="team-chip">ไม่มีบาดเจ็บ</span>');
+  const severeText = stat.severe > 0 ? ` · รุนแรง ${stat.severe}` : "";
+  chips.push(stat.injured > 0 ? `<span class="team-chip team-chip-alert">บาดเจ็บ ${stat.injured}${severeText}</span>` : '<span class="team-chip">ไม่มีบาดเจ็บ</span>');
   if (showPending && stat.pending > 0) chips.push(`<span class="team-chip team-chip-alert">รออนุมัติ ${stat.pending}</span>`);
   const bar = working ? `<span class="team-pick-bar" role="img" aria-label="งานวันนี้ครบ ${stat.percent} เปอร์เซ็นต์"><span style="width:${stat.percent}%"></span></span>` : "";
   return `<span class="team-pick-chips">${chips.join("")}</span>${bar}`;
