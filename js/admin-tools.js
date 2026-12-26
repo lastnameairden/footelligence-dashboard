@@ -50,6 +50,7 @@ export const ALL_SCHOOL_TOOLS = [
   { feature: "masc-rounds", label: "รอบการประเมิน MASC", hint: "กำหนดรอบ แจ้งเตือนทุกทีม", icon: "dna" },
   { feature: "fitness-rounds", label: "รอบทดสอบสมรรถภาพ", hint: "เปิด/ปิดรอบ ใช้ทุกทีม", icon: "trending-up" },
   { feature: "athlete-windows", label: "เปิดสมุดพกให้โค้ช", hint: "เลือก \"ทุกทีม\" ได้", icon: "book" },
+  { feature: "training-library", label: "Training Library", hint: "อัปโหลดแผนกลาง ตั้งวันเริ่มรอบ", icon: "clipboard-list" },
   { feature: "staff-announcements", label: "ประกาศถึงทีมหลังบ้าน", hint: "ถึงทีมหลังบ้านทุกคน", icon: "bell" },
   { feature: "approvals", label: "คำขอลงทะเบียนรออนุมัติ", hint: "ทุกโรงเรียนในหน้าเดียว", icon: "file-text" }
 ];

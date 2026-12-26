@@ -73,6 +73,7 @@ export const ADMIN_FEATURE_REQUIREMENTS = {
   meetings: "meetings",
   "fitness-rounds": "admin",
   "athlete-windows": "admin",
+  "training-library": "admin",
   "staff-announcements": "admin",
   "team-dashboard": "view"
 };

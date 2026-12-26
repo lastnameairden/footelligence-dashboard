@@ -225,6 +225,16 @@ service cloud.firestore {
       allow delete: if canManageAll() || (canManageTeam() && ownsTeam());
     }
 
+    // คลังแผนกลาง (Training Library): 1 เอกสารต่อช่วงอายุต่อสัปดาห์ และวันเริ่มรอบของหลักสูตร — บัญชีที่อนุมัติแล้วอ่านได้ แอดมินหลักเท่านั้นที่เขียน
+    match /trainingLibrary/{id} {
+      allow read: if isAdmin() || isApproved();
+      allow create, update, delete: if isAdmin();
+    }
+    match /curriculumSettings/{id} {
+      allow read: if isAdmin() || isApproved();
+      allow create, update, delete: if isAdmin();
+    }
+
     // ดัชนีไฟล์แผนซ้ำ: planFileHashes/{SHA-256 ของไฟล์}/uses/{planId} — โค้ชทุกทีมอ่านได้เฉพาะเมื่อรู้ hash (คือมีไฟล์เดียวกันอยู่ในมือ)
     // จึงเห็นว่าใครเคยส่งไฟล์นั้น โดยอ่านแผนของทีมอื่นไม่ได้ · เขียน/ลบได้เฉพาะรายการของทีมตัวเอง
     match /planFileHashes/{hash}/uses/{planId} {

@@ -44,6 +44,14 @@ service firebase.storage {
       allow delete: if isSignedInCoach();
     }
 
+    // คลังแผนกลาง (PDF + ภาพผังที่ดึงออกมา) — อัปโหลดเป็นไฟล์ใหม่ได้อย่างเดียว ห้ามเขียนทับ/ลบจากหน้าเว็บ (กันแก้แผนกลางโดยไม่ตั้งใจ
+    // หรือโดยบัญชีอื่น เพราะชั้นนี้ยังแยกบทบาทไม่ได้) รายการที่โค้ชเห็นมาจาก Firestore ซึ่งแอดมินเท่านั้นเขียนได้
+    match /trainingLibrary/{allPaths=**} {
+      allow get: if isSignedInCoach();
+      allow create: if isSignedInCoach() && request.resource.size < 10 * 1024 * 1024;
+      allow update, delete: if false;
+    }
+
     // รูปโปรไฟล์นักกีฬา — จำกัดขนาดไฟล์ไม่เกิน 5MB (เล็กกว่าไฟล์แนบอื่นเพราะเป็นแค่รูปคนเดียว ไม่ใช่เอกสาร/ภาพ
     // การฝึกซ้อมทั้งสนาม)
     match /players/{team}/{allPaths=**} {

@@ -16,13 +16,14 @@ export const COACH_MENU = [
     hint: "แผนการฝึกซ้อม",
     icon: "clipboard-list",
     screen: "training-plan",
-    screens: ["training-plan", "plan", "plan-data", "report", "report-data"],
+    screens: ["training-plan", "plan", "plan-data", "report", "report-data", "training-library"],
     // disabled = ยังไม่เปิดใช้งาน (แสดงจาง กดไม่ได้ รออัปเดต)
     children: [
       { label: "Upload Training Plan", screen: "plan" },
       { label: "Training Plan Data", screen: "plan-data" },
       { label: "Training Report", screen: "report" },
       { label: "Training Report Data", screen: "report-data" },
+      { label: "Training Library", screen: "training-library" },
       { label: "FootelligencePad", disabled: true },
       { label: "Footelligence Logbook", disabled: true },
       { label: "Export", disabled: true }

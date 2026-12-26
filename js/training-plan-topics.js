@@ -1,8 +1,14 @@
 // หัวข้อหลักการฝึก (Main part) ของแผนการฝึกซ้อม — ตรรกะล้วนๆ เทสต์ใน Node ได้
 // ค่าที่บันทึกคือข้อความหัวข้อ (ฟิลด์ trainingPlans.mainPart) ห้ามเปลี่ยนชื่อหัวข้อเดิม ไม่งั้นข้อมูลเก่าจะไม่ตรงกับตัวเลือก
 //
-// แยกตามช่วงอายุจริงเหมือนใน Airtable — ระบบนี้รองรับ U9-U18 เท่านั้น (ไม่มีรุ่น U6-U8 ในระบบ)
+// แยกตามช่วงอายุจริงเหมือนใน Airtable — U6-8 ใช้หัวข้อตามแผนกลาง (คลังแผนกลาง)
 export const MAIN_PART_BY_BRACKET = {
+  "U6-8": [
+    "First touch & Control",
+    "Dribbling",
+    "Driving",
+    "Finishing"
+  ],
   "U9-12": [
     "Passing",
     "Directional first touch",
@@ -69,6 +75,7 @@ export function bracketForAgeGroups(ageGroups) {
   const nums = [...(ageGroups || [])].map((g) => Number(String(g).replace("U", ""))).filter((n) => Number.isFinite(n));
   if (nums.length === 0) return null;
   const youngest = Math.min(...nums);
+  if (youngest <= 8) return "U6-8";
   if (youngest <= 12) return "U9-12";
   if (youngest <= 14) return "U13-14";
   return "U15-18";

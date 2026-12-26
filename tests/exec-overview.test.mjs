@@ -32,12 +32,14 @@ test("curriculum progress: week from the phase start date, never guessed without
   assert.equal(curriculumProgress("2027-01-04", starts).week, 1);
   assert.equal(curriculumProgress("2027-01-10", starts).week, 1);
   assert.equal(curriculumProgress("2027-01-11", starts).week, 2);
-  const w13 = curriculumProgress("2027-04-04", starts);
-  assert.deepEqual([w13.phase, w13.week, w13.state], [1, 13, "running"]);
+  const w12 = curriculumProgress("2027-03-28", starts);
+  assert.deepEqual([w12.phase, w12.week, w12.state], [1, 12, "running"]);
+  // สัปดาห์ที่ 13 ของรอบ 12 สัปดาห์ = ช่วงพักก่อนรอบถัดไป
+  assert.equal(curriculumProgress("2027-03-29", starts).state, "gap");
   const p2 = curriculumProgress("2027-04-05", starts);
   assert.deepEqual([p2.phase, p2.name, p2.week], [2, "Develop", 1]);
   const gap = curriculumProgress("2027-04-05", { 1: "2027-01-04" });
-  assert.deepEqual([gap.state, gap.week, gap.weeks], ["gap", 13, 13]);
+  assert.deepEqual([gap.state, gap.week, gap.weeks], ["gap", 12, 12]);
 });
 
 test("injuredOn: counts reports open at the end of a day, healed ones drop out", () => {
@@ -118,7 +120,7 @@ test("html: six cards, six-month chart and summary visible, details folded, noth
   const html = execDashboardHtml(m, { team: "THAWEE SC", monthLabel: "ตุลาคม 2569", trendLoading: true });
   assert.equal((html.match(/class="exec-card"/g) || []).length, 6);
   assert.ok(html.includes('id="exec-trend6"') && html.includes('id="exec-pdf-btn"'));
-  assert.ok(html.includes("Phase 1</span>") && html.includes("สัปดาห์ 4/13 · Acquire"));
+  assert.ok(html.includes("Phase 1</span>") && html.includes("สัปดาห์ 4/12 · Acquire"));
   assert.equal((html.match(/<li>/g) || []).length, 3);
   assert.ok(/<details class="exec-more no-print">/.test(html));
   assert.equal(/NaN|undefined|null/.test(html), false);

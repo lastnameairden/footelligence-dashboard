@@ -90,6 +90,8 @@ import { initMatchData, showMatchForm, showMatchHistory } from "./match-data-ui.
 import { addMonthsToMonth, thaiMonthLabel } from "./coach-meetings.js";
 import { agesOfReport, filterPlans, filterReportsByMonths, groupByMonth, groupReports, monthOptionsOf, monthsBack, planAgeGroupsOf, planDataHtml, reportHistoryHtml } from "./plan-report-data.js";
 import { mainPartChoices } from "./training-plan-topics.js";
+import { matchMainPart, planRoundHtml } from "./training-library.js";
+import { getPlanRoundHint, showTrainingLibrary } from "./training-library-ui.js";
 import { describeUse, duplicateFields, otherUses, sha256Hex } from "./plan-files.js";
 import { initPlanHashBackfill } from "./plan-hash-backfill-ui.js";
 import { COACH_MENU, childMatchesScreen, menuItem, menuKeyForScreen } from "./coach-menu.js";
@@ -175,6 +177,8 @@ const trainingPlanStatus = document.getElementById("training-plan-status");
 const trainingPlanSubmitBtn = document.getElementById("training-plan-submit-btn");
 const cancelEditTrainingPlanBtn = document.getElementById("cancel-edit-training-plan-btn");
 const trainingPlanMenuSection = document.getElementById("training-plan-menu-section");
+const trainingLibrarySection = document.getElementById("training-library-section");
+const trainingPlanRoundBox = document.getElementById("training-plan-round");
 const planDataSection = document.getElementById("plan-data-section");
 const planDataMonthSelect = document.getElementById("plan-data-month-select");
 const planDataAgeSelect = document.getElementById("plan-data-age-select");
@@ -833,6 +837,7 @@ function hideAllScreens() {
   injuryReportSection.classList.add("hidden");
   trainingPlanSection.classList.add("hidden");
   trainingPlanMenuSection.classList.add("hidden");
+  trainingLibrarySection.classList.add("hidden");
   planDataSection.classList.add("hidden");
   reportDataSection.classList.add("hidden");
   dailySection.classList.add("hidden");
@@ -1400,6 +1405,7 @@ const COACH_SCREEN_OPENERS = {
   "plan-data": () => openPlanData(),
   report: () => openReportSection(),
   "report-data": () => openReportData(),
+  "training-library": () => openTrainingLibrary(),
   match: () => openMatchDataLanding(), // ฟอร์มรายงานผลเดิมถูกแทนที่ด้วย Match Data แล้ว
   "match-data": () => openMatchDataLanding(),
   "match-form": () => openMatchForm(),
@@ -4391,6 +4397,7 @@ const ROUTE_SCREENS = [
   { el: injuryReportSection, key: "injury", kind: "coach" },
   { el: trainingPlanSection, key: "plan", kind: "coach" },
   { el: trainingPlanMenuSection, key: "training-plan", kind: "coach" },
+  { el: trainingLibrarySection, key: "training-library", kind: "coach" },
   { el: planDataSection, key: "plan-data", kind: "coach" },
   { el: reportDataSection, key: "report-data", kind: "coach" },
   { el: playerGallerySection, key: "players", kind: "coach" },
@@ -4518,6 +4525,7 @@ function openCoachScreen(screen, date) {
     case "plan":
       openTrainingPlanSection();
       if (d) trainingPlanDateInput.value = d;
+      updateTrainingPlanRound();
       break;
     case "training-plan":
       openTrainingPlanLanding();
@@ -4527,6 +4535,9 @@ function openCoachScreen(screen, date) {
       break;
     case "report-data":
       openReportData();
+      break;
+    case "training-library":
+      openTrainingLibrary();
       break;
     case "match":
     case "match-data":
@@ -4752,6 +4763,7 @@ onAuthChanged(async (user) => {
         meetings: openAdminMeetingsSection,
         "fitness-rounds": openAdminFitnessRoundsSection,
         "athlete-windows": openAdminAthleteWindowsSection,
+        "training-library": () => openTrainingLibrary(),
         "staff-announcements": openAdminStaffAnnouncementsSection
       };
       const route = parseRouteHash(window.location.hash);
@@ -6927,7 +6939,7 @@ injuryReportForm.addEventListener("submit", async (e) => {
 
 // ---------- แผนการฝึกซ้อมรายวัน ----------
 // อ้างอิงรูปแบบจากตาราง "Training plan แผนรายวัน" ใน Airtable (Thawee SC Football 2026/2027)
-const TRAINING_PLAN_AGE_GROUPS = ["U9", "U10", "U11", "U12", "U13", "U14", "U15", "U16", "U17", "U18"];
+const TRAINING_PLAN_AGE_GROUPS = ["U6", "U7", "U8", "U9", "U10", "U11", "U12", "U13", "U14", "U15", "U16", "U17", "U18"];
 const TRAINING_PLAN_PLAYER_GROUP_OPTIONS = ["A", "B", "ไม่ระบุ"];
 const TRAINING_PLAN_TYPE_OPTIONS = ["Player", "Goalkeeper", "Circuit training"];
 const TRAINING_PLAN_PHASE_OPTIONS = ["Learning Phase (ช่วงเรียนรู้)", "Competition Phase (ช่วงแข่งขัน)", "Rest"];
@@ -7043,6 +7055,48 @@ function renderTrainingPlanMainPartOptions() {
     choices.options.map((o) => `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join("");
   if (choices.options.some((o) => o.value === currentValue)) trainingPlanMainPartSelect.value = currentValue;
   updateTrainingPlanSubmitState();
+  updateTrainingPlanRound();
+}
+
+// กล่อง "รอบ/สัปดาห์/หัวข้อ" เหนือช่อง Main part ตามวันที่ฝึกและรุ่นอายุที่เลือก + เติมหัวข้อให้ (โค้ชเปลี่ยนได้)
+// ไม่เติมตอนแก้แผนเดิม และไม่ใช้กับโค้ชผู้รักษาประตู (หัวข้อคนละชุด) — ค่าที่โค้ชเลือกเองไม่ถูกเขียนทับ
+let trainingPlanAutoTopic = "";
+let trainingPlanRoundRequest = 0;
+async function updateTrainingPlanRound() {
+  const request = ++trainingPlanRoundRequest;
+  const hint = myCoachPosition === "gk_coach" ? null : await getPlanRoundHint({ date: trainingPlanDateInput.value, ageGroups: Array.from(trainingPlanAgeGroupsSelected) });
+  if (request !== trainingPlanRoundRequest) return; // มีการเปลี่ยนใหม่กว่าแล้ว
+  trainingPlanRoundBox.innerHTML = planRoundHtml(hint);
+  trainingPlanRoundBox.classList.toggle("hidden", !hint);
+  const current = trainingPlanMainPartSelect.value;
+  if (editingTrainingPlanId || (current && current !== trainingPlanAutoTopic)) return;
+  const match = matchMainPart(hint?.topic, Array.from(trainingPlanMainPartSelect.options, (o) => o.value).filter(Boolean));
+  if (match === current) return;
+  trainingPlanMainPartSelect.value = match;
+  trainingPlanAutoTopic = match;
+  updateTrainingPlanSubmitState();
+}
+trainingPlanDateInput.addEventListener("change", updateTrainingPlanRound);
+trainingPlanRoundBox.addEventListener("click", (e) => {
+  const button = e.target.closest("[data-library-open]");
+  if (button) openTrainingLibrary({ bracket: button.dataset.libraryOpen, week: Number(button.dataset.week) });
+});
+
+// Training Library: ส่วนอัปโหลด/ตั้งวันเริ่มรอบเฉพาะแอดมินหลัก (ไม่ใช่ตอนดูในมุมมองโค้ช/ผู้บริหาร)
+function openTrainingLibrary(open = null) {
+  hideAllScreens();
+  trainingLibrarySection.classList.remove("hidden");
+  for (const button of trainingLibrarySection.querySelectorAll("[data-library-back]")) button.classList.toggle("hidden", (button.dataset.libraryBack === "home") !== !myTeam);
+  showTrainingLibrary(trainingLibrarySection.querySelector("#training-library-body"), {
+    ages: myTeam ? myAgeGroups : [],
+    isAdmin: currentIsAdmin && !isStaffSession() && (!myTeam || adminViewingAs === "admin-space"),
+    canSubmit: !!myTeam && !viewOnlySpace(),
+    open,
+    onSubmit: openTrainingPlanSection
+  });
+}
+for (const button of trainingLibrarySection.querySelectorAll("[data-library-back]")) {
+  button.addEventListener("click", () => (button.dataset.libraryBack === "home" ? goToDashboard() : openTrainingPlanLanding()));
 }
 
 function renderTrainingPlanPhysicalToggle() {
@@ -7180,6 +7234,7 @@ function stopEditTrainingPlan() {
   renderTrainingPlanTypeSegmented();
   renderTrainingPlanPhaseSegmented();
   renderTrainingPlanFileStatus();
+  trainingPlanAutoTopic = "";
   trainingPlanSubmitBtn.textContent = "ส่งแผนการฝึกซ้อม";
   cancelEditTrainingPlanBtn.classList.add("hidden");
 }
@@ -7477,6 +7532,7 @@ function openTrainingPlanSection() {
   trainingPlanSection.classList.remove("hidden");
   stopEditTrainingPlan();
   trainingPlanDateInput.value = todayBangkok();
+  updateTrainingPlanRound();
   renderTrainingPlanList();
 }
 

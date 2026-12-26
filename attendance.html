@@ -50,6 +50,13 @@
   <link rel="modulepreload" href="./js/match-sheets.js" />
   <link rel="modulepreload" href="./js/print-sheet.js" />
   <link rel="modulepreload" href="./js/training-plan-topics.js" />
+  <link rel="modulepreload" href="./js/training-library.js" />
+  <link rel="modulepreload" href="./js/exec-config.js" />
+  <link rel="modulepreload" href="./js/exec-dashboard.js" />
+  <link rel="modulepreload" href="./js/exec-matches.js" />
+  <link rel="modulepreload" href="./js/injury-period.js" />
+  <link rel="modulepreload" href="./js/training-library-ui.js" />
+  <link rel="modulepreload" href="./js/pdf-images.js" />
   <link rel="modulepreload" href="./js/plan-hash-backfill-ui.js" />
   <link rel="modulepreload" href="./js/coach-menu.js" />
   <link rel="modulepreload" href="./js/staff-menu.js" />
@@ -78,7 +85,6 @@
   <link rel="modulepreload" href="./js/embed-frame.js" />
   <link rel="modulepreload" href="./js/coach-notifications.js" />
   <link rel="modulepreload" href="./js/injury-results-ui.js" />
-  <link rel="modulepreload" href="./js/injury-period.js" />
   <link rel="modulepreload" href="./js/injury-results.js" />
   <link rel="modulepreload" href="./js/injury-form.js" />
   <link rel="modulepreload" href="./js/injury-stats-view.js" />
@@ -1330,11 +1336,26 @@
         <button type="button" data-plan-nav="plan-data" class="card card-pad match-data-card"><span class="match-data-card-title">Training Plan Data</span><span class="match-data-card-text">ประวัติการอัปโหลดแผนการฝึกซ้อม แก้ไข/ลบได้</span></button>
         <button type="button" data-plan-nav="report" data-staff-hide class="card card-pad match-data-card"><span class="match-data-card-title">Training Report</span><span class="match-data-card-text">ส่งรายงานการฝึกซ้อมรายวัน (ดูประวัติได้ที่ Training Report Data)</span></button>
         <button type="button" data-plan-nav="report-data" class="card card-pad match-data-card"><span class="match-data-card-title">Training Report Data</span><span class="match-data-card-text">ประวัติรายงานการฝึกซ้อมย้อนหลังรายเดือน</span></button>
+        <button type="button" data-plan-nav="training-library" data-staff-hide class="card card-pad match-data-card"><span class="match-data-card-title">Training Library</span><span class="match-data-card-text">แผนกลางรายสัปดาห์: ภาพผังสำหรับใส่ logbook และเนื้อหาแบบฝึก</span></button>
         <button type="button" data-plan-off class="card card-pad match-data-card match-data-card-off"><span class="match-data-card-title">FootelligencePad <span class="badge badge-warning">เร็วๆ นี้</span></span><span class="match-data-card-text">หน้าต่างสำหรับเขียนแผนการฝึกซ้อม</span></button>
         <button type="button" data-plan-off class="card card-pad match-data-card match-data-card-off"><span class="match-data-card-title">Footelligence Logbook <span class="badge badge-warning">เร็วๆ นี้</span></span><span class="match-data-card-text">สมุดบันทึกการฝึกซ้อม</span></button>
         <button type="button" data-plan-off class="card card-pad match-data-card match-data-card-off"><span class="match-data-card-title">Export <span class="badge badge-warning">เร็วๆ นี้</span></span><span class="match-data-card-text">ส่งออกข้อมูลแผนและรายงาน</span></button>
       </div>
       <p id="training-plan-menu-status" class="text-sm text-slate-500"></p>
+    </section>
+
+    <!-- Training Library: แผนกลางรายสัปดาห์ (วาดด้วย training-library-ui.js) แอดมินหลักอัปโหลดและตั้งวันเริ่มรอบที่หน้านี้ -->
+    <section id="training-library-section" class="hidden space-y-4">
+      <button data-library-back="plan" type="button" class="btn btn-ghost px-0">← กลับ Training Plan</button>
+      <button data-library-back="home" type="button" class="btn btn-ghost px-0 hidden">← กลับหน้าเลือกทีม</button>
+      <div class="page-heading">
+        <div class="icon-badge icon-badge-lg"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-0.15em;flex-shrink:0" aria-hidden="true" ><path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2V5Z"/><path d="M8 7h6M8 11h6"/></svg></div>
+        <div>
+          <h2>Training Library</h2>
+          <p>แผนกลางรายสัปดาห์: ภาพผังสำหรับใส่ logbook และเนื้อหาแบบฝึก</p>
+        </div>
+      </div>
+      <div id="training-library-body" class="space-y-4"></div>
     </section>
 
     <!-- Training Plan Data: ประวัติการอัปโหลดแผน (คอลัมน์ตามฟอร์ม Upload) จัดกลุ่มตามเดือน -->
@@ -2022,6 +2043,8 @@
             <label class="field-label">หัวข้อ (สำหรับช่วงแข่งขัน)</label>
             <input id="training-plan-competition-topic" type="text" class="field-input" placeholder="เช่น เตรียมทีมพบ ทีม A" />
           </div>
+
+          <div id="training-plan-round" class="hidden sm:col-span-2"></div>
 
           <div class="sm:col-span-2">
             <label class="field-label">หัวข้อหลักการฝึก (Main part) <span class="text-red-600">*</span></label>
