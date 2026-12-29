@@ -1377,7 +1377,7 @@ function renderDrawerItemsInner() {
         ["print", "printer", "พิมพ์สรุปผลงานโค้ช", openAdminPrintSection],
         ["report-card", "book", "สมุดพกนักกีฬา", openAdminReportCardSection],
         ["masc-rounds", "dna", "กำหนดรอบการประเมิน MASC", openAdminMascRoundsSection],
-        ["meetings", "calendar", "นัดประชุมโค้ชรายสัปดาห์", openAdminMeetingsSection],
+        ["meetings", "calendar", "Meeting", openAdminMeetingsSection],
         ["fitness-rounds", "trending-up", "รอบทดสอบสมรรถภาพ", openAdminFitnessRoundsSection],
         ["athlete-windows", "book", "เปิดสมุดพกให้โค้ช", openAdminAthleteWindowsSection],
         ["staff-announcements", "bell", "ประกาศถึงทีมหลังบ้าน", openAdminStaffAnnouncementsSection],
