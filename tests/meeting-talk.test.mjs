@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { TALK_ROWS_SHOWN, talkAgeOptions, talkHistory, talkLineHtml, talkPickerHtml, talkPlayerName, talkRanking } from "../js/meeting-talk.js";
+import { TALK_ROWS_SHOWN, talkAgeOptions, talkAssignment, talkHistory, talkLineHtml, talkPickerHtml, talkPlayerName, talkRanking } from "../js/meeting-talk.js";
 
 const scores = (v) => ({ M: [v, v, v, v], A: [v, v, v, v], S: [v, v, v, v], C: [v, v, v, v] });
 const players = [
@@ -30,15 +30,18 @@ test("talk ranking uses the newest period that has complete evaluations, highest
 });
 
 test("age choices come from the coaches in the meeting and names are friendly", () => {
-  const options = talkAgeOptions([
-    { id: "c1", name: "โค้ชเอ", ageGroups: ["U15", "U13"] },
-    { id: "c2", name: "โค้ชบี", ageGroups: ["U13"] },
-    { id: "c3", name: "โค้ชซี" }
-  ]);
-  assert.deepEqual(options, [
-    { ageGroup: "U13", coachIds: ["c1", "c2"], coachName: "โค้ชเอ, โค้ชบี" },
-    { ageGroup: "U15", coachIds: ["c1"], coachName: "โค้ชเอ" }
-  ]);
+  const coaches = [
+    { id: "c1", name: "โค้ชเอ", ageGroups: ["U13"], coachPosition: "head_coach" },
+    { id: "c2", name: "โค้ชบี", ageGroups: ["U13"], coachPosition: "assistant_coach" },
+    { id: "c3", name: "โค้ชซี", ageGroups: ["U15", "U13"], coachPosition: "gk_coach" },
+    { id: "c4", name: "โค้ชดี" }
+  ];
+  assert.deepEqual(talkAgeOptions(coaches), [{ ageGroup: "U13", headName: "โค้ชเอ" }, { ageGroup: "U15", headName: "" }]);
+  // เฮดโค้ชคนเดียว (ไม่รวมผู้ช่วย) · นักกีฬา GK ได้โค้ชประตูแทน
+  assert.deepEqual(talkAssignment(coaches, { ageGroup: "U13", position: "CB" }), { role: "head_coach", coachIds: ["c1"], coachName: "โค้ชเอ" });
+  assert.deepEqual(talkAssignment(coaches, { ageGroup: "U13", position: "GK" }), { role: "gk_coach", coachIds: ["c3"], coachName: "โค้ชซี" });
+  assert.deepEqual(talkAssignment(coaches, { ageGroup: "U15" }).coachIds, []);
+  assert.match(talkLineHtml({ playerId: "p", name: "น้องเอ", ageGroup: "U13", role: "gk_coach", coachName: "โค้ชซี" }), /โค้ชประตู: โค้ชซี/);
   assert.deepEqual(players.slice(0, 3).map(talkPlayerName), ["น้องเอ", "น้องบี", "เด็กชาย ซี"]);
 });
 
@@ -57,8 +60,7 @@ test("picker folds extra players, warns when the coach moved away and escapes na
   const rows = Array.from({ length: TALK_ROWS_SHOWN + 2 }, (_, i) => ({ playerId: `p${i}`, name: i === 0 ? "<b>" : `น้อง${i}`, average: 8 - i * 0.1, grades: [7, 7, 7, 7] }));
   const base = {
     meetingId: "m1",
-    coachIds: ["c1"],
-    options: [{ ageGroup: "U13", coachIds: ["c1"], coachName: "โค้ชเอ" }],
+    options: [{ ageGroup: "U13", headName: "โค้ชเอ" }],
     selected: "U13",
     ranking: { label: "ช่วงที่ 2", rows, evaluated: rows.length, total: 20 },
     history: new Map([["p1", "คุยแล้ว ธ.ค."]])
@@ -71,9 +73,16 @@ test("picker folds extra players, warns when the coach moved away and escapes na
   assert.doesNotMatch(html, /talk-clear/);
 
   const talk = { playerId: "p1", name: "น้อง1", ageGroup: "U13", coachIds: ["c9"], coachName: "โค้ชเก่า" };
-  const picked = talkPickerHtml({ ...base, talk });
-  assert.match(picked, /ไม่อยู่ในทีมแล้ว/);
+  const expected = { role: "head_coach", coachIds: ["c1"], coachName: "โค้ชเอ" };
+  const rename = { nickname: "หนึ่ง", editing: false };
+  const picked = talkPickerHtml({ ...base, talk, expected, rename });
+  assert.match(picked, /นัดนี้ควรเป็นเฮดโค้ช: โค้ชเอ/);
+  assert.match(picked, /อัปเดตโค้ชของนัด/);
   assert.match(picked, /talk-clear/);
+  assert.match(picked, /data-action="talk-rename"/);
+  assert.match(talkPickerHtml({ ...base, talk, expected, rename: { ...rename, editing: true } }), /data-talk-nick value="หนึ่ง"/);
+  assert.match(talkPickerHtml({ ...base, talk, expected: { ...expected, coachIds: [] } }), /ยังไม่มีเฮดโค้ชของรุ่น U13/);
+  assert.doesNotMatch(talkPickerHtml({ ...base, talk: { ...talk, role: "head_coach", coachIds: ["c1"] }, expected }), /talk-warning/);
   assert.equal(talkLineHtml(null), "");
   assert.match(talkLineHtml(talk, { forCoach: true }), /โปรดนัดหมายนักกีฬาให้เข้าร่วม/);
 });

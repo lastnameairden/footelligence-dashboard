@@ -60,7 +60,10 @@ test("the LINE message names the athlete for a talk week", () => {
   const waiting = meetingMessage({ month: "2027-01", meetings: [meeting(2, "2027-01-13", [], { kind: "talk" })], teams });
   assert.match(waiting, /พุธที่ 13 ม\.ค\. 2570\n• THAWEE SC .*\(คุยกับนักกีฬา\)\n {3}\(ยังไม่ได้เลือกนักกีฬา\)/);
   assert.doesNotMatch(waiting, /ผู้ปกครอง/);
-  assert.match(all, /เข้าเฉพาะโค้ชประจำรุ่น/);
+  assert.match(all, /เข้าเฉพาะเฮดโค้ช \(นักกีฬาตำแหน่งประตูให้โค้ชประตูเข้า\)/);
+  const gk = meetingMessage({ month: "2027-01", meetings: [meeting(4, "2027-01-27", ["g"], { kind: "talk", talk: { playerId: "p", name: "น้องโอ", ageGroup: "U13", role: "gk_coach" } })], teams, includeNames: false });
+  assert.match(gk, /โค้ชประตู นัดหมาย น้องโอ/);
+  assert.match(gk, /📌 โค้ชประตู: /);
   const week = meetingMessage({ type: "week", week: 4, month: "2027-01", meetings: list, teams });
   assert.match(week, /เตือนนัดคุยกับนักกีฬา/);
   assert.doesNotMatch(week, /ส่งงานในเว็บ/);

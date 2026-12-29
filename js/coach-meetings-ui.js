@@ -72,7 +72,7 @@ import {
   validateMeetingFile
 } from "./coach-meetings.js";
 import { meetingMessage, messageWeeks } from "./meeting-message.js";
-import { talkAgeOptions, talkRanking, talkHistory, talkLineHtml, talkPickerHtml, talkPlayerName } from "./meeting-talk.js";
+import { talkAgeOptions, talkAssignment, talkRanking, talkHistory, talkLineHtml, talkPickerHtml, talkPlayerName, talkRoleLabel } from "./meeting-talk.js";
 import { groupRoundsByPeriod } from "./masc-rounds-view.js";
 
 // สีของป้ายสายโค้ช (เขียน class เต็มๆ เพื่อให้ Tailwind สแกนเจอ)
@@ -118,6 +118,7 @@ const activeSection = new Map(); // meetingId -> section key ที่เปิ�
 // ข้อมูลสำหรับเลือกนักกีฬามาคุย (เฉพาะแอดมินหลัก) โหลดเมื่อกางส่วนนี้เท่านั้น: team -> { loading } | { error } | { players, evaluations, labels, meetings }
 let talkData = new Map();
 const talkAge = new Map(); // meetingId -> รุ่นอายุที่เลือกดูอยู่
+let talkRename = null; // { meetingId, draft } ขณะแก้ชื่อนักกีฬา
 
 function setStatus(text, isError = false) {
   statusEl.textContent = text;
@@ -515,10 +516,13 @@ function talkBodyHtml(m) {
   const selected = talkSelectedAge(m, options, data);
   // นัดของเดือนที่กำลังดูใช้ข้อมูลล่าสุดในหน้า เดือนอื่นใช้ชุดที่โหลดไว้
   const history = [...data.meetings.filter((x) => x.month !== viewMonth), ...teamMeetingsOf(m.team)];
+  const picked = data.players.find((p) => p.id === m.talk?.playerId);
+  const editing = talkRename?.meetingId === m.id;
   return talkPickerHtml({
     meetingId: m.id,
     talk: m.talk,
-    coachIds: (coachesByTeam.get(m.team) || []).map((c) => c.id),
+    expected: picked ? talkAssignment(coachesByTeam.get(m.team) || [], picked) : null,
+    rename: picked ? { nickname: picked.nickname || "", editing, draft: editing ? talkRename.draft : undefined } : null,
     options,
     selected,
     ranking: talkRanking({ players: data.players, evaluations: data.evaluations, labels: data.labels, ageGroup: selected }),
@@ -621,7 +625,7 @@ function attendanceTableHtml(m, todayStr) {
     .join("");
   const recapBox = talk ? "" : box("ส่งงานแล้ว", upcoming ? "-" : `${progress.sent}/${progress.need}`);
   const recapHead = talk ? "" : `<span>งานหลังประชุม (ส่งภายใน ${escapeHtml(shortDate(recapDeadline(m.month)))})</span>`;
-  const coachHead = talk ? "โค้ชประจำรุ่น" : "โค้ช";
+  const coachHead = talk ? talkRoleLabel(m.talk) : "โค้ช";
   const hint = talk ? "กดซ้ำที่ปุ่มเดิมเพื่อล้างผล · นัดคุยกับนักกีฬาไม่มีงานหลังประชุม" : "กดซ้ำที่ปุ่มเดิมเพื่อล้างผล · ผู้ที่ลา/ขาดไม่ต้องส่งงาน";
   return `<div class="meet-sum">
       ${box("เข้าร่วม", sum.attended)}${box("ลา", sum.leave)}${box("ขาด", sum.absent)}${recapBox}
@@ -1035,22 +1039,50 @@ const actions = {
     const data = m && talkData.get(m.team);
     const player = data?.players?.find((p) => p.id === el.dataset.player);
     if (!player) return;
-    const option = talkOptionsOf(m).find((o) => o.ageGroup === player.ageGroup);
-    if (!option) return;
-    const talk = { playerId: player.id, name: talkPlayerName(player), ageGroup: option.ageGroup, coachIds: option.coachIds, coachName: option.coachName };
+    if (!talkOptionsOf(m).some((o) => o.ageGroup === player.ageGroup)) return;
+    const who = talkAssignment(coachesByTeam.get(m.team) || [], player);
+    const talk = { playerId: player.id, name: talkPlayerName(player), ageGroup: player.ageGroup, ...who };
     const names = new Map((coachesByTeam.get(m.team) || []).map((c) => [c.id, c.name]));
-    // โค้ชประจำรุ่นของนักกีฬา = ผู้เข้าร่วมของนัด (เปลี่ยนคนแล้วโค้ชเปลี่ยน ผลเช็คชื่อเดิมใช้ไม่ได้)
-    const sameCoaches = String(m.coachIds || []) === String(option.coachIds);
-    if (!sameCoaches && Object.keys(m.attendance || {}).length > 0 && !confirm("เปลี่ยนนักกีฬาแล้วโค้ชประจำรุ่นจะเปลี่ยน ผลเช็คชื่อของนัดนี้จะถูกล้าง")) return;
+    // เฮดโค้ช/โค้ชประตูของนักกีฬา = ผู้เข้าร่วมของนัด (โค้ชเปลี่ยนแล้วผลเช็คชื่อเดิมใช้ไม่ได้)
+    const sameCoaches = String(m.coachIds || []) === String(who.coachIds);
+    if (!sameCoaches && Object.keys(m.attendance || {}).length > 0 && !confirm("โค้ชของนัดนี้จะเปลี่ยน ผลเช็คชื่อเดิมจะถูกล้าง")) return;
+    talkRename = null;
     return withStatus("กำลังบันทึกนักกีฬาที่จะคุย...", () =>
       updateDoc(doc(db, "coachMeetings", m.id), {
         talk,
-        coachIds: option.coachIds,
-        coachNames: option.coachIds.map((id) => names.get(id) ?? "-"),
+        coachIds: who.coachIds,
+        coachNames: who.coachIds.map((id) => names.get(id) ?? "-"),
         ...(sameCoaches ? {} : { attendance: {} }),
         updatedAt: serverTimestamp()
       })
     );
+  },
+  "talk-rename": (el) => {
+    talkRename = { meetingId: el.dataset.doc };
+    render();
+    bodyEl.querySelector("[data-talk-nick]")?.focus();
+  },
+  "talk-rename-cancel": () => {
+    talkRename = null;
+    render();
+  },
+  "talk-rename-save": (el) => {
+    const m = findMeetingById(el.dataset.doc);
+    const player = talkData.get(m?.team)?.players?.find((p) => p.id === m.talk?.playerId);
+    const nickname = bodyEl.querySelector("[data-talk-nick]")?.value.trim();
+    if (!player) return;
+    if (!nickname) return window.alert("กรอกชื่อเล่นก่อนบันทึก");
+    const name = talkPlayerName({ ...player, nickname });
+    return withStatus("กำลังบันทึกชื่อนักกีฬา...", async () => {
+      // ชื่อที่คัดลอกไว้ในนัดคุยของคนนี้ (ทุกเดือน) เปลี่ยนตามด้วย
+      const snap = await getDocs(query(collection(db, "coachMeetings"), where("team", "==", m.team)));
+      const batch = writeBatch(db);
+      batch.update(doc(db, "players", player.id), { nickname });
+      snap.docs.filter((d) => d.data().talk?.playerId === player.id).forEach((d) => batch.update(d.ref, { "talk.name": name, updatedAt: serverTimestamp() }));
+      await batch.commit();
+      player.nickname = nickname;
+      talkRename = null;
+    });
   },
   "talk-clear": (el) => {
     const m = findMeetingById(el.dataset.doc);
@@ -1186,6 +1218,10 @@ bodyEl.addEventListener("input", (e) => {
   drafts.set(key, { ...(drafts.get(key) || {}), [ta.dataset.field]: ta.value });
 });
 
+bodyEl.addEventListener("input", (e) => {
+  if (talkRename && e.target.matches("input[data-talk-nick]")) talkRename.draft = e.target.value;
+});
+
 bodyEl.addEventListener("change", (e) => {
   const age = e.target.closest("select[data-talk-age]");
   if (age) {
@@ -1236,6 +1272,7 @@ export function openAdminMeetings(opts = {}) {
   lineMessage = newLineMessage();
   talkData = new Map();
   talkAge.clear();
+  talkRename = null;
   return reload();
 }
 

@@ -2,6 +2,7 @@
 // ปีในข้อความเป็น พ.ศ.
 
 import { MEETING_TEAM_SLOTS, isTalkMeeting, recapDeadline, thaiMeetingDateLabel, thaiMonthLabel } from "./coach-meetings.js";
+import { talkRoleLabel } from "./meeting-talk.js";
 import { safeHttpUrl } from "./ui-utils.js";
 
 const toBuddhistYear = (label) => label.replace(/\d{4}$/, (y) => String(Number(y) + 543));
@@ -27,10 +28,12 @@ function weekEntries(meetings, teams, week) {
     .filter((m) => m && inMessage(m));
 }
 
-// บรรทัดของนัดคุยกับนักกีฬา: บอกโค้ชประจำรุ่นว่าต้องนัดหมายใคร (ชื่อนักกีฬาใส่เสมอ ชื่อโค้ชตามตัวเลือก)
+const TALK_WHO = "เข้าเฉพาะเฮดโค้ช (นักกีฬาตำแหน่งประตูให้โค้ชประตูเข้า)";
+
+// บรรทัดของนัดคุยกับนักกีฬา: บอกเฮดโค้ช/โค้ชประตูว่าต้องนัดหมายใคร (ชื่อนักกีฬาใส่เสมอ ชื่อโค้ชตามตัวเลือก)
 function talkAsk(m, includeNames) {
   if (!m.talk?.name) return "   (ยังไม่ได้เลือกนักกีฬา)";
-  const coaches = includeNames && (m.coachNames || []).length ? m.coachNames.join(", ") : "โค้ชประจำรุ่น";
+  const coaches = includeNames && (m.coachNames || []).length ? m.coachNames.join(", ") : talkRoleLabel(m.talk);
   return `   👉 ${coaches} นัดหมาย ${m.talk.name} (${m.talk.ageGroup}) ให้มาตามวันเวลานี้`;
 }
 
@@ -66,11 +69,12 @@ export function meetingMessage({ type = "month", month, week, meetings, teams, i
     const everyTeamMeets = teams.every((t) => !entries.some((m) => m.team === t) || entries.some((m) => m.team === t && !isTalkMeeting(m)));
     lines.push(`📣 ตาราง${onlyTalk ? "นัดคุยกับนักกีฬา" : "ประชุมโค้ช"} เดือน${toBuddhistYear(thaiMonthLabel(month))}${school}`);
     if (!onlyTalk) lines.push(everyTeamMeets ? "โค้ชแต่ละท่านเข้าประชุมเดือนละ 1 ครั้ง ตามรายชื่อด้านล่าง" : "โค้ชเข้าร่วมตามรายชื่อด้านล่าง");
-    if (entries.some(isTalkMeeting)) lines.push(onlyTalk ? "เดือนนี้ไม่มีประชุมโค้ช เข้าเฉพาะโค้ชประจำรุ่น" : "นัดคุยกับนักกีฬา เข้าเฉพาะโค้ชประจำรุ่น");
+    if (entries.some(isTalkMeeting)) lines.push(onlyTalk ? `เดือนนี้ไม่มีประชุมโค้ช ${TALK_WHO}` : `นัดคุยกับนักกีฬา ${TALK_WHO}`);
     chosen.forEach((w, i) => lines.push("", ...weekBlock(weekEntries(meetings, teams, w), `📅 ครั้งที่ ${i + 1} · `, options)));
   }
   const notes = [];
-  if (entries.some((m) => isTalkMeeting(m) && m.talk?.name)) notes.push("📌 โค้ชประจำรุ่น: แจ้งนักกีฬาและผู้ปกครองล่วงหน้า แล้วตอบกลับว่านักกีฬาเข้าร่วมได้หรือไม่");
+  const picked = entries.filter((m) => isTalkMeeting(m) && m.talk?.name);
+  if (picked.length) notes.push(`📌 ${[...new Set(picked.map((m) => talkRoleLabel(m.talk)))].join(" / ")}: แจ้งนักกีฬาและผู้ปกครองล่วงหน้า แล้วตอบกลับว่านักกีฬาเข้าร่วมได้หรือไม่`);
   if (!onlyTalk) notes.push(`📝 หลังประชุม ส่งงานในเว็บภายใน${dateLabel(recapDeadline(month))}`);
   // เดือน/สัปดาห์ที่มีแต่นัดคุยกับนักกีฬาใช้คำว่า "เข้าร่วม" แทน "เข้าประชุม"
   lines.push("", ...notes, ...MEETING_MESSAGE_CLOSING.map((line) => (onlyTalk ? line.replace("เข้าประชุม", "เข้าร่วม") : line)));
