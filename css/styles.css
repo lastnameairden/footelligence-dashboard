@@ -1302,3 +1302,22 @@ button.library-week-head:hover, button.library-week-head:focus-visible { color: 
   .approval-choice .meet-seg { grid-template-columns: 1fr; }
   .approval-choice .meet-seg button + button { border-left: 0; border-top: 1px solid var(--border); }
 }
+
+/* คุยกับนักกีฬา (หน้านัดประชุม) */
+.talk-line { display: flex; gap: 0.5rem; align-items: flex-start; margin-top: 0.75rem; padding: 0.6rem 0.75rem; background: var(--surface-2); border-radius: 0.5rem; color: var(--text-1); font-size: 0.875rem; overflow-wrap: anywhere; }
+.talk-warning { display: flex; gap: 0.5rem; align-items: flex-start; font-size: 0.8125rem; color: var(--danger); }
+.talk-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.talk-age { width: auto; max-width: 100%; }
+.talk-row { display: grid; grid-template-columns: minmax(0, 1fr) 3.5rem 7rem 6rem; gap: 0.75rem; align-items: center; padding: 0.45rem 0; border-top: 1px solid var(--surface-2); }
+.talk-head { border-top: 0; font-size: 0.8125rem; color: var(--text-2); }
+.talk-score { font-weight: 600; font-variant-numeric: tabular-nums; }
+.talk-grades { font-size: 0.875rem; color: var(--text-2); font-variant-numeric: tabular-nums; }
+/* ส่วนพับซ้อนในการ์ดพับ: ไม่รับสไตล์หัวข้อของ .meet-fold และลูกศรอยู่ติดข้อความ */
+.meet-fold .talk-more summary { cursor: pointer; font-size: 0.875rem; color: var(--text-2); padding: 0.45rem 0; }
+.meet-fold .talk-more summary::after { content: "▾"; margin-left: 0; }
+.meet-fold .talk-more[open] summary::after { content: "▴"; }
+@media (max-width: 640px) {
+  .talk-row { grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.25rem 0.75rem; }
+  .talk-head { display: none; }
+  .talk-row .meet-name { grid-column: 1 / -1; }
+}

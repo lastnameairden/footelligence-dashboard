@@ -69,6 +69,8 @@ import {
   validateMeetingFile
 } from "./coach-meetings.js";
 import { meetingMessage, messageWeeks } from "./meeting-message.js";
+import { talkAgeOptions, talkRanking, talkHistory, talkLineHtml, talkPickerHtml, talkPlayerName } from "./meeting-talk.js";
+import { groupRoundsByPeriod } from "./masc-rounds-view.js";
 
 // สีของป้ายสายโค้ช (เขียน class เต็มๆ เพื่อให้ Tailwind สแกนเจอ)
 const SECTION_TEXT_CLASS = {
@@ -110,6 +112,9 @@ const scopedSlots = () => (scopeTeam ? MEETING_TEAM_SLOTS.filter((s) => s.team =
 // ข้อความที่พิมพ์ค้างไว้ในช่องวาระ/ความคิดเห็น (ยังไม่กดบันทึก) — เก็บไว้เพราะทุกการกระทำโหลดหน้าใหม่ จะได้ไม่หายระหว่างสลับแท็บ/บันทึกอย่างอื่น
 const drafts = new Map(); // `${meetingId}|${section}` -> { plan, comment }
 const activeSection = new Map(); // meetingId -> section key ที่เปิดอยู่
+// ข้อมูลสำหรับเลือกนักกีฬามาคุย (เฉพาะแอดมินหลัก) โหลดเมื่อกางส่วนนี้เท่านั้น: team -> { loading } | { error } | { players, evaluations, labels, meetings }
+let talkData = new Map();
+const talkAge = new Map(); // meetingId -> รุ่นอายุที่เลือกดูอยู่
 
 function setStatus(text, isError = false) {
   statusEl.textContent = text;
@@ -452,6 +457,69 @@ function foldHtml(key, iconName, title, hint, body) {
     </details>`;
 }
 
+// ---------- คุยกับนักกีฬา ----------
+async function loadTalkData(team) {
+  if (talkData.has(team)) return;
+  const store = talkData; // เปิดหน้าใหม่ = สร้าง Map ใหม่ ผลที่โหลดค้างอยู่จะไม่ปนเข้ามา
+  store.set(team, { loading: true });
+  try {
+    const byTeam = (name) => getDocs(query(collection(db, name), where("team", "==", team)));
+    const [playerSnap, evalSnap, roundSnap, meetingSnap] = await Promise.all([byTeam("players"), byTeam("playerEvaluations"), getDocs(collection(db, "mascRounds")), byTeam("coachMeetings")]);
+    const list = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const today = todayBangkok();
+    store.set(team, {
+      players: list(playerSnap),
+      evaluations: list(evalSnap),
+      labels: groupRoundsByPeriod(list(roundSnap).filter((r) => r.startDate <= today), today).map((g) => g.label),
+      meetings: list(meetingSnap)
+    });
+  } catch (err) {
+    console.error(err);
+    store.set(team, { error: err.message });
+  }
+  if (store === talkData) render();
+}
+
+// โค้ชในนัด (ตามตัวกรองรุ่นอายุที่ดูอยู่) พร้อมรุ่นที่ดูแล
+function talkOptionsOf(m) {
+  const roster = new Map((coachesByTeam.get(m.team) || []).map((c) => [c.id, c]));
+  const options = talkAgeOptions(keptCoachIds(m).map((id) => roster.get(id)).filter(Boolean));
+  return scopeAgeGroup ? options.filter((o) => o.ageGroup === scopeAgeGroup) : options;
+}
+
+function talkSelectedAge(m, options) {
+  const wanted = talkAge.get(m.id) ?? m.talk?.ageGroup;
+  return options.some((o) => o.ageGroup === wanted) ? wanted : (options[0]?.ageGroup ?? "");
+}
+
+function talkBodyHtml(m) {
+  const data = talkData.get(m.team);
+  if (!data || data.loading) return '<p class="meet-sub">กำลังโหลดคะแนน...</p>';
+  if (data.error) return `<p class="text-sm text-red-600">โหลดคะแนนไม่สำเร็จ: ${escapeHtml(data.error)} — ปิดแล้วเปิดหน้านัดประชุมใหม่</p>`;
+  const options = talkOptionsOf(m);
+  const selected = talkSelectedAge(m, options);
+  // นัดของเดือนที่กำลังดูใช้ข้อมูลล่าสุดในหน้า เดือนอื่นใช้ชุดที่โหลดไว้
+  const history = [...data.meetings.filter((x) => x.month !== viewMonth), ...[...meetings.values()].filter((x) => x.team === m.team)];
+  return talkPickerHtml({
+    meetingId: m.id,
+    talk: m.talk,
+    coachIds: m.coachIds || [],
+    options,
+    selected,
+    ranking: talkRanking({ players: data.players, evaluations: data.evaluations, labels: data.labels, ageGroup: selected }),
+    history: talkHistory(history, todayBangkok(), m.id)
+  });
+}
+
+// แอดมินหลัก = ส่วนพับสำหรับเลือก · คนอื่นเห็นบรรทัดชื่อที่เลือกไว้อย่างเดียว
+function talkSectionHtml(m) {
+  if (staffMode) return m.talk?.playerId ? `<div class="card card-pad">${talkLineHtml(m.talk)}</div>` : "";
+  const open = openFolds.has("talk");
+  if (open && !talkData.has(m.team)) queueMicrotask(() => loadTalkData(m.team));
+  const hint = m.talk?.playerId ? `คุยกับ ${escapeHtml(m.talk.name)} (${escapeHtml(m.talk.ageGroup)})` : "ยังไม่ได้เลือก";
+  return foldHtml("talk", "star", "คุยกับนักกีฬา (นัดละ 1 คน)", hint, open ? talkBodyHtml(m) : "");
+}
+
 // ปุ่มเลือกสัปดาห์: วันที่ จำนวนโค้ช และสถานะการบันทึกผลรวมของโรงเรียนที่แสดงอยู่
 function weekTilesHtml(weeks, todayStr) {
   const tiles = weeks.map((w) => {
@@ -641,6 +709,7 @@ function render() {
 
     html += `<div class="space-y-3" data-slot-doc="${escapeHtml(m.id)}">
         <div class="card card-pad space-y-3">${schoolHeadHtml(slots, todayStr)}${attendanceTableHtml(m, todayStr)}</div>
+        ${talkSectionHtml(m)}
         ${agenda}
         ${link}
         ${manage}
@@ -823,7 +892,7 @@ const actions = {
     if (!pickedWeeks?.length) return;
     const weeks = [...pickedWeeks];
     const removed = scheduledWeeks().filter((w) => !weeks.includes(w));
-    const removedNote = removed.length ? `\n\nสัปดาห์ ${removed.join(", ")} จะถูกลบ รวมลิงก์ Meet วาระ ไฟล์ และความคิดเห็นของสัปดาห์นั้น` : "";
+    const removedNote = removed.length ? `\n\nสัปดาห์ ${removed.join(", ")} จะถูกลบ รวมลิงก์ Meet วาระ ไฟล์ ความคิดเห็น และนักกีฬาที่นัดคุยไว้ของสัปดาห์นั้น` : "";
     if (!confirm(`ปรับเป็นประชุม ${weeks.length} ครั้ง? ระบบจะแบ่งกลุ่มโค้ชใหม่ (สัปดาห์ที่มีผลเข้าประชุมหรืองานส่งแล้วคงรายชื่อเดิม)${removedNote}`)) return;
     return withStatus("กำลังปรับตารางประชุม...", async () => {
       await writeSchedule(weeks, { keepRecords: true });
@@ -915,6 +984,18 @@ const actions = {
       })
     );
   },
+  "talk-pick": (el) => {
+    const m = findMeetingById(el.dataset.doc);
+    const data = m && talkData.get(m.team);
+    const player = data?.players?.find((p) => p.id === el.dataset.player);
+    if (!player) return;
+    const option = talkOptionsOf(m).find((o) => o.ageGroup === player.ageGroup);
+    if (!option) return;
+    const talk = { playerId: player.id, name: talkPlayerName(player), ageGroup: option.ageGroup, coachIds: option.coachIds, coachName: option.coachName };
+    return withStatus("กำลังบันทึกนักกีฬาที่จะคุย...", () => updateDoc(doc(db, "coachMeetings", m.id), { talk, updatedAt: serverTimestamp() }));
+  },
+  "talk-clear": (el) =>
+    withStatus("กำลังยกเลิกการเลือก...", () => updateDoc(doc(db, "coachMeetings", el.dataset.doc), { talk: deleteField(), updatedAt: serverTimestamp() })),
   "sec-tab": (el) => {
     activeSection.set(el.dataset.doc, el.dataset.sec);
     render();
@@ -984,7 +1065,11 @@ actionsEl.addEventListener("click", onAction);
 // จำว่าส่วนไหนกางอยู่ (toggle ไม่ bubble จึงรับแบบ capture)
 bodyEl.addEventListener("toggle", (e) => {
   const key = e.target.dataset?.fold;
-  if (key) openFolds[e.target.open ? "add" : "delete"](key);
+  if (!key) return;
+  const was = openFolds.has(key);
+  openFolds[e.target.open ? "add" : "delete"](key);
+  // ส่วนคุยกับนักกีฬาเติมเนื้อหา (และโหลดคะแนน) ตอนกางครั้งแรก
+  if (key === "talk" && e.target.open && !was) render();
 }, true);
 
 // เก็บข้อความที่กำลังพิมพ์ไว้ทุกครั้ง เพื่อไม่ให้หายเมื่อสลับแท็บสาย/บันทึกอย่างอื่นแล้วหน้าโหลดใหม่
@@ -1001,6 +1086,12 @@ bodyEl.addEventListener("input", (e) => {
 });
 
 bodyEl.addEventListener("change", (e) => {
+  const age = e.target.closest("select[data-talk-age]");
+  if (age) {
+    talkAge.set(age.dataset.doc, age.value);
+    render();
+    return;
+  }
   const option = e.target.closest("input[data-msg]");
   if (option) {
     setLineMessage({ [option.dataset.msg]: option.checked });
@@ -1042,6 +1133,8 @@ export function openAdminMeetings(opts = {}) {
   pickedDays = {};
   adjusting = false;
   lineMessage = newLineMessage();
+  talkData = new Map();
+  talkAge.clear();
   return reload();
 }
 
@@ -1118,6 +1211,7 @@ function nextMeetingCardHtml(m, track) {
           <a class="btn btn-secondary btn-sm" href="${escapeHtml(googleCalendarUrl(m))}" target="_blank" rel="noopener noreferrer">เพิ่มลง Google Calendar</a>
         </div>
       </div>
+      ${talkLineHtml(m.talk, { forCoach: true })}
       ${blocks ? `<div class="border-t border-slate-100 mt-3 pt-1">${blocks}</div>` : ""}
     </div>`;
 }
