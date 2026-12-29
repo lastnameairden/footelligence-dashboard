@@ -28,7 +28,7 @@ function weekEntries(meetings, teams, week) {
     .filter((m) => m && inMessage(m));
 }
 
-const TALK_WHO = "เข้าเฉพาะเฮดโค้ช (นักกีฬาตำแหน่งประตูให้โค้ชประตูเข้า)";
+const TALK_WHO = "มีเพียงเฮดโค้ช (นักกีฬาตำแหน่งประตูเป็นโค้ชประตู) นักกีฬา และทีมหลังบ้าน";
 
 // บรรทัดของนัดคุยกับนักกีฬา: บอกเฮดโค้ช/โค้ชประตูว่าต้องนัดหมายใคร (ชื่อนักกีฬาใส่เสมอ ชื่อโค้ชตามตัวเลือก)
 function talkAsk(m, includeNames) {
@@ -74,7 +74,7 @@ export function meetingMessage({ type = "month", month, week, meetings, teams, i
   }
   const notes = [];
   const picked = entries.filter((m) => isTalkMeeting(m) && m.talk?.name);
-  if (picked.length) notes.push(`📌 ${[...new Set(picked.map((m) => talkRoleLabel(m.talk)))].join(" / ")}: แจ้งนักกีฬาและผู้ปกครองล่วงหน้า แล้วตอบกลับว่านักกีฬาเข้าร่วมได้หรือไม่`);
+  if (picked.length) notes.push(`📌 ${[...new Set(picked.map((m) => talkRoleLabel(m.talk)))].join(" / ")}: นัดนักกีฬาล่วงหน้า แล้วตอบกลับว่าเข้าร่วมได้หรือไม่ (แจ้งผู้ปกครองเฉพาะเมื่อโรงเรียนต้องให้ผู้ปกครองอนุญาตหรือยืนยัน)`);
   if (!onlyTalk) notes.push(`📝 หลังประชุม ส่งงานในเว็บภายใน${dateLabel(recapDeadline(month))}`);
   // เดือน/สัปดาห์ที่มีแต่นัดคุยกับนักกีฬาใช้คำว่า "เข้าร่วม" แทน "เข้าประชุม"
   lines.push("", ...notes, ...MEETING_MESSAGE_CLOSING.map((line) => (onlyTalk ? line.replace("เข้าประชุม", "เข้าร่วม") : line)));
