@@ -29,7 +29,11 @@ import {
   MEETING_WEEKS_PER_MONTH,
   ALL_MEETING_WEEKS,
   groupSizeText,
+  isTalkMeeting,
   meetingHasRecords,
+  planToTalk,
+  planToCoach,
+  upcomingMeetingsForCoach,
   normalizeWeeks,
   scheduleGaps,
   weeksForCount,
@@ -60,7 +64,6 @@ import {
   meetingFilePath,
   meetingHistoryRows,
   meetingWeekdayOf,
-  nextMeetingForCoach,
   sectionHasPlan,
   sectionsForTrack,
   summarizeMeetingAttendance,
@@ -193,16 +196,17 @@ function dateOfWeek(week) {
   return meetingDate(viewMonth, week, DEFAULT_MEETING_WEEKDAYS[week - 1]);
 }
 
+const teamMeetingsOf = (team) => [...meetings.values()].filter((m) => m.team === team);
+const coachMeetingsOf = (team) => teamMeetingsOf(team).filter((m) => !isTalkMeeting(m));
+const talkWeeksOf = (team) => new Set(teamMeetingsOf(team).filter(isTalkMeeting).map((m) => m.week));
+
 // โค้ชที่อนุมัติแล้วแต่ยังไม่อยู่ในนัดใดของเดือนนี้ (เช่น เพิ่งได้รับอนุมัติหลังสร้างตาราง) — หน้าทีมนับเฉพาะทีมที่เลือก
 function unassignedCoaches() {
   const out = [];
   for (const s of scopedSlots()) {
     // ทีมที่ยังไม่มีตารางเลยไม่นับรายคน (หน้ารวมเตือนเป็นรายทีมแล้ว และไม่มีนัดให้จัดเข้า)
     if (![...meetings.values()].some((m) => m.team === s.team)) continue;
-    const assigned = new Set();
-    for (let w = 1; w <= MEETING_WEEKS_PER_MONTH; w++) {
-      (meetings.get(meetingKey(s.team, w))?.coachIds || []).forEach((id) => assigned.add(id));
-    }
+    const assigned = new Set(coachMeetingsOf(s.team).flatMap((m) => m.coachIds || []));
     for (const c of coachesByTeam.get(s.team) || []) {
       if (!assigned.has(c.id)) out.push({ ...c, team: s.team });
     }
@@ -285,7 +289,7 @@ const RECAP_TONE_BADGE = {
 };
 
 function recapStatusBadge(status) {
-  if (status.state === "upcoming") return "";
+  if (status.state === "upcoming" || status.state === "none") return "";
   const view = recapStatusView(status);
   return `<span class="${RECAP_TONE_BADGE[view.tone]}">${escapeHtml(view.text)}</span>`;
 }
@@ -350,7 +354,11 @@ function pickerHtml() {
   const summary =
     count === 0
       ? "ยังไม่ได้เลือกสัปดาห์"
-      : `ประชุม ${count} ครั้ง · โค้ชเข้าคนละ 1 ครั้ง แบ่งเฉลี่ยเท่าๆ กัน — ${teams.map((s) => `${s.team} ${coachesByTeam.get(s.team).length} คน (ครั้งละ ${groupSizeText(coachesByTeam.get(s.team).length, count)} คน)`).join(" · ")}`;
+      : `ประชุม ${count} ครั้ง · โค้ชเข้าคนละ 1 ครั้ง แบ่งเฉลี่ยเท่าๆ กัน — ${teams.map((s) => {
+          const talk = pickedWeeks.filter((w) => talkWeeksOf(s.team).has(w)).length;
+          const note = talk ? `, คุยกับนักกีฬา ${talk} ครั้ง` : "";
+          return `${s.team} ${coachesByTeam.get(s.team).length} คน (ครั้งละ ${groupSizeText(coachesByTeam.get(s.team).length, count - talk)} คน${note})`;
+        }).join(" · ")}`;
   const blocked = teams.length === 0 || count === 0 ? " disabled" : "";
   const allSchools = !scopeTeam; // หน้ารวม: ตั้งครั้งเดียวมีผลทุกโรงเรียน
   const buttons = adjusting
@@ -480,16 +488,18 @@ async function loadTalkData(team) {
   if (store === talkData) render();
 }
 
-// โค้ชในนัด (ตามตัวกรองรุ่นอายุที่ดูอยู่) พร้อมรุ่นที่ดูแล
+// รุ่นที่เลือกได้ = รุ่นที่โค้ชในทีมดูแล (ตามตัวกรองรุ่นอายุที่ดูอยู่)
 function talkOptionsOf(m) {
-  const roster = new Map((coachesByTeam.get(m.team) || []).map((c) => [c.id, c]));
-  const options = talkAgeOptions(keptCoachIds(m).map((id) => roster.get(id)).filter(Boolean));
+  const options = talkAgeOptions(coachesByTeam.get(m.team) || []);
   return scopeAgeGroup ? options.filter((o) => o.ageGroup === scopeAgeGroup) : options;
 }
 
-function talkSelectedAge(m, options) {
+// ยังไม่ได้เลือกรุ่นเอง = รุ่นแรกที่มีนักกีฬาประเมินครบ
+function talkSelectedAge(m, options, data) {
   const wanted = talkAge.get(m.id) ?? m.talk?.ageGroup;
-  return options.some((o) => o.ageGroup === wanted) ? wanted : (options[0]?.ageGroup ?? "");
+  if (options.some((o) => o.ageGroup === wanted)) return wanted;
+  const rated = options.find((o) => talkRanking({ players: data.players, evaluations: data.evaluations, labels: data.labels, ageGroup: o.ageGroup }).evaluated > 0);
+  return (rated ?? options[0])?.ageGroup ?? "";
 }
 
 function talkBodyHtml(m) {
@@ -497,13 +507,13 @@ function talkBodyHtml(m) {
   if (!data || data.loading) return '<p class="meet-sub">กำลังโหลดคะแนน...</p>';
   if (data.error) return `<p class="text-sm text-red-600">โหลดคะแนนไม่สำเร็จ: ${escapeHtml(data.error)} — ปิดแล้วเปิดหน้านัดประชุมใหม่</p>`;
   const options = talkOptionsOf(m);
-  const selected = talkSelectedAge(m, options);
+  const selected = talkSelectedAge(m, options, data);
   // นัดของเดือนที่กำลังดูใช้ข้อมูลล่าสุดในหน้า เดือนอื่นใช้ชุดที่โหลดไว้
-  const history = [...data.meetings.filter((x) => x.month !== viewMonth), ...[...meetings.values()].filter((x) => x.team === m.team)];
+  const history = [...data.meetings.filter((x) => x.month !== viewMonth), ...teamMeetingsOf(m.team)];
   return talkPickerHtml({
     meetingId: m.id,
     talk: m.talk,
-    coachIds: m.coachIds || [],
+    coachIds: (coachesByTeam.get(m.team) || []).map((c) => c.id),
     options,
     selected,
     ranking: talkRanking({ players: data.players, evaluations: data.evaluations, labels: data.labels, ageGroup: selected }),
@@ -511,13 +521,26 @@ function talkBodyHtml(m) {
   });
 }
 
-// แอดมินหลัก = ส่วนพับสำหรับเลือก · คนอื่นเห็นบรรทัดชื่อที่เลือกไว้อย่างเดียว
-function talkSectionHtml(m) {
-  if (staffMode) return m.talk?.playerId ? `<div class="card card-pad">${talkLineHtml(m.talk)}</div>` : "";
-  const open = openFolds.has("talk");
-  if (open && !talkData.has(m.team)) queueMicrotask(() => loadTalkData(m.team));
-  const hint = m.talk?.playerId ? `คุยกับ ${escapeHtml(m.talk.name)} (${escapeHtml(m.talk.ageGroup)})` : "ยังไม่ได้เลือก";
-  return foldHtml("talk", "star", "คุยกับนักกีฬา (นัดละ 1 คน)", hint, open ? talkBodyHtml(m) : "");
+// การ์ดของสัปดาห์คุยกับนักกีฬา: แอดมินหลักเลือกนักกีฬาได้ · คนอื่นเห็นชื่อที่เลือกไว้กับผลเช็คชื่อ
+function talkCardHtml(m, todayStr) {
+  if (staffMode) {
+    const line = m.talk?.playerId ? talkLineHtml(m.talk) : '<p class="meet-sub">ผู้ดูแลระบบยังไม่ได้เลือกนักกีฬา</p>';
+    return `${line}${m.talk?.playerId ? attendanceTableHtml(m, todayStr) : ""}`;
+  }
+  if (!talkData.has(m.team)) queueMicrotask(() => loadTalkData(m.team));
+  const attendance = m.talk?.playerId ? attendanceTableHtml(m, todayStr) : "";
+  return `${attendance}<div class="space-y-3">${talkBodyHtml(m)}</div>`;
+}
+
+// ปุ่มเลือกประเภทนัดของสัปดาห์ (แอดมินหลัก) · คนอื่นเห็นป้ายเมื่อเป็นนัดคุยกับนักกีฬา
+function kindSwitchHtml(m) {
+  const talk = isTalkMeeting(m);
+  if (staffMode) return talk ? '<div><span class="badge badge-info">คุยกับนักกีฬา</span></div>' : "";
+  const button = (kind, label, on) => {
+    const buttonClass = on ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm";
+    return `<button type="button" class="${buttonClass}" data-action="kind-set" data-doc="${escapeHtml(m.id)}" data-kind="${kind}" aria-pressed="${on}">${label}</button>`;
+  };
+  return `<div class="flex items-center gap-2 flex-wrap"><span class="meet-sub">ประเภทนัด</span>${button("coach", "ประชุมโค้ช", !talk)}${button("talk", "คุยกับนักกีฬา", talk)}</div>`;
 }
 
 // ปุ่มเลือกสัปดาห์: วันที่ จำนวนโค้ช และสถานะการบันทึกผลรวมของโรงเรียนที่แสดงอยู่
@@ -525,13 +548,18 @@ function weekTilesHtml(weeks, todayStr) {
   const tiles = weeks.map((w) => {
     const date = dateOfWeek(w);
     const list = scopedSlots().map((s) => meetings.get(meetingKey(s.team, w))).filter(Boolean);
-    const total = list.reduce((n, m) => n + keptCoachIds(m).length, 0);
+    const talks = list.filter(isTalkMeeting);
+    const total = list.filter((m) => !isTalkMeeting(m)).reduce((n, m) => n + keptCoachIds(m).length, 0);
+    const what = talks.length === 0 ? `โค้ช ${total} คน` : talks.length === list.length ? "คุยกับนักกีฬา" : `โค้ช ${total} คน · คุยนักกีฬา ${talks.length}`;
+    const unpicked = talks.some((m) => !m.talk?.playerId);
     const pending = list.reduce((n, m) => n + (pendingAttendance({ ...m, coachIds: keptCoachIds(m) }, todayStr) ?? 0), 0);
-    const state = todayStr < date ? ["badge badge-neutral", "ยังไม่ถึงวัน"] : pending ? ["badge badge-warning", `รอบันทึก ${pending}`] : ["badge badge-success", "บันทึกครบ"];
+    const state = unpicked
+      ? ["badge badge-warning", "รอเลือกนักกีฬา"]
+      : todayStr < date ? ["badge badge-neutral", "ยังไม่ถึงวัน"] : pending ? ["badge badge-warning", `รอบันทึก ${pending}`] : ["badge badge-success", "บันทึกครบ"];
     const tileClass = w === selectedWeek ? "meet-week is-on" : "meet-week";
     return `<button type="button" class="${tileClass}" data-action="select-week" data-week="${w}" aria-pressed="${w === selectedWeek}">
         <span class="meet-week-date">${escapeHtml(shortDate(date))}</span>
-        <span class="meet-sub">สัปดาห์ ${w} · โค้ช ${total} คน</span>
+        <span class="meet-sub">สัปดาห์ ${w} · ${what}</span>
         <span class="${state[0]}">${state[1]}</span>
       </button>`;
   });
@@ -561,6 +589,7 @@ function attendanceTableHtml(m, todayStr) {
   const progress = recapProgress(m, keptIds, recaps, todayStr);
   const upcoming = todayStr < m.date;
   const box = (label, value) => `<div><p class="meet-sub">${label}</p><p class="meet-sum-value">${value}</p></div>`;
+  const talk = isTalkMeeting(m);
   const names = m.coachNames || [];
   const rows = (m.coachIds || [])
     .map((id, i) => {
@@ -577,21 +606,26 @@ function attendanceTableHtml(m, todayStr) {
         ? `<span class="badge badge-neutral">${current ? MEETING_ATTENDANCE_LABELS[current] : "ยังไม่บันทึกผลเข้าประชุม"}</span>`
         : `<span class="meet-seg">${buttons}</span>`;
       const recap = recaps.get(recapDocId(m.id, id)) || null;
+      const recapCell = talk ? "" : `<span class="meet-recap">${recapStatusBadge(recapStatus(m, id, recap, todayStr))}${recap ? recapAnswerHtml(recap) : ""}</span>`;
       return `<div class="meet-row">
           <span class="meet-name">${escapeHtml(names[i] ?? id)}</span>
           <span>${control}</span>
-          <span class="meet-recap">${recapStatusBadge(recapStatus(m, id, recap, todayStr))}${recap ? recapAnswerHtml(recap) : ""}</span>
+          ${recapCell}
         </div>`;
     })
     .join("");
+  const recapBox = talk ? "" : box("ส่งงานแล้ว", upcoming ? "-" : `${progress.sent}/${progress.need}`);
+  const recapHead = talk ? "" : `<span>งานหลังประชุม (ส่งภายใน ${escapeHtml(shortDate(recapDeadline(m.month)))})</span>`;
+  const coachHead = talk ? "โค้ชประจำรุ่น" : "โค้ช";
+  const hint = talk ? "กดซ้ำที่ปุ่มเดิมเพื่อล้างผล · นัดคุยกับนักกีฬาไม่มีงานหลังประชุม" : "กดซ้ำที่ปุ่มเดิมเพื่อล้างผล · ผู้ที่ลา/ขาดไม่ต้องส่งงาน";
   return `<div class="meet-sum">
-      ${box("เข้าร่วม", sum.attended)}${box("ลา", sum.leave)}${box("ขาด", sum.absent)}${box("ส่งงานแล้ว", upcoming ? "-" : `${progress.sent}/${progress.need}`)}
+      ${box("เข้าร่วม", sum.attended)}${box("ลา", sum.leave)}${box("ขาด", sum.absent)}${recapBox}
     </div>
     <div>
-      <div class="meet-row meet-row-head"><span>โค้ช</span><span>ผลเข้าประชุม</span><span>งานหลังประชุม (ส่งภายใน ${escapeHtml(shortDate(recapDeadline(m.month)))})</span></div>
+      <div class="meet-row meet-row-head"><span>${coachHead}</span><span>ผลเข้าประชุม</span>${recapHead}</div>
       ${rows || '<p class="meet-sub">ไม่มีโค้ชในกลุ่มนี้</p>'}
     </div>
-    ${staffMode ? "" : '<p class="meet-sub">กดซ้ำที่ปุ่มเดิมเพื่อล้างผล · ผู้ที่ลา/ขาดไม่ต้องส่งงาน</p>'}`;
+    ${staffMode ? "" : `<p class="meet-sub">${hint}</p>`}`;
 }
 
 function render() {
@@ -660,6 +694,7 @@ function render() {
     );
 
     const safeLink = safeHttpUrl(m.meetLink);
+    const talk = isTalkMeeting(m);
     const link = foldHtml(
       "link",
       "link",
@@ -678,7 +713,7 @@ function render() {
       const names = m.coachNames || [];
       const moveOptions = (m.coachIds || []).map((id, i) => `<option value="${escapeHtml(id)}">${escapeHtml(names[i] ?? id)}</option>`).join("");
       const weekOptions = Array.from({ length: MEETING_WEEKS_PER_MONTH }, (_, i) => i + 1)
-        .filter((w) => w !== selectedWeek && meetings.has(meetingKey(activeTeam, w)))
+        .filter((w) => w !== selectedWeek && meetings.has(meetingKey(activeTeam, w)) && !isTalkMeeting(meetings.get(meetingKey(activeTeam, w))))
         .map((w) => `<option value="${w}">สัปดาห์ ${w}</option>`)
         .join("");
       const day = weekdayOfWeek(selectedWeek);
@@ -694,7 +729,7 @@ function render() {
         "จัดการสัปดาห์นี้",
         "เปลี่ยนวัน ย้ายโค้ช แบ่งกลุ่มใหม่",
         `<div class="flex items-center gap-2 flex-wrap"><span class="meet-sub">วันประชุม (เปลี่ยนพร้อมกันทั้ง ${MEETING_TEAM_SLOTS.length} โรงเรียน)</span>${dayButtons}</div>
-          ${moveOptions && weekOptions
+          ${!talk && moveOptions && weekOptions
             ? `<div class="flex items-center gap-2 flex-wrap">
                 <span class="meet-sub">ย้ายโค้ช ${escapeHtml(activeTeam)}</span>
                 <select class="field-input" style="width:auto" data-move-coach>${moveOptions}</select>
@@ -708,8 +743,7 @@ function render() {
     }
 
     html += `<div class="space-y-3" data-slot-doc="${escapeHtml(m.id)}">
-        <div class="card card-pad space-y-3">${schoolHeadHtml(slots, todayStr)}${attendanceTableHtml(m, todayStr)}</div>
-        ${talkSectionHtml(m)}
+        <div class="card card-pad space-y-3">${schoolHeadHtml(slots, todayStr)}${kindSwitchHtml(m)}${talk ? talkCardHtml(m, todayStr) : attendanceTableHtml(m, todayStr)}</div>
         ${agenda}
         ${link}
         ${manage}
@@ -755,13 +789,21 @@ async function writeSchedule(weeks, { keepRecords = false } = {}) {
     const weekdays = [];
     const existingLinks = {};
     const locked = new Map();
+    const talkWeeks = talkWeeksOf(slot.team);
+    const coachWeeks = weeks.filter((w) => !talkWeeks.has(w));
+    if (coachWeeks.length === 0) throw new Error(`${slot.team}: ต้องเหลือสัปดาห์ประชุมโค้ชอย่างน้อย 1 สัปดาห์ (สัปดาห์ที่เลือกเป็นนัดคุยกับนักกีฬาทั้งหมด)`);
     for (let w = 1; w <= MEETING_WEEKS_PER_MONTH; w++) {
       weekdays.push(pickedDay(w));
       const m = meetings.get(meetingKey(slot.team, w));
       if (m?.meetLink) existingLinks[w] = m.meetLink;
-      if (keepRecords && m && meetingHasRecords(m, sent)) locked.set(w, m.coachIds || []);
+      if (keepRecords && m && !talkWeeks.has(w) && meetingHasRecords(m, sent)) locked.set(w, m.coachIds || []);
+      // นัดคุยกับนักกีฬาเปลี่ยนแค่วันที่ (เมื่อกดเลือกวันของสัปดาห์นั้นเอง)
+      if (m && talkWeeks.has(w) && weeks.includes(w) && pickedDays[w]) {
+        const date = meetingDate(viewMonth, w, pickedDays[w]);
+        if (date !== m.date) batch.update(doc(db, "coachMeetings", m.id), { date, updatedAt: serverTimestamp() });
+      }
     }
-    for (const d of buildTeamMeetingDocs({ month: viewMonth, team: slot.team, coaches, weeks, weekdays, existingLinks, locked })) {
+    for (const d of buildTeamMeetingDocs({ month: viewMonth, team: slot.team, coaches, weeks: coachWeeks, weekdays, existingLinks, locked })) {
       const ref = doc(db, "coachMeetings", d.id);
       const old = findMeetingById(d.id);
       // นัดเดิมเปลี่ยนวันที่เฉพาะเมื่อกดเลือกพุธ/พฤหัสบดีของสัปดาห์นั้นเองในตัวเลือก
@@ -902,7 +944,7 @@ const actions = {
     });
   },
   regroup: () => {
-    if (!confirm("แบ่งกลุ่มโค้ชใหม่ทั้งหมด? การย้ายโค้ชและผลเข้าประชุมที่บันทึกไว้ของเดือนนี้จะถูกล้าง (วัน ลิงก์ Meet วาระ ไฟล์ และสรุปคงเดิม)")) return;
+    if (!confirm("แบ่งกลุ่มโค้ชใหม่ทั้งหมด? การย้ายโค้ชและผลเข้าประชุมที่บันทึกไว้ของเดือนนี้จะถูกล้าง (วัน ลิงก์ Meet วาระ ไฟล์ สรุป และสัปดาห์คุยกับนักกีฬาคงเดิม)")) return;
     const weeks = scheduledWeeks();
     return withStatus("กำลังแบ่งกลุ่มใหม่...", () => writeSchedule(weeks));
   },
@@ -973,7 +1015,7 @@ const actions = {
     let target = null;
     for (let w = 1; w <= MEETING_WEEKS_PER_MONTH; w++) {
       const m = meetings.get(meetingKey(team, w));
-      if (m && (!target || (m.coachIds || []).length < (target.coachIds || []).length)) target = m;
+      if (m && !isTalkMeeting(m) && (!target || (m.coachIds || []).length < (target.coachIds || []).length)) target = m;
     }
     if (!coach || !target) return;
     return withStatus("กำลังจัดโค้ชเข้านัด...", () =>
@@ -992,10 +1034,68 @@ const actions = {
     const option = talkOptionsOf(m).find((o) => o.ageGroup === player.ageGroup);
     if (!option) return;
     const talk = { playerId: player.id, name: talkPlayerName(player), ageGroup: option.ageGroup, coachIds: option.coachIds, coachName: option.coachName };
-    return withStatus("กำลังบันทึกนักกีฬาที่จะคุย...", () => updateDoc(doc(db, "coachMeetings", m.id), { talk, updatedAt: serverTimestamp() }));
+    const names = new Map((coachesByTeam.get(m.team) || []).map((c) => [c.id, c.name]));
+    // โค้ชประจำรุ่นของนักกีฬา = ผู้เข้าร่วมของนัด (เปลี่ยนคนแล้วโค้ชเปลี่ยน ผลเช็คชื่อเดิมใช้ไม่ได้)
+    const sameCoaches = String(m.coachIds || []) === String(option.coachIds);
+    if (!sameCoaches && Object.keys(m.attendance || {}).length > 0 && !confirm("เปลี่ยนนักกีฬาแล้วโค้ชประจำรุ่นจะเปลี่ยน ผลเช็คชื่อของนัดนี้จะถูกล้าง")) return;
+    return withStatus("กำลังบันทึกนักกีฬาที่จะคุย...", () =>
+      updateDoc(doc(db, "coachMeetings", m.id), {
+        talk,
+        coachIds: option.coachIds,
+        coachNames: option.coachIds.map((id) => names.get(id) ?? "-"),
+        ...(sameCoaches ? {} : { attendance: {} }),
+        updatedAt: serverTimestamp()
+      })
+    );
   },
-  "talk-clear": (el) =>
-    withStatus("กำลังยกเลิกการเลือก...", () => updateDoc(doc(db, "coachMeetings", el.dataset.doc), { talk: deleteField(), updatedAt: serverTimestamp() })),
+  "talk-clear": (el) => {
+    const m = findMeetingById(el.dataset.doc);
+    if (!m) return;
+    if (Object.keys(m.attendance || {}).length > 0 && !confirm("ยกเลิกนักกีฬาของนัดนี้? ผลเช็คชื่อจะถูกล้างด้วย")) return;
+    return withStatus("กำลังยกเลิกการเลือก...", () =>
+      updateDoc(doc(db, "coachMeetings", m.id), { talk: deleteField(), coachIds: [], coachNames: [], attendance: {}, updatedAt: serverTimestamp() })
+    );
+  },
+  "kind-set": (el) => {
+    const m = findMeetingById(el.dataset.doc);
+    const toTalk = el.dataset.kind === "talk";
+    if (!m || isTalkMeeting(m) === toTalk) return;
+    const args = { meeting: m, teamMeetings: teamMeetingsOf(m.team), sentMeetingIds: recapMeetingIds(), sentRecapIds: new Set(recaps.keys()), todayStr: todayBangkok() };
+    const plan = toTalk ? planToTalk(args) : planToCoach(args);
+    if (plan.error) {
+      window.alert(plan.error);
+      return;
+    }
+    const when = `${shortDate(m.date)} (${m.team})`;
+    const list = plan.moves.map((x) => (toTalk ? `• ${x.name} → สัปดาห์ ${x.toWeek}` : `• ${x.name} (จากสัปดาห์ ${x.fromWeek})`)).join("\n");
+    const question = toTalk
+      ? `เปลี่ยน ${when} เป็นนัดคุยกับนักกีฬา?${list ? `\n\nโค้ชของสัปดาห์นี้จะย้ายไป:\n${list}` : ""}`
+      : `เปลี่ยน ${when} กลับเป็นประชุมโค้ช? นักกีฬาที่เลือกไว้จะถูกยกเลิก${list ? `\n\nโค้ชที่จะย้ายมาสัปดาห์นี้:\n${list}` : ""}`;
+    if (!confirm(question)) return;
+    return withStatus("กำลังเปลี่ยนประเภทนัด...", async () => {
+      const batch = writeBatch(db);
+      const own = toTalk ? [] : plan.moves;
+      batch.update(doc(db, "coachMeetings", m.id), {
+        kind: toTalk ? "talk" : deleteField(),
+        talk: deleteField(),
+        coachIds: own.map((x) => x.id),
+        coachNames: own.map((x) => x.name),
+        attendance: {},
+        updatedAt: serverTimestamp()
+      });
+      // เขียนรายชื่อของนัดอื่นใหม่ทั้งชุด (ชื่อโค้ชซ้ำกันได้ จึงไม่ใช้ arrayUnion/arrayRemove)
+      for (const other of teamMeetingsOf(m.team)) {
+        const moved = plan.moves.filter((x) => (toTalk ? x.toId : x.fromId) === other.id);
+        if (moved.length === 0) continue;
+        const ids = other.coachIds || [];
+        const movedIds = new Set(moved.map((x) => x.id));
+        const keep = ids.map((id, i) => ({ id, name: (other.coachNames || [])[i] ?? "-" }));
+        const next = toTalk ? [...keep, ...moved] : keep.filter((c) => !movedIds.has(c.id));
+        batch.update(doc(db, "coachMeetings", other.id), { coachIds: next.map((c) => c.id), coachNames: next.map((c) => c.name), updatedAt: serverTimestamp() });
+      }
+      await batch.commit();
+    });
+  },
   "sec-tab": (el) => {
     activeSection.set(el.dataset.doc, el.dataset.sec);
     render();
@@ -1065,11 +1165,7 @@ actionsEl.addEventListener("click", onAction);
 // จำว่าส่วนไหนกางอยู่ (toggle ไม่ bubble จึงรับแบบ capture)
 bodyEl.addEventListener("toggle", (e) => {
   const key = e.target.dataset?.fold;
-  if (!key) return;
-  const was = openFolds.has(key);
-  openFolds[e.target.open ? "add" : "delete"](key);
-  // ส่วนคุยกับนักกีฬาเติมเนื้อหา (และโหลดคะแนน) ตอนกางครั้งแรก
-  if (key === "talk" && e.target.open && !was) render();
+  if (key) openFolds[e.target.open ? "add" : "delete"](key);
 }, true);
 
 // เก็บข้อความที่กำลังพิมพ์ไว้ทุกครั้ง เพื่อไม่ให้หายเมื่อสลับแท็บสาย/บันทึกอย่างอื่นแล้วหน้าโหลดใหม่
@@ -1162,7 +1258,8 @@ async function fetchCoachMeetingData(team, coachId, track) {
   const tasks = recapTasksForCoach(list, coachId, recapsByMeeting, today).filter(
     (t) => t.status.state === "pending" || t.status.state === "overdue" || t.meeting.date >= recentFrom
   );
-  const value = { next: nextMeetingForCoach(list, coachId, today), tasks };
+  const upcoming = upcomingMeetingsForCoach(list, coachId, today);
+  const value = { next: upcoming[0] ?? null, upcoming, tasks };
   cached = { key, at: now, value };
   return value;
 }
@@ -1201,7 +1298,7 @@ function nextMeetingCardHtml(m, track) {
       <div class="flex items-center gap-4 flex-wrap">
         <span class="icon-badge icon-badge-lg">${icon("calendar")}</span>
         <div class="flex-1 min-w-[200px]">
-          <p class="font-semibold text-slate-900">ประชุมโค้ชครั้งถัดไป</p>
+          <p class="font-semibold text-slate-900">${isTalkMeeting(m) ? "นัดคุยกับนักกีฬา" : "ประชุมโค้ชครั้งถัดไป"}</p>
           <p class="text-sm text-slate-700">${escapeHtml(thaiMeetingDateLabel(m.date))} · ${escapeHtml(m.startTime)}–${escapeHtml(m.endTime)} น. · ${escapeHtml(m.team)}</p>
           <span class="badge ${soon ? "badge-warning" : "badge-neutral"} mt-1">${describeDaysUntil(left)}</span>
           ${link ? "" : '<p class="text-xs text-slate-500 mt-1">ผู้ดูแลระบบยังไม่ได้ใส่ลิงก์ Google Meet</p>'}
@@ -1211,7 +1308,7 @@ function nextMeetingCardHtml(m, track) {
           <a class="btn btn-secondary btn-sm" href="${escapeHtml(googleCalendarUrl(m))}" target="_blank" rel="noopener noreferrer">เพิ่มลง Google Calendar</a>
         </div>
       </div>
-      ${talkLineHtml(m.talk, { forCoach: true })}
+      ${isTalkMeeting(m) ? talkLineHtml(m.talk, { forCoach: true }) : ""}
       ${blocks ? `<div class="border-t border-slate-100 mt-3 pt-1">${blocks}</div>` : ""}
     </div>`;
 }
@@ -1317,10 +1414,10 @@ export async function renderCoachMeetingCard(el, team, coachId, opts = {}) {
   if (!coachId) return;
   try {
     const track = coachTrackOf(opts.position);
-    const { next } = await fetchCoachMeetingData(team, coachId, track);
-    if (!next) return;
+    const { upcoming } = await fetchCoachMeetingData(team, coachId, track);
+    if (upcoming.length === 0) return;
     el.className = "space-y-3";
-    el.innerHTML = nextMeetingCardHtml(next, track);
+    el.innerHTML = upcoming.map((m) => nextMeetingCardHtml(m, track)).join("");
   } catch (err) {
     // การ์ดเสริมของหน้า Daily — ไม่แสดง error ให้กวนใจ (เหมือนตัวเตือนงานประจำวัน)
     console.error(err);
@@ -1378,16 +1475,21 @@ export async function renderCoachNextMeeting(el, team, coachId, opts = {}) {
   try {
     invalidateCoachMeetingCache();
     const track = coachTrackOf(opts.position);
-    const { next } = await fetchCoachMeetingData(team, coachId, track);
-    if (!next) {
+    const { upcoming } = await fetchCoachMeetingData(team, coachId, track);
+    if (upcoming.length === 0) {
       el.innerHTML = '<div class="card card-pad text-sm text-slate-500">ยังไม่มีนัดประชุมครั้งถัดไป — ผู้ดูแลระบบจะกำหนดตารางประชุมรายเดือน</div>';
       return;
     }
-    const names = (next.coachNames || []).filter(Boolean);
-    const participants = names.length > 0
-      ? `<div class="card card-pad"><p class="text-sm font-semibold text-slate-900 mb-1">ผู้เข้าร่วมสัปดาห์นี้ (${names.length} คน)</p><p class="text-sm text-slate-700">${names.map(escapeHtml).join(" · ")}</p></div>`
-      : "";
-    el.innerHTML = nextMeetingCardHtml(next, track) + participants;
+    // รายชื่อผู้เข้าร่วมแสดงใต้นัดประชุมโค้ช (นัดคุยกับนักกีฬามีชื่ออยู่ในการ์ดแล้ว)
+    el.innerHTML = upcoming
+      .map((m) => {
+        const names = isTalkMeeting(m) ? [] : (m.coachNames || []).filter(Boolean);
+        const participants = names.length > 0
+          ? `<div class="card card-pad"><p class="text-sm font-semibold text-slate-900 mb-1">ผู้เข้าร่วมสัปดาห์นี้ (${names.length} คน)</p><p class="text-sm text-slate-700">${names.map(escapeHtml).join(" · ")}</p></div>`
+          : "";
+        return nextMeetingCardHtml(m, track) + participants;
+      })
+      .join("");
   } catch (err) {
     console.error(err);
     el.innerHTML = `<div class="card card-pad text-sm text-red-600">โหลดนัดประชุมไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
@@ -1421,10 +1523,11 @@ export async function renderCoachMeetingHistory(el, team, coachId, month, opts =
         const answers = row.recap
           ? COACH_RECAP_FIELDS.map((f, i) => `<div class="mt-2"><p class="text-xs font-semibold text-slate-600">${i + 1}. ${f.label}</p><p class="text-sm text-slate-800" ${preLine}>${escapeHtml(row.recap[f.key] || "-")}</p></div>`).join("")
           : "";
-        const body = `${agenda ? `<div class="mt-3 rounded-lg bg-slate-50 p-3"><p class="text-sm font-semibold text-slate-900">วาระและเอกสารจากทีมงาน</p>${agenda}</div>` : ""}${
+        const talkBadge = isTalkMeeting(m) ? '<span class="badge badge-info">คุยกับนักกีฬา</span>' : "";
+        const body = `${isTalkMeeting(m) ? talkLineHtml(m.talk) : ""}${agenda ? `<div class="mt-3 rounded-lg bg-slate-50 p-3"><p class="text-sm font-semibold text-slate-900">วาระและเอกสารจากทีมงาน</p>${agenda}</div>` : ""}${
           row.recap ? `<div class="mt-3"><p class="text-sm font-semibold text-slate-900">งานหลังประชุมที่ส่งไว้</p>${answers}</div>` : ""
         }`;
-        const summary = `<span class="font-semibold text-slate-900">${escapeHtml(thaiMeetingDateLabel(m.date))}</span><span class="${RECAP_TONE_BADGE[att.tone]}">${escapeHtml(att.text)}</span>${row.status.state === "upcoming" ? "" : `<span class="${RECAP_TONE_BADGE[rec.tone]}">${escapeHtml(rec.text)}</span>`}`;
+        const summary = `<span class="font-semibold text-slate-900">${escapeHtml(thaiMeetingDateLabel(m.date))}</span><span class="${RECAP_TONE_BADGE[att.tone]}">${escapeHtml(att.text)}</span>${["upcoming", "none"].includes(row.status.state) ? "" : `<span class="${RECAP_TONE_BADGE[rec.tone]}">${escapeHtml(rec.text)}</span>`}${talkBadge}`;
         return body
           ? `<details class="card card-pad"><summary class="cursor-pointer flex items-center gap-2 flex-wrap">${summary}</summary>${body}</details>`
           : `<div class="card card-pad"><div class="flex items-center gap-2 flex-wrap">${summary}</div><p class="text-xs text-slate-400 mt-2">ไม่มีวาระหรือไฟล์ที่บันทึกไว้ของนัดนี้</p></div>`;
@@ -1439,21 +1542,21 @@ export async function renderCoachMeetingHistory(el, team, coachId, month, opts =
 // รายการสำหรับกระดิ่งของโค้ช: นัดของตัวเองที่เหลือไม่เกิน 3 วัน + งานหลังประชุมที่ยังไม่ส่ง (read: true = ไม่มีปุ่ม "อ่านแล้ว"
 // เพราะโค้ชเขียนสถานะอ่านลง Firestore ไม่ได้ — รายการหายเองเมื่อพ้นวันประชุม/ส่งงานแล้ว)
 export async function loadCoachMeetingNotifications(team, coachId, position) {
-  const { next, tasks } = await fetchCoachMeetingData(team, coachId, coachTrackOf(position));
+  const { upcoming, tasks } = await fetchCoachMeetingData(team, coachId, coachTrackOf(position));
   const items = [];
-  if (next) {
+  for (const next of upcoming) {
     const left = daysUntil(next.date, todayBangkok());
-    if (left <= 3) {
-      items.push({
-        key: "coach_meeting",
-        icon: icon("calendar"),
-        level: "action",
-        read: true,
-        title: `ประชุมโค้ช${describeDaysUntil(left)}`,
-        detail: `${escapeHtml(thaiMeetingDateLabel(next.date))} · ${escapeHtml(next.startTime)}–${escapeHtml(next.endTime)} น. · ${escapeHtml(next.team)}`,
-        link: "./attendance.html#screen=meeting-next"
-      });
-    }
+    if (left > 3) continue;
+    const talk = isTalkMeeting(next);
+    items.push({
+      key: talk ? "coach_meeting_talk" : "coach_meeting",
+      icon: icon("calendar"),
+      level: "action",
+      read: true,
+      title: `${talk ? "นัดคุยกับนักกีฬา" : "ประชุมโค้ช"}${describeDaysUntil(left)}`,
+      detail: `${escapeHtml(thaiMeetingDateLabel(next.date))} · ${escapeHtml(next.startTime)}–${escapeHtml(next.endTime)} น. · ${escapeHtml(next.team)}`,
+      link: "./attendance.html#screen=meeting-next"
+    });
   }
   for (const t of tasks) {
     if (t.status.state !== "pending" && t.status.state !== "overdue") continue;

@@ -1312,10 +1312,7 @@ button.library-week-head:hover, button.library-week-head:focus-visible { color: 
 .talk-head { border-top: 0; font-size: 0.8125rem; color: var(--text-2); }
 .talk-score { font-weight: 600; font-variant-numeric: tabular-nums; }
 .talk-grades { font-size: 0.875rem; color: var(--text-2); font-variant-numeric: tabular-nums; }
-/* ส่วนพับซ้อนในการ์ดพับ: ไม่รับสไตล์หัวข้อของ .meet-fold และลูกศรอยู่ติดข้อความ */
-.meet-fold .talk-more summary { cursor: pointer; font-size: 0.875rem; color: var(--text-2); padding: 0.45rem 0; }
-.meet-fold .talk-more summary::after { content: "▾"; margin-left: 0; }
-.meet-fold .talk-more[open] summary::after { content: "▴"; }
+.talk-more summary { cursor: pointer; font-size: 0.875rem; color: var(--text-2); padding: 0.45rem 0; }
 @media (max-width: 640px) {
   .talk-row { grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.25rem 0.75rem; }
   .talk-head { display: none; }

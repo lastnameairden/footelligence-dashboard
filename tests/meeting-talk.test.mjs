@@ -44,10 +44,10 @@ test("age choices come from the coaches in the meeting and names are friendly", 
 
 test("earlier picks are marked and the meeting being edited is ignored", () => {
   const meetings = [
-    { id: "m1", date: "2026-12-09", talk: { playerId: "a" } },
-    { id: "m2", date: "2027-01-13", talk: { playerId: "b" } },
-    { id: "m3", date: "2027-01-06", talk: { playerId: "c" } },
-    { id: "m4", date: "2026-11-04" }
+    { id: "m1", kind: "talk", date: "2026-12-09", talk: { playerId: "a" } },
+    { id: "m2", kind: "talk", date: "2027-01-13", talk: { playerId: "b" } },
+    { id: "m3", kind: "talk", date: "2027-01-06", talk: { playerId: "c" } },
+    { id: "m4", date: "2026-11-04", talk: { playerId: "d" } }
   ];
   const history = talkHistory(meetings, "2026-12-29", "m3");
   assert.deepEqual([...history], [["a", "คุยแล้ว ธ.ค."], ["b", "นัดไว้ 13 ม.ค."]]);
@@ -72,7 +72,7 @@ test("picker folds extra players, warns when the coach moved away and escapes na
 
   const talk = { playerId: "p1", name: "น้อง1", ageGroup: "U13", coachIds: ["c9"], coachName: "โค้ชเก่า" };
   const picked = talkPickerHtml({ ...base, talk });
-  assert.match(picked, /โค้ชประจำรุ่นไม่อยู่ในนัดนี้แล้ว/);
+  assert.match(picked, /ไม่อยู่ในทีมแล้ว/);
   assert.match(picked, /talk-clear/);
   assert.equal(talkLineHtml(null), "");
   assert.match(talkLineHtml(talk, { forCoach: true }), /โปรดตามนักกีฬาเข้าร่วม/);

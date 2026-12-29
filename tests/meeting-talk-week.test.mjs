@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { googleCalendarUrl, planToCoach, planToTalk, recapProgress, recapStatus, recapTasksForCoach, teamRecapSummary, upcomingMeetingsForCoach } from "../js/coach-meetings.js";
+import { meetingMessage } from "../js/meeting-message.js";
+
+const meeting = (week, date, ids, extra = {}) => ({ id: `m${week}`, team: "THAWEE SC", month: "2027-01", week, date, startTime: "09:00", endTime: "09:25", coachIds: ids, coachNames: ids.map((x) => `โค้ช${x}`), attendance: {}, ...extra });
+const month = () => [meeting(1, "2027-01-06", ["a", "b"]), meeting(2, "2027-01-13", ["c", "d"]), meeting(3, "2027-01-20", ["e", "f"]), meeting(4, "2027-01-27", ["g", "h"])];
+const none = new Set();
+
+test("turning a week into an athlete talk moves its coaches to the smallest upcoming coach weeks", () => {
+  const list = month();
+  const plan = planToTalk({ meeting: list[3], teamMeetings: list, sentMeetingIds: none, todayStr: "2027-01-10" });
+  // สัปดาห์ 1 ผ่านไปแล้ว จึงย้ายไปสัปดาห์ 2 และ 3 เท่านั้น
+  assert.deepEqual(plan.moves.map((x) => [x.id, x.toWeek]), [["g", 2], ["h", 3]]);
+});
+
+test("a week with records, or the only coach week, cannot change type", () => {
+  const list = month();
+  list[3].attendance = { g: "attended" };
+  assert.match(planToTalk({ meeting: list[3], teamMeetings: list, sentMeetingIds: none, todayStr: "2027-01-01" }).error, /เปลี่ยนประเภทไม่ได้/);
+  const two = [meeting(1, "2027-01-06", ["a"], { kind: "talk" }), meeting(2, "2027-01-13", ["b"])];
+  assert.match(planToTalk({ meeting: two[1], teamMeetings: two, sentMeetingIds: none, todayStr: "2027-01-01" }).error, /อย่างน้อย 1 สัปดาห์/);
+});
+
+test("turning a talk week back pulls coaches from the fullest upcoming weeks until groups are even", () => {
+  const list = [meeting(1, "2027-01-06", ["a", "b", "c"]), meeting(2, "2027-01-13", ["d", "e", "f"]), meeting(3, "2027-01-20", ["g", "h"]), meeting(4, "2027-01-27", ["x"], { kind: "talk" })];
+  const plan = planToCoach({ meeting: list[3], teamMeetings: list, sentMeetingIds: none, todayStr: "2027-01-01" });
+  assert.deepEqual(plan.moves.map((x) => [x.id, x.fromWeek]), [["f", 2], ["c", 1]]);
+});
+
+test("talk meetings need no recap and are listed beside the next coach meeting", () => {
+  const talk = meeting(4, "2027-01-27", ["a"], { kind: "talk", talk: { playerId: "p", name: "น้องเจ", ageGroup: "U13" } });
+  const list = [meeting(1, "2027-01-06", ["a", "b"]), talk];
+  assert.equal(recapStatus(talk, "a", null, "2027-02-10").state, "none");
+  assert.deepEqual(recapProgress(talk, ["a"], new Map(), "2027-02-10"), { sent: 0, need: 0 });
+  assert.equal(teamRecapSummary([talk], new Map(), "2027-02-10").waiting, 0);
+  assert.deepEqual(recapTasksForCoach(list, "a", new Map(), "2027-02-10").map((t) => t.meeting.id), ["m1"]);
+  assert.deepEqual(upcomingMeetingsForCoach(list, "a", "2027-01-01").map((m) => m.id), ["m1", "m4"]);
+  assert.deepEqual(upcomingMeetingsForCoach(list, "b", "2027-01-01").map((m) => m.id), ["m1"]);
+  assert.match(decodeURIComponent(googleCalendarUrl(talk).replace(/\+/g, " ")), /คุยกับนักกีฬา THAWEE SC/);
+});
+
+test("the LINE message names the athlete for a talk week", () => {
+  const list = [meeting(1, "2027-01-06", ["a"]), meeting(4, "2027-01-27", ["b"], { kind: "talk", talk: { playerId: "p", name: "น้องเจ", ageGroup: "U13" } })];
+  const teams = ["THAWEE SC"];
+  const all = meetingMessage({ month: "2027-01", meetings: list, teams });
+  assert.match(all, /\(คุยกับนักกีฬา\)\n {3}น้องเจ \(U13\) กับ โค้ชb/);
+  assert.match(all, /เข้าเฉพาะโค้ชประจำรุ่น/);
+  const week = meetingMessage({ type: "week", week: 4, month: "2027-01", meetings: list, teams });
+  assert.match(week, /เตือนนัดคุยกับนักกีฬา/);
+  assert.doesNotMatch(week, /ส่งงานในเว็บ/);
+});

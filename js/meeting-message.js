@@ -1,7 +1,7 @@
 // ข้อความแจ้งโค้ชในไลน์ของตารางประชุม (สร้างจากนัดจริง แก้ได้ก่อนคัดลอก — ระบบไม่ส่งเข้าไลน์เอง) ตรรกะล้วนๆ ไม่พึ่ง DOM/Firebase
 // ปีในข้อความเป็น พ.ศ.
 
-import { MEETING_TEAM_SLOTS, recapDeadline, thaiMeetingDateLabel, thaiMonthLabel } from "./coach-meetings.js";
+import { MEETING_TEAM_SLOTS, isTalkMeeting, recapDeadline, thaiMeetingDateLabel, thaiMonthLabel } from "./coach-meetings.js";
 import { safeHttpUrl } from "./ui-utils.js";
 
 const toBuddhistYear = (label) => label.replace(/\d{4}$/, (y) => String(Number(y) + 543));
@@ -29,8 +29,12 @@ function weekBlock(entries, heading, { includeNames, includeLink }) {
   const sameDate = new Set(entries.map((m) => m.date)).size === 1;
   const lines = [sameDate ? `${heading}${dateLabel(entries[0].date)}` : heading.replace(/ · $/, "")];
   for (const m of entries) {
-    lines.push(`• ${m.team}${sameDate ? "" : ` ${dateLabel(m.date)}`} เวลา ${m.startTime}–${m.endTime} น.`);
-    if (includeNames) lines.push(`   ${(m.coachNames || []).join(", ")}`);
+    const talk = isTalkMeeting(m);
+    lines.push(`• ${m.team}${sameDate ? "" : ` ${dateLabel(m.date)}`} เวลา ${m.startTime}–${m.endTime} น.${talk ? " (คุยกับนักกีฬา)" : ""}`);
+    if (includeNames) {
+      const coaches = (m.coachNames || []).join(", ");
+      lines.push(talk && m.talk?.name ? `   ${m.talk.name} (${m.talk.ageGroup}) กับ ${coaches}` : `   ${coaches}`);
+    }
     const link = includeLink ? safeHttpUrl(m.meetLink) : "";
     if (link) lines.push(`   Meet: ${m.meetLink}`);
   }
@@ -45,12 +49,15 @@ export function meetingMessage({ type = "month", month, week, meetings, teams, i
   const options = { includeNames, includeLink };
   const school = teams.length === 1 ? ` · ${teams[0]}` : "";
   const lines = [];
+  const entries = chosen.flatMap((w) => weekEntries(meetings, teams, w));
+  const onlyTalk = entries.every(isTalkMeeting);
   if (type === "week") {
-    lines.push(`⏰ เตือนประชุมโค้ช${school}`, "", ...weekBlock(weekEntries(meetings, teams, chosen[0]), "📅 ", options));
+    lines.push(`⏰ เตือน${onlyTalk ? "นัดคุยกับนักกีฬา" : "ประชุมโค้ช"}${school}`, "", ...weekBlock(entries, "📅 ", options));
   } else {
     lines.push(`📣 ตารางประชุมโค้ช เดือน${toBuddhistYear(thaiMonthLabel(month))}${school}`, "โค้ชแต่ละท่านเข้าประชุมเดือนละ 1 ครั้ง ตามรายชื่อด้านล่าง");
+    if (entries.some(isTalkMeeting)) lines.push("นัดคุยกับนักกีฬา เข้าเฉพาะโค้ชประจำรุ่น");
     chosen.forEach((w, i) => lines.push("", ...weekBlock(weekEntries(meetings, teams, w), `📅 ครั้งที่ ${i + 1} · `, options)));
   }
-  lines.push("", `📝 หลังประชุม ส่งงานในเว็บภายใน${dateLabel(recapDeadline(month))}`, ...MEETING_MESSAGE_CLOSING);
+  lines.push("", ...(onlyTalk ? [] : [`📝 หลังประชุม ส่งงานในเว็บภายใน${dateLabel(recapDeadline(month))}`]), ...MEETING_MESSAGE_CLOSING);
   return lines.join("\n");
 }

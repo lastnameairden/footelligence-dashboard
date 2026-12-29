@@ -1,4 +1,4 @@
-// "คุยกับนักกีฬา" ในนัดประชุมโค้ช: เลือกนักกีฬาคะแนน MASC สูง นัดละ 1 คน ให้มาคุยร่วมกับโค้ชประจำรุ่น
+// สัปดาห์ "คุยกับนักกีฬา" (แทนการประชุมโค้ช): เลือกนักกีฬาคะแนน MASC สูง นัดละ 1 คน มีโค้ชประจำรุ่นเข้าร่วม
 // ตรรกะล้วนๆ และ HTML (เทสต์ใน Node ได้) · การอ่าน/เขียน Firestore อยู่ที่ coach-meetings-ui.js
 // เก็บที่เอกสารนัด: coachMeetings/{id}.talk = { playerId, name, ageGroup, coachIds, coachName } — ไม่เก็บคะแนน คำนวณตอนแสดง
 import { escapeHtml, ageGroupNumber } from "./ui-utils.js";
@@ -17,7 +17,7 @@ export function talkPlayerName(player) {
   return nickname.startsWith("น้อง") ? nickname : `น้อง${nickname}`;
 }
 
-// รุ่นอายุที่เลือกได้ = รุ่นที่โค้ชในนัดนี้ดูแล (coaches = [{ id, name, ageGroups }] เฉพาะคนในนัด)
+// รุ่นอายุที่เลือกได้ = รุ่นที่โค้ชของทีมดูแล (coaches = [{ id, name, ageGroups }])
 export function talkAgeOptions(coaches) {
   const byAge = new Map();
   for (const c of coaches) {
@@ -57,7 +57,7 @@ export function talkRanking({ players, evaluations, labels, ageGroup }) {
 // คนที่เคยถูกเลือกในนัดอื่น: playerId → "คุยแล้ว ม.ค." (ถึงวันแล้ว) หรือ "นัดไว้ 13 ม.ค."
 export function talkHistory(meetings, todayStr, currentMeetingId) {
   const out = new Map();
-  const picked = meetings.filter((m) => m.talk?.playerId && m.id !== currentMeetingId).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const picked = meetings.filter((m) => m.kind === "talk" && m.talk?.playerId && m.id !== currentMeetingId).sort((a, b) => String(a.date).localeCompare(String(b.date)));
   for (const m of picked) {
     const [, month, day] = m.date.split("-").map(Number);
     out.set(m.talk.playerId, m.date < todayStr ? `คุยแล้ว ${MONTHS[month - 1]}` : `นัดไว้ ${day} ${MONTHS[month - 1]}`);
@@ -90,10 +90,10 @@ export function talkPickerHtml({ meetingId, talk, coachIds, options, selected, r
   const pickedId = talk?.playerId ?? null;
   const current = talk?.playerId
     ? `${talkLineHtml(talk)}
-       ${(talk.coachIds || []).some((id) => coachIds.includes(id)) ? "" : `<p class="talk-warning">${icon("alert-triangle")} โค้ชประจำรุ่นไม่อยู่ในนัดนี้แล้ว — เลือกใหม่หรือย้ายโค้ชกลับมา</p>`}
+       ${(talk.coachIds || []).some((id) => coachIds.includes(id)) ? "" : `<p class="talk-warning">${icon("alert-triangle")} โค้ชประจำรุ่นที่เลือกไว้ไม่อยู่ในทีมแล้ว — เลือกนักกีฬาใหม่</p>`}
        <div><button type="button" class="btn btn-ghost btn-sm" data-action="talk-clear" data-doc="${escapeHtml(meetingId)}">ยกเลิกการเลือก</button></div>`
     : "";
-  if (options.length === 0) return `${current}<p class="meet-sub">โค้ชในนัดนี้ยังไม่ได้ระบุรุ่นอายุ จึงเลือกนักกีฬาไม่ได้</p>`;
+  if (options.length === 0) return `${current}<p class="meet-sub">โค้ชของทีมยังไม่ได้ระบุรุ่นอายุ จึงเลือกนักกีฬาไม่ได้</p>`;
   const optionHtml = options
     .map((o) => `<option value="${escapeHtml(o.ageGroup)}"${o.ageGroup === selected ? " selected" : ""}>${escapeHtml(o.ageGroup)} · ${escapeHtml(o.coachName)}</option>`)
     .join("");

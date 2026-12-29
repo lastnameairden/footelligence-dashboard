@@ -150,6 +150,50 @@ export function planWeekGroups({ coachIds, month, weeks, locked = new Map() }) {
   return out;
 }
 
+// ---------- สัปดาห์คุยกับนักกีฬา ----------
+// เอกสารนัดที่ kind = "talk" ไม่ใช่การประชุมโค้ช: มีแค่นักกีฬา (field talk) กับโค้ชประจำรุ่น (coachIds) เช็คชื่อได้แต่ไม่มีงานหลังประชุม
+export const isTalkMeeting = (meeting) => meeting?.kind === "talk";
+
+const coachesOf = (m) => (m.coachIds || []).map((id, i) => ({ id, name: (m.coachNames || [])[i] ?? "-" }));
+const otherCoachMeetings = (meeting, teamMeetings) => teamMeetings.filter((m) => m.id !== meeting.id && !isTalkMeeting(m)).sort((a, b) => a.week - b.week);
+const HAS_RECORDS_MESSAGE = "นัดนี้มีผลเช็คชื่อหรืองานส่งแล้ว เปลี่ยนประเภทไม่ได้";
+
+// เปลี่ยนเป็นนัดคุยกับนักกีฬา: โค้ชของสัปดาห์นี้ย้ายไปสัปดาห์ประชุมที่เหลือ (ที่ยังไม่ถึงวันก่อน) โดยเติมกลุ่มที่คนน้อยสุด ไม่สลับคนอื่น
+// คืน { error } หรือ { moves: [{ id, name, toId, toWeek }] }
+export function planToTalk({ meeting, teamMeetings, sentMeetingIds, todayStr }) {
+  if (meetingHasRecords(meeting, sentMeetingIds)) return { error: HAS_RECORDS_MESSAGE };
+  const all = otherCoachMeetings(meeting, teamMeetings);
+  if (all.length === 0) return { error: "ต้องเหลือสัปดาห์ประชุมโค้ชอย่างน้อย 1 สัปดาห์" };
+  const upcoming = all.filter((m) => m.date >= todayStr);
+  const targets = (upcoming.length > 0 ? upcoming : all).map((m) => ({ id: m.id, week: m.week, size: (m.coachIds || []).length }));
+  const moves = coachesOf(meeting).map((coach) => {
+    const target = targets.reduce((best, t) => (t.size < best.size ? t : best), targets[0]);
+    target.size += 1;
+    return { ...coach, toId: target.id, toWeek: target.week };
+  });
+  return { moves };
+}
+
+// เปลี่ยนกลับเป็นประชุมโค้ช: ดึงโค้ชจากสัปดาห์ที่คนมากสุด (ที่ยังไม่ถึงวันและโค้ชคนนั้นยังไม่มีผล/งาน) จนแต่ละกลุ่มต่างกันไม่เกิน 1 คน
+// คืน { error } หรือ { moves: [{ id, name, fromId, fromWeek }] }
+export function planToCoach({ meeting, teamMeetings, sentMeetingIds, sentRecapIds = new Set(), todayStr }) {
+  if (meetingHasRecords(meeting, sentMeetingIds)) return { error: HAS_RECORDS_MESSAGE };
+  const sources = otherCoachMeetings(meeting, teamMeetings).map((m) => ({
+    id: m.id,
+    week: m.week,
+    size: (m.coachIds || []).length,
+    movable: m.date >= todayStr ? coachesOf(m).filter((c) => !(m.attendance || {})[c.id] && !sentRecapIds.has(recapDocId(m.id, c.id))) : []
+  }));
+  const moves = [];
+  for (;;) {
+    const source = sources.filter((s) => s.movable.length > 0 && s.size - moves.length > 1).sort((a, b) => b.size - a.size || b.week - a.week)[0];
+    if (!source) break;
+    moves.push({ ...source.movable.pop(), fromId: source.id, fromWeek: source.week });
+    source.size -= 1;
+  }
+  return { moves };
+}
+
 // หน้ารวมทุกโรงเรียน: ทีมไหนยังไม่มีตารางของเดือนนี้ และจำนวนครั้ง/สัปดาห์ของทีมที่มีแล้วตรงกันไหม
 export function scheduleGaps(meetings, teams) {
   const weeksByTeam = teams.map((team) => ({ team, key: normalizeWeeks(meetings.filter((m) => m.team === team).map((m) => m.week)).join(",") }));
@@ -232,7 +276,7 @@ export function recapProgress(meeting, coachIds, recaps, todayStr) {
   const out = { sent: 0, need: 0 };
   for (const id of coachIds) {
     const { state } = recapStatus(meeting, id, recaps.get(recapDocId(meeting.id, id)) || null, todayStr);
-    if (state === "excused") continue;
+    if (state === "excused" || state === "none") continue;
     out.need += 1;
     if (state === "submitted" || state === "late") out.sent += 1;
   }
@@ -248,15 +292,24 @@ export function nextMeetingForCoach(meetings, coachId, todayStr) {
   );
 }
 
+// นัดที่กำลังจะถึงของโค้ช: ประชุมโค้ชครั้งถัดไป + นัดคุยกับนักกีฬาครั้งถัดไป (ถ้ามี) เรียงตามวัน
+export function upcomingMeetingsForCoach(meetings, coachId, todayStr) {
+  return [meetings.filter((m) => !isTalkMeeting(m)), meetings.filter(isTalkMeeting)]
+    .map((list) => nextMeetingForCoach(list, coachId, todayStr))
+    .filter(Boolean)
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
 // ลิงก์ "เพิ่มลง Google Calendar" — ไม่ต้องล็อกอิน/ขอสิทธิ์อะไรเพิ่ม แค่เปิดหน้าสร้างนัดที่กรอกไว้ให้แล้ว
 export function googleCalendarUrl(meeting) {
   const compact = (date, time) => `${date.replace(/-/g, "")}T${time.replace(":", "")}00`;
+  const talk = isTalkMeeting(meeting);
   const params = new URLSearchParams({
     action: "TEMPLATE",
-    text: `ประชุมโค้ช ${meeting.team}`,
+    text: `${talk ? "คุยกับนักกีฬา" : "ประชุมโค้ช"} ${meeting.team}`,
     dates: `${compact(meeting.date, meeting.startTime)}/${compact(meeting.date, meeting.endTime)}`,
     ctz: "Asia/Bangkok",
-    details: `ประชุมโค้ชรายสัปดาห์ (${meeting.team})${meeting.meetLink ? `\nGoogle Meet: ${meeting.meetLink}` : ""}`
+    details: `${talk ? "นัดคุยกับนักกีฬา" : "ประชุมโค้ชรายสัปดาห์"} (${meeting.team})${meeting.meetLink ? `\nGoogle Meet: ${meeting.meetLink}` : ""}`
   });
   if (meeting.meetLink) params.set("location", meeting.meetLink);
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
@@ -335,6 +388,7 @@ export function recapDeadline(month) {
 //   pending = ถึงวันประชุมแล้วและยังอยู่ในกำหนด  overdue = เลยกำหนดแล้วยังไม่ส่ง
 export function recapStatus(meeting, coachId, recap, todayStr) {
   const deadline = recapDeadline(meeting.month);
+  if (isTalkMeeting(meeting)) return { state: "none", deadline, daysLeft: null };
   if (recap && recap.submittedOn) {
     return { state: recap.submittedOn > deadline ? "late" : "submitted", deadline, daysLeft: null };
   }
@@ -367,6 +421,8 @@ export function teamRecapSummary(meetings, recaps, todayStr) {
 // ข้อความ+โทนสีของสถานะ (tone = success / warning / danger / neutral)
 export function recapStatusView(status) {
   switch (status.state) {
+    case "none":
+      return { text: "ไม่มีงานหลังประชุม", tone: "neutral" };
     case "submitted":
       return { text: "ส่งแล้ว", tone: "success" };
     case "late":
@@ -400,7 +456,7 @@ export function recapTasksForCoach(meetings, coachId, recapsByMeeting, todayStr)
     .filter((m) => (m.coachIds || []).includes(coachId))
     .map((m) => ({ meeting: m, recap: recapsByMeeting.get(m.id) || null }))
     .map((t) => ({ ...t, status: recapStatus(t.meeting, coachId, t.recap, todayStr) }))
-    .filter((t) => t.status.state !== "upcoming" && t.status.state !== "excused")
+    .filter((t) => !["upcoming", "excused", "none"].includes(t.status.state))
     .sort((a, b) => b.meeting.date.localeCompare(a.meeting.date));
 }
 
