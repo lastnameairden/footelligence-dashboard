@@ -154,49 +154,6 @@ export function planWeekGroups({ coachIds, month, weeks, locked = new Map() }) {
 // เอกสารนัดที่ kind = "talk" ไม่ใช่การประชุมโค้ช: มีแค่นักกีฬา (field talk) กับโค้ชประจำรุ่น (coachIds) เช็คชื่อได้แต่ไม่มีงานหลังประชุม
 export const isTalkMeeting = (meeting) => meeting?.kind === "talk";
 
-const coachesOf = (m) => (m.coachIds || []).map((id, i) => ({ id, name: (m.coachNames || [])[i] ?? "-" }));
-const otherCoachMeetings = (meeting, teamMeetings) => teamMeetings.filter((m) => m.id !== meeting.id && !isTalkMeeting(m)).sort((a, b) => a.week - b.week);
-const HAS_RECORDS_MESSAGE = "นัดนี้มีผลเช็คชื่อหรืองานส่งแล้ว เปลี่ยนประเภทไม่ได้";
-
-// โค้ชไม่จำเป็นต้องประชุมทุกเดือน: ทั้งเดือนเป็นนัดคุยกับนักกีฬาได้
-// เปลี่ยนเป็นนัดคุยกับนักกีฬา: โค้ชของสัปดาห์นี้ย้ายไปสัปดาห์ประชุมโค้ชที่ยังไม่ถึงวัน โดยเติมกลุ่มที่คนน้อยสุด ไม่สลับคนอื่น
-// ไม่มีสัปดาห์ให้ย้ายไป = โค้ชกลุ่มนี้ไม่มีประชุมเดือนนี้ (dropped) · คืน { error } หรือ { moves: [{ id, name, toId, toWeek }], dropped: [{ id, name }] }
-export function planToTalk({ meeting, teamMeetings, sentMeetingIds, todayStr }) {
-  if (meetingHasRecords(meeting, sentMeetingIds)) return { error: HAS_RECORDS_MESSAGE };
-  const targets = otherCoachMeetings(meeting, teamMeetings)
-    .filter((m) => m.date >= todayStr)
-    .map((m) => ({ id: m.id, week: m.week, size: (m.coachIds || []).length }));
-  if (targets.length === 0) return { moves: [], dropped: coachesOf(meeting) };
-  const moves = coachesOf(meeting).map((coach) => {
-    const target = targets.reduce((best, t) => (t.size < best.size ? t : best), targets[0]);
-    target.size += 1;
-    return { ...coach, toId: target.id, toWeek: target.week };
-  });
-  return { moves, dropped: [] };
-}
-
-// เปลี่ยนกลับเป็นประชุมโค้ช: รับโค้ชที่ยังไม่มีนัดประชุมในเดือนนี้ก่อน (roster = โค้ชทั้งทีม) แล้วดึงจากสัปดาห์ที่คนมากสุด
-// (ที่ยังไม่ถึงวันและโค้ชคนนั้นยังไม่มีผล/งาน) จนแต่ละกลุ่มต่างกันไม่เกิน 1 คน · คืน { error } หรือ { moves: [{ id, name, fromId, fromWeek }] } (ไม่มี fromId = ยังไม่มีนัด)
-export function planToCoach({ meeting, teamMeetings, roster = [], sentMeetingIds, sentRecapIds = new Set(), todayStr }) {
-  if (meetingHasRecords(meeting, sentMeetingIds)) return { error: HAS_RECORDS_MESSAGE };
-  const others = otherCoachMeetings(meeting, teamMeetings);
-  const assigned = new Set(others.flatMap((m) => m.coachIds || []));
-  const sources = others.map((m) => ({
-    id: m.id,
-    week: m.week,
-    size: (m.coachIds || []).length,
-    movable: m.date >= todayStr ? coachesOf(m).filter((c) => !(m.attendance || {})[c.id] && !sentRecapIds.has(recapDocId(m.id, c.id))) : []
-  }));
-  const moves = roster.filter((c) => !assigned.has(c.id)).map((c) => ({ id: c.id, name: c.name }));
-  for (;;) {
-    const source = sources.filter((s) => s.movable.length > 0 && s.size - moves.length > 1).sort((a, b) => b.size - a.size || b.week - a.week)[0];
-    if (!source) break;
-    moves.push({ ...source.movable.pop(), fromId: source.id, fromWeek: source.week });
-    source.size -= 1;
-  }
-  return { moves };
-}
-
 // หน้ารวมทุกโรงเรียน: ทีมไหนยังไม่มีตารางของเดือนนี้ และจำนวนครั้ง/สัปดาห์ของทีมที่มีแล้วตรงกันไหม
 export function scheduleGaps(meetings, teams) {
   const weeksByTeam = teams.map((team) => ({ team, key: normalizeWeeks(meetings.filter((m) => m.team === team).map((m) => m.week)).join(",") }));

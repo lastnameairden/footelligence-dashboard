@@ -31,8 +31,6 @@ import {
   groupSizeText,
   isTalkMeeting,
   meetingHasRecords,
-  planToTalk,
-  planToCoach,
   upcomingMeetingsForCoach,
   normalizeWeeks,
   scheduleGaps,
@@ -98,8 +96,9 @@ let weekChosen = false; // false = ให้ระบบเลือกสัป
 let activeTeam = null; // แท็บโรงเรียนที่เปิดอยู่ (null = โรงเรียนแรกที่ยังรอบันทึก)
 let openFolds = new Set(); // ส่วนที่กางไว้ (agenda / link / manage) — คงไว้ตอนวาดใหม่
 let pickedWeeks = null; // สัปดาห์ที่เลือกในตัวเลือก "จำนวนครั้งประชุม" (null = ยังไม่ได้แตะ)
-let adjusting = false; // กำลังปรับจำนวนครั้งของเดือนที่สร้างตารางแล้ว
+let adjusting = false; // กำลังตั้งค่าเดือนที่สร้างตารางแล้ว
 let pickedDays = {}; // week -> "wed" | "thu" ที่กดเลือกเองในตัวเลือก (ไม่มี = ใช้วันเดิมของนัด หรือค่าเริ่มต้นสลับพุธ/พฤหัสบดี)
+let pickedKinds = {}; // week -> "coach" | "talk" ที่กดเลือกเองในตัวเลือก (ไม่มี = ตามนัดที่มีอยู่)
 let coachesByTeam = new Map(); // team -> [{ id, name, ageGroups, coachPosition }] เรียงตามรุ่นอายุ
 let meetings = new Map(); // `${team}|${week}` -> { id, ...data }
 let recaps = new Map(); // `${meetingId}_${coachId}` -> งานหลังประชุมที่โค้ชส่งแล้ว
@@ -199,7 +198,6 @@ function dateOfWeek(week) {
 
 const teamMeetingsOf = (team) => [...meetings.values()].filter((m) => m.team === team);
 const coachMeetingsOf = (team) => teamMeetingsOf(team).filter((m) => !isTalkMeeting(m));
-const talkWeeksOf = (team) => new Set(teamMeetingsOf(team).filter(isTalkMeeting).map((m) => m.week));
 
 // โค้ชที่อนุมัติแล้วแต่ยังไม่อยู่ในนัดใดของเดือนนี้ (เช่น เพิ่งได้รับอนุมัติหลังสร้างตาราง) — หน้าทีมนับเฉพาะทีมที่เลือก
 function unassignedCoaches() {
@@ -326,6 +324,13 @@ function lockedWeeks() {
 const pickedDay = (week) => pickedDays[week] ?? weekdayOfWeek(week);
 const pickedDate = (week) => (pickedDays[week] ? meetingDate(viewMonth, week, pickedDays[week]) : dateOfWeek(week));
 
+// ประเภทนัดตั้งที่แผงเดียวใช้ทุกโรงเรียน · สัปดาห์ที่มีผลเช็คชื่อ/งานส่งแล้วคงของเดิมของแต่ละโรงเรียน
+const weekKinds = (week) => new Set([...meetings.values()].filter((m) => m.week === week).map(isTalkMeeting));
+const pickedKind = (week) => pickedKinds[week] ?? (weekKinds(week).has(true) ? "talk" : "coach");
+const storedKind = (team, week) => (isTalkMeeting(meetings.get(meetingKey(team, week))) ? "talk" : "coach");
+const plannedKind = (team, week) => (meetings.has(meetingKey(team, week)) && lockedWeeks().includes(week) ? storedKind(team, week) : pickedKind(week));
+const KIND_LABELS = { coach: "ประชุมโค้ช", talk: "คุยกับนักกีฬา" };
+
 // ตัวเลือกจำนวนครั้ง + สัปดาห์ที่ประชุม — ใช้ทั้งตอนสร้างตารางครั้งแรกและตอน "ปรับจำนวนครั้ง"
 function pickerHtml() {
   const locked = adjusting ? lockedWeeks() : [];
@@ -344,11 +349,19 @@ function pickerHtml() {
         return `<button type="button" data-action="pick-day" data-week="${w}" data-day="${d}" class="px-3 py-1 text-sm ${cls}" aria-pressed="${d === day}">${MEETING_WEEKDAY_LABELS[d]}</button>`;
       })
       .join("");
-    return `<div class="flex items-center gap-3 flex-wrap">
+    const kind = pickedKind(w);
+    const kindButtons = Object.entries(KIND_LABELS)
+      .map(([k, label]) => `<button type="button" class="${toggle(kind === k)}" data-action="pick-kind" data-week="${w}" data-kind="${k}" aria-pressed="${kind === k}">${label}</button>`)
+      .join("");
+    const mixedNote = !pickedKinds[w] && weekKinds(w).size > 1 ? '<span class="meet-sub">ตอนนี้แต่ละโรงเรียนไม่ตรงกัน</span>' : "";
+    const kindHtml = locked.includes(w)
+      ? '<span class="badge badge-neutral">มีข้อมูลแล้ว เปลี่ยนประเภทไม่ได้</span>'
+      : `<span class="inline-flex gap-1">${kindButtons}</span>${mixedNote}`;
+    return `<div class="flex items-center gap-3 flex-wrap meet-setup-week">
         <button type="button" class="${toggle(on)}" data-action="pick-week" data-week="${w}" aria-pressed="${on}">สัปดาห์ ${w}</button>
         <span class="inline-flex rounded-lg border border-slate-200 overflow-hidden">${dayButtons}</span>
         <span class="text-sm text-slate-700">${escapeHtml(thaiMeetingDateLabel(pickedDate(w)))}</span>
-        ${locked.includes(w) ? '<span class="badge badge-neutral">มีข้อมูลแล้ว</span>' : ""}
+        ${kindHtml}
       </div>`;
   }).join("");
   const teams = scopedSlots().filter((s) => (coachesByTeam.get(s.team) || []).length > 0);
@@ -357,23 +370,22 @@ function pickerHtml() {
       ? "ยังไม่ได้เลือกสัปดาห์"
       : `นัด ${count} ครั้ง · สัปดาห์ประชุมโค้ชแบ่งโค้ชเฉลี่ยเท่าๆ กัน คนละ 1 ครั้ง — ${teams.map((s) => {
           const size = coachesByTeam.get(s.team).length;
-          const talk = pickedWeeks.filter((w) => talkWeeksOf(s.team).has(w)).length;
+          const talk = pickedWeeks.filter((w) => plannedKind(s.team, w) === "talk").length;
           if (talk === count) return `${s.team} คุยกับนักกีฬา ${talk} ครั้ง (ไม่มีประชุมโค้ช)`;
           const note = talk ? `, คุยกับนักกีฬา ${talk} ครั้ง` : "";
           return `${s.team} ${size} คน (ครั้งละ ${groupSizeText(size, count - talk)} คน${note})`;
         }).join(" · ")}`;
   const blocked = teams.length === 0 || count === 0 ? " disabled" : "";
-  const allSchools = !scopeTeam; // หน้ารวม: ตั้งครั้งเดียวมีผลทุกโรงเรียน
   const buttons = adjusting
-    ? `<button type="button" class="btn btn-primary" data-action="apply-weeks"${blocked}>${allSchools ? "บันทึกให้ทั้ง 3 โรงเรียน" : "บันทึกจำนวนครั้ง"}</button>
+    ? `<button type="button" class="btn btn-primary" data-action="apply-weeks"${blocked}>บันทึกให้ทั้ง 3 โรงเรียน</button>
        <button type="button" class="btn btn-ghost" data-action="cancel-adjust">ยกเลิก</button>`
-    : `<button type="button" class="btn btn-primary" data-action="generate"${blocked}>${allSchools ? "สร้างตารางให้ทั้ง 3 โรงเรียน" : "สร้างตารางประชุมเดือนนี้"}</button>`;
+    : `<button type="button" class="btn btn-primary" data-action="generate"${blocked}>สร้างตารางให้ทั้ง 3 โรงเรียน</button>`;
   return `<div class="card card-pad space-y-4">
-      <p class="font-semibold text-slate-900">${adjusting ? "ปรับจำนวนครั้งประชุมของ" : "ยังไม่มีตารางประชุมของ"}${escapeHtml(thaiMonthLabel(viewMonth))}${allSchools ? " · ทั้ง 3 โรงเรียน" : ""}</p>
-      <div class="space-y-2"><p class="text-sm font-semibold text-slate-700">เดือนนี้นัดประชุมกี่ครั้ง</p><div class="flex flex-wrap gap-2">${countButtons}</div></div>
-      <div class="space-y-2"><p class="text-sm font-semibold text-slate-700">สัปดาห์ที่ประชุมและวัน (กดสัปดาห์เพื่อเลือกหรือเอาออก)</p>${weekRows}</div>
+      <p class="font-semibold text-slate-900">${adjusting ? "ตั้งค่า" : "ยังไม่มีตารางประชุมของ"}${escapeHtml(thaiMonthLabel(viewMonth))} · ใช้กับทั้ง 3 โรงเรียน</p>
+      <div class="space-y-2"><p class="text-sm font-semibold text-slate-700">เดือนนี้นัดกี่ครั้ง</p><div class="flex flex-wrap gap-2">${countButtons}</div></div>
+      <div class="space-y-2"><p class="text-sm font-semibold text-slate-700">สัปดาห์ วัน และประเภทนัด (กดสัปดาห์เพื่อเลือกหรือเอาออก)</p>${weekRows}</div>
       <p class="text-sm text-slate-500">${escapeHtml(summary)}</p>
-      ${adjusting ? '<p class="text-xs text-slate-400">สัปดาห์ที่มีผลเข้าประชุมหรืองานหลังประชุมแล้วเอาออกไม่ได้ และรายชื่อในสัปดาห์นั้นคงเดิม</p>' : '<p class="text-xs text-slate-400">ใส่ลิงก์ Google Meet ได้หลังสร้างตาราง</p>'}
+      ${adjusting ? '<p class="text-xs text-slate-400">สัปดาห์ที่มีผลเข้าประชุมหรืองานหลังประชุมแล้วเอาออกหรือเปลี่ยนประเภทไม่ได้ และรายชื่อในสัปดาห์นั้นคงเดิม</p>' : '<p class="text-xs text-slate-400">ใส่ลิงก์ Google Meet ได้หลังสร้างตาราง</p>'}
       <div class="flex flex-wrap gap-2">${buttons}</div>
     </div>`;
 }
@@ -457,9 +469,10 @@ const teamsWithCoaches = () => MEETING_TEAM_SLOTS.map((s) => s.team).filter((t) 
 // คำเตือนในหน้ารวมเมื่อบางโรงเรียนยังไม่มีตาราง หรือจำนวนครั้งไม่ตรงกัน (เช่น เคยสร้างจากหน้าทีม)
 function scheduleGapsHtml() {
   const { missing, mismatched } = scheduleGaps([...meetings.values()], teamsWithCoaches());
-  if (missing.length === 0 && !mismatched) return "";
-  const problems = [missing.length > 0 ? `${missing.join(", ")} ยังไม่มีตารางของเดือนนี้` : "", mismatched ? "สัปดาห์ประชุมของแต่ละโรงเรียนไม่ตรงกัน" : ""].filter(Boolean).join(" · ");
-  return `<div class="card card-warning card-pad"><p class="text-sm text-amber-800">${icon("alert-triangle")} ${escapeHtml(problems)} — กด "ปรับจำนวนครั้ง" แล้วบันทึกเพื่อตั้งให้ตรงกันทั้ง 3 โรงเรียน</p></div>`;
+  const kindMismatch = ALL_MEETING_WEEKS.some((w) => weekKinds(w).size > 1);
+  if (missing.length === 0 && !mismatched && !kindMismatch) return "";
+  const problems = [missing.length > 0 ? `${missing.join(", ")} ยังไม่มีตารางของเดือนนี้` : "", mismatched ? "สัปดาห์ประชุมของแต่ละโรงเรียนไม่ตรงกัน" : "", kindMismatch ? "ประเภทนัดของแต่ละโรงเรียนไม่ตรงกัน" : ""].filter(Boolean).join(" · ");
+  return `<div class="card card-warning card-pad"><p class="text-sm text-amber-800">${icon("alert-triangle")} ${escapeHtml(problems)} — กด "ตั้งค่าเดือนนี้" แล้วบันทึกเพื่อตั้งให้ตรงกันทั้ง 3 โรงเรียน</p></div>`;
 }
 
 const shortDate = (dateStr) => thaiMeetingDateLabel(dateStr).replace("ที่ ", " ").replace(/\s\d{4}$/, "");
@@ -542,14 +555,10 @@ function talkCardHtml(m, todayStr) {
 }
 
 // ปุ่มเลือกประเภทนัดของสัปดาห์ (แอดมินหลัก) · คนอื่นเห็นป้ายเมื่อเป็นนัดคุยกับนักกีฬา
-function kindSwitchHtml(m) {
-  const talk = isTalkMeeting(m);
-  if (staffMode) return talk ? '<div><span class="badge badge-info">คุยกับนักกีฬา</span></div>' : "";
-  const button = (kind, label, on) => {
-    const buttonClass = on ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm";
-    return `<button type="button" class="${buttonClass}" data-action="kind-set" data-doc="${escapeHtml(m.id)}" data-kind="${kind}" aria-pressed="${on}">${label}</button>`;
-  };
-  return `<div class="flex items-center gap-2 flex-wrap"><span class="meet-sub">ประเภทนัด</span>${button("coach", "ประชุมโค้ช", !talk)}${button("talk", "คุยกับนักกีฬา", talk)}</div>`;
+function kindBadgeHtml(m) {
+  const badge = isTalkMeeting(m) ? '<span class="badge badge-info">คุยกับนักกีฬา</span>' : '<span class="badge badge-neutral">ประชุมโค้ช</span>';
+  const hint = !staffMode && scopeTeam ? '<span class="meet-sub">ตั้งวันและประเภทที่หน้านัดประชุมกลาง</span>' : "";
+  return `<div class="flex items-center gap-2 flex-wrap">${badge}${hint}</div>`;
 }
 
 // ปุ่มเลือกสัปดาห์: วันที่ จำนวนโค้ช และสถานะการบันทึกผลรวมของโรงเรียนที่แสดงอยู่
@@ -645,6 +654,10 @@ function render() {
       bodyEl.innerHTML = `<div class="card card-pad text-center"><p class="text-sm text-slate-500">ยังไม่มีตารางประชุมของ${escapeHtml(thaiMonthLabel(viewMonth))} — ผู้ดูแลระบบหลักเป็นผู้สร้างตาราง</p></div>`;
       return;
     }
+    if (scopeTeam) {
+      bodyEl.innerHTML = `<div class="card card-pad text-center"><p class="text-sm text-slate-500">ยังไม่มีตารางประชุมของ${escapeHtml(thaiMonthLabel(viewMonth))} — สร้างได้ที่หน้านัดประชุมกลาง</p></div>`;
+      return;
+    }
     adjusting = false;
     pickedWeeks = pickedWeeks ?? [...ALL_MEETING_WEEKS];
     bodyEl.innerHTML = pickerHtml();
@@ -657,6 +670,7 @@ function render() {
   }
 
   pickedDays = {};
+  pickedKinds = {};
   const weeks = scheduledWeeks();
   const todayStr = todayBangkok();
   if (!weekChosen || !weeks.includes(selectedWeek)) {
@@ -667,7 +681,7 @@ function render() {
 
   if (!readOnly) {
     actionsEl.innerHTML = `${lineMessage.open ? "" : `<button type="button" class="btn btn-secondary btn-sm" data-action="msg-open">${icon("mail")} ข้อความแจ้งไลน์</button>`}
-      ${staffMode ? "" : '<button type="button" class="btn btn-secondary btn-sm" data-action="adjust">ปรับจำนวนครั้ง</button>'}`;
+      ${staffMode || scopeTeam ? "" : '<button type="button" class="btn btn-secondary btn-sm" data-action="adjust">ตั้งค่าเดือนนี้</button>'}`;
   }
 
   const slots = scopedSlots();
@@ -725,19 +739,12 @@ function render() {
         .filter((w) => w !== selectedWeek && meetings.has(meetingKey(activeTeam, w)) && !isTalkMeeting(meetings.get(meetingKey(activeTeam, w))))
         .map((w) => `<option value="${w}">สัปดาห์ ${w}</option>`)
         .join("");
-      const day = weekdayOfWeek(selectedWeek);
-      const dayButtons = ["wed", "thu"]
-        .map((d) => {
-          const cls = d === day ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm";
-          return `<button type="button" class="${cls}" data-action="weekday" data-week="${selectedWeek}" data-day="${d}" aria-pressed="${d === day}">${MEETING_WEEKDAY_LABELS[d]}</button>`;
-        })
-        .join("");
       manage = foldHtml(
         "manage",
         "users",
         "จัดการสัปดาห์นี้",
-        "เปลี่ยนวัน ย้ายโค้ช แบ่งกลุ่มใหม่",
-        `<div class="flex items-center gap-2 flex-wrap"><span class="meet-sub">วันประชุม (เปลี่ยนพร้อมกันทั้ง ${MEETING_TEAM_SLOTS.length} โรงเรียน)</span>${dayButtons}</div>
+        "ย้ายโค้ช แบ่งกลุ่มใหม่",
+        `<p class="meet-sub">เปลี่ยนวันและประเภทนัดที่ "ตั้งค่าเดือนนี้" ในหน้านัดประชุมกลาง</p>
           ${!talk && moveOptions && weekOptions
             ? `<div class="flex items-center gap-2 flex-wrap">
                 <span class="meet-sub">ย้ายโค้ช ${escapeHtml(activeTeam)}</span>
@@ -752,7 +759,7 @@ function render() {
     }
 
     html += `<div class="space-y-3" data-slot-doc="${escapeHtml(m.id)}">
-        <div class="card card-pad space-y-3">${schoolHeadHtml(slots, todayStr)}${kindSwitchHtml(m)}${talk ? talkCardHtml(m, todayStr) : attendanceTableHtml(m, todayStr)}</div>
+        <div class="card card-pad space-y-3">${schoolHeadHtml(slots, todayStr)}${kindBadgeHtml(m)}${talk ? talkCardHtml(m, todayStr) : attendanceTableHtml(m, todayStr)}</div>
         ${agenda}
         ${link}
         ${manage}
@@ -788,8 +795,9 @@ async function withStatus(label, fn) {
 }
 
 // สร้างตารางครั้งแรก = เขียนเอกสารใหม่ทั้งหมด / แบ่งกลุ่มใหม่ = แก้เฉพาะรายชื่อกับผลเข้าประชุมของนัดเดิม (คงวัน ลิงก์ วาระ ไฟล์ และสรุปไว้)
-// ปรับจำนวนครั้ง (keepRecords) = นัดที่มีผลเข้าประชุม/งานส่งแล้วคงรายชื่อและผลไว้ นัดของสัปดาห์ที่ไม่ได้เลือกถูกลบ
-async function writeSchedule(weeks, { keepRecords = false } = {}) {
+// ตั้งค่าเดือน (keepRecords) = นัดที่มีผลเข้าประชุม/งานส่งแล้วคงรายชื่อและผลไว้ นัดของสัปดาห์ที่ไม่ได้เลือกถูกลบ
+// kindOf(team, week) = ประเภทนัดที่ต้องได้ (ค่าเริ่มต้น = คงของเดิม)
+async function writeSchedule(weeks, { keepRecords = false, kindOf = storedKind } = {}) {
   const sent = recapMeetingIds();
   const batch = writeBatch(db);
   for (const slot of MEETING_TEAM_SLOTS) {
@@ -798,17 +806,33 @@ async function writeSchedule(weeks, { keepRecords = false } = {}) {
     const weekdays = [];
     const existingLinks = {};
     const locked = new Map();
-    const talkWeeks = talkWeeksOf(slot.team);
+    const talkWeeks = new Set(weeks.filter((w) => kindOf(slot.team, w) === "talk"));
     const coachWeeks = weeks.filter((w) => !talkWeeks.has(w));
+    // จำนวนสัปดาห์และประเภทเหมือนเดิม = คงรายชื่อไว้ (โค้ชที่ย้ายเองไม่หาย) แก้แค่วันที่
+    const unchanged = keepRecords && ALL_MEETING_WEEKS.every((w) => {
+      const m = meetings.get(meetingKey(slot.team, w));
+      return weeks.includes(w) ? Boolean(m) && isTalkMeeting(m) === talkWeeks.has(w) : !m;
+    });
     for (let w = 1; w <= MEETING_WEEKS_PER_MONTH; w++) {
       weekdays.push(pickedDay(w));
       const m = meetings.get(meetingKey(slot.team, w));
       if (m?.meetLink) existingLinks[w] = m.meetLink;
       if (keepRecords && m && !talkWeeks.has(w) && meetingHasRecords(m, sent)) locked.set(w, m.coachIds || []);
-      // นัดคุยกับนักกีฬาเปลี่ยนแค่วันที่ (เมื่อกดเลือกวันของสัปดาห์นั้นเอง)
-      if (m && talkWeeks.has(w) && weeks.includes(w) && pickedDays[w]) {
+      // นัดที่ไม่ต้องจัดใหม่เปลี่ยนแค่วันที่ (เมื่อกดเลือกวันของสัปดาห์นั้นเอง)
+      if (m && weeks.includes(w) && pickedDays[w] && (unchanged || (talkWeeks.has(w) && isTalkMeeting(m)))) {
         const date = meetingDate(viewMonth, w, pickedDays[w]);
         if (date !== m.date) batch.update(doc(db, "coachMeetings", m.id), { date, updatedAt: serverTimestamp() });
+      }
+    }
+    if (unchanged) continue;
+    // นัดคุยกับนักกีฬา: สร้างใหม่ หรือเปลี่ยนจากนัดประชุมโค้ช (ยังไม่มีโค้ชจนกว่าจะเลือกนักกีฬา)
+    for (const d of buildTeamMeetingDocs({ month: viewMonth, team: slot.team, coaches: [], weeks: [...talkWeeks], weekdays, existingLinks })) {
+      const ref = doc(db, "coachMeetings", d.id);
+      const old = findMeetingById(d.id);
+      if (!old) batch.set(ref, { ...d.data, kind: "talk", updatedAt: serverTimestamp() });
+      else if (!isTalkMeeting(old)) {
+        const newDate = pickedDays[d.data.week] && old.date !== d.data.date ? { date: d.data.date } : {};
+        batch.update(ref, { ...newDate, kind: "talk", talk: deleteField(), coachIds: [], coachNames: [], attendance: {}, updatedAt: serverTimestamp() });
       }
     }
     for (const d of buildTeamMeetingDocs({ month: viewMonth, team: slot.team, coaches, weeks: coachWeeks, weekdays, existingLinks, locked })) {
@@ -830,7 +854,8 @@ async function writeSchedule(weeks, { keepRecords = false } = {}) {
           updatedAt: serverTimestamp()
         });
       } else {
-        batch.update(ref, { ...newDate, coachIds: d.data.coachIds, coachNames: d.data.coachNames, attendance: {}, updatedAt: serverTimestamp() });
+        const fromTalk = isTalkMeeting(old) ? { kind: deleteField(), talk: deleteField() } : {};
+        batch.update(ref, { ...newDate, ...fromTalk, coachIds: d.data.coachIds, coachNames: d.data.coachNames, attendance: {}, updatedAt: serverTimestamp() });
       }
     }
   }
@@ -873,18 +898,7 @@ const actions = {
     activeTeam = el.dataset.team;
     render();
   },
-  weekday: (el) =>
-    withStatus("กำลังบันทึกวันประชุม...", async () => {
-      const week = Number(el.dataset.week);
-      selectedWeek = week;
-      const date = meetingDate(viewMonth, week, el.dataset.day);
-      const batch = writeBatch(db);
-      for (const slot of MEETING_TEAM_SLOTS) {
-        const m = meetings.get(meetingKey(slot.team, week));
-        if (m) batch.update(doc(db, "coachMeetings", m.id), { date, updatedAt: serverTimestamp() });
-      }
-      await batch.commit();
-    }),
+
   "pick-count": (el) => {
     const count = Number(el.dataset.count);
     pickedWeeks = weeksForCount(count, adjusting ? lockedWeeks() : []);
@@ -906,11 +920,17 @@ const actions = {
     if (!pickedWeeks.includes(week)) pickedWeeks = normalizeWeeks([...pickedWeeks, week]);
     render();
   },
+  "pick-kind": (el) => {
+    const week = Number(el.dataset.week);
+    pickedKinds = { ...pickedKinds, [week]: el.dataset.kind };
+    if (!pickedWeeks.includes(week)) pickedWeeks = normalizeWeeks([...pickedWeeks, week]);
+    render();
+  },
   generate: () => {
     if (!pickedWeeks?.length) return;
     const weeks = [...pickedWeeks];
     return withStatus("กำลังสร้างตารางประชุม...", async () => {
-      await writeSchedule(weeks);
+      await writeSchedule(weeks, { kindOf: plannedKind });
       pickedWeeks = null;
       lineMessage = { ...newLineMessage(), open: true, notice: "สร้างตารางประชุมแล้ว คัดลอกข้อความด้านล่างไปแจ้งโค้ชได้เลย" };
     });
@@ -930,6 +950,7 @@ const actions = {
   adjust: () => {
     adjusting = true;
     pickedDays = {};
+    pickedKinds = {};
     pickedWeeks = scheduledWeeks();
     render();
   },
@@ -943,9 +964,13 @@ const actions = {
     const weeks = [...pickedWeeks];
     const removed = scheduledWeeks().filter((w) => !weeks.includes(w));
     const removedNote = removed.length ? `\n\nสัปดาห์ ${removed.join(", ")} จะถูกลบ รวมลิงก์ Meet วาระ ไฟล์ ความคิดเห็น และนักกีฬาที่นัดคุยไว้ของสัปดาห์นั้น` : "";
-    if (!confirm(`ปรับเป็นประชุม ${weeks.length} ครั้ง? ระบบจะแบ่งกลุ่มโค้ชใหม่ (สัปดาห์ที่มีผลเข้าประชุมหรืองานส่งแล้วคงรายชื่อเดิม)${removedNote}`)) return;
-    return withStatus("กำลังปรับตารางประชุม...", async () => {
-      await writeSchedule(weeks, { keepRecords: true });
+    const cancelled = [...meetings.values()]
+      .filter((m) => weeks.includes(m.week) && isTalkMeeting(m) && m.talk?.name && plannedKind(m.team, m.week) === "coach")
+      .map((m) => `• ${m.team} สัปดาห์ ${m.week}: ${m.talk.name}`);
+    const cancelledNote = cancelled.length ? `\n\nนักกีฬาที่เลือกไว้จะถูกยกเลิก:\n${cancelled.join("\n")}` : "";
+    if (!confirm(`บันทึกการตั้งค่าเดือนนี้ให้ทั้ง 3 โรงเรียน?\n\nโรงเรียนที่จำนวนสัปดาห์หรือประเภทนัดเปลี่ยน ระบบจะแบ่งกลุ่มโค้ชใหม่ (สัปดาห์ที่มีผลเข้าประชุมหรืองานส่งแล้วคงเดิม)${cancelledNote}${removedNote}`)) return;
+    return withStatus("กำลังบันทึกการตั้งค่า...", async () => {
+      await writeSchedule(weeks, { keepRecords: true, kindOf: plannedKind });
       adjusting = false;
       pickedWeeks = null;
       lineMessage = { ...newLineMessage(), open: true, notice: "ปรับตารางประชุมแล้ว คัดลอกข้อความด้านล่างไปแจ้งโค้ชได้เลย" };
@@ -1092,47 +1117,7 @@ const actions = {
       updateDoc(doc(db, "coachMeetings", m.id), { talk: deleteField(), coachIds: [], coachNames: [], attendance: {}, updatedAt: serverTimestamp() })
     );
   },
-  "kind-set": (el) => {
-    const m = findMeetingById(el.dataset.doc);
-    const toTalk = el.dataset.kind === "talk";
-    if (!m || isTalkMeeting(m) === toTalk) return;
-    const args = { meeting: m, teamMeetings: teamMeetingsOf(m.team), roster: coachesByTeam.get(m.team) || [], sentMeetingIds: recapMeetingIds(), sentRecapIds: new Set(recaps.keys()), todayStr: todayBangkok() };
-    const plan = toTalk ? planToTalk(args) : planToCoach(args);
-    if (plan.error) {
-      window.alert(plan.error);
-      return;
-    }
-    const when = `${shortDate(m.date)} (${m.team})`;
-    const list = plan.moves.map((x) => (toTalk ? `• ${x.name} → สัปดาห์ ${x.toWeek}` : `• ${x.name}${x.fromWeek ? ` (จากสัปดาห์ ${x.fromWeek})` : ""}`)).join("\n");
-    const dropped = (plan.dropped || []).map((x) => `• ${x.name}`).join("\n");
-    const question = toTalk
-      ? `เปลี่ยน ${when} เป็นนัดคุยกับนักกีฬา?${list ? `\n\nโค้ชของสัปดาห์นี้จะย้ายไป:\n${list}` : ""}${dropped ? `\n\nไม่มีสัปดาห์ประชุมโค้ชให้ย้ายไป โค้ชเหล่านี้จะไม่มีประชุมเดือนนี้:\n${dropped}` : ""}`
-      : `เปลี่ยน ${when} กลับเป็นประชุมโค้ช? นักกีฬาที่เลือกไว้จะถูกยกเลิก${list ? `\n\nโค้ชที่จะย้ายมาสัปดาห์นี้:\n${list}` : ""}`;
-    if (!confirm(question)) return;
-    return withStatus("กำลังเปลี่ยนประเภทนัด...", async () => {
-      const batch = writeBatch(db);
-      const own = toTalk ? [] : plan.moves;
-      batch.update(doc(db, "coachMeetings", m.id), {
-        kind: toTalk ? "talk" : deleteField(),
-        talk: deleteField(),
-        coachIds: own.map((x) => x.id),
-        coachNames: own.map((x) => x.name),
-        attendance: {},
-        updatedAt: serverTimestamp()
-      });
-      // เขียนรายชื่อของนัดอื่นใหม่ทั้งชุด (ชื่อโค้ชซ้ำกันได้ จึงไม่ใช้ arrayUnion/arrayRemove)
-      for (const other of teamMeetingsOf(m.team)) {
-        const moved = plan.moves.filter((x) => (toTalk ? x.toId : x.fromId) === other.id);
-        if (moved.length === 0) continue;
-        const ids = other.coachIds || [];
-        const movedIds = new Set(moved.map((x) => x.id));
-        const keep = ids.map((id, i) => ({ id, name: (other.coachNames || [])[i] ?? "-" }));
-        const next = toTalk ? [...keep, ...moved] : keep.filter((c) => !movedIds.has(c.id));
-        batch.update(doc(db, "coachMeetings", other.id), { coachIds: next.map((c) => c.id), coachNames: next.map((c) => c.name), updatedAt: serverTimestamp() });
-      }
-      await batch.commit();
-    });
-  },
+
   "sec-tab": (el) => {
     activeSection.set(el.dataset.doc, el.dataset.sec);
     render();
@@ -1249,6 +1234,7 @@ function changeMonth(delta) {
   activeTeam = null;
   pickedWeeks = null;
   pickedDays = {};
+  pickedKinds = {};
   adjusting = false;
   lineMessage = newLineMessage();
   reload();
@@ -1268,6 +1254,7 @@ export function openAdminMeetings(opts = {}) {
   openFolds = new Set(staffMode || readOnly ? ["agenda"] : []);
   pickedWeeks = null;
   pickedDays = {};
+  pickedKinds = {};
   adjusting = false;
   lineMessage = newLineMessage();
   talkData = new Map();
