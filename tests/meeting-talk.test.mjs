@@ -75,5 +75,5 @@ test("picker folds extra players, warns when the coach moved away and escapes na
   assert.match(picked, /ไม่อยู่ในทีมแล้ว/);
   assert.match(picked, /talk-clear/);
   assert.equal(talkLineHtml(null), "");
-  assert.match(talkLineHtml(talk, { forCoach: true }), /โปรดตามนักกีฬาเข้าร่วม/);
+  assert.match(talkLineHtml(talk, { forCoach: true }), /โปรดนัดหมายนักกีฬาให้เข้าร่วม/);
 });

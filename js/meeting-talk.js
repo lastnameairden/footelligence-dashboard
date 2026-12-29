@@ -68,7 +68,7 @@ export function talkHistory(meetings, todayStr, currentMeetingId) {
 // บรรทัดที่ทุกมุมมองเห็น (โค้ช/ผู้บริหาร/ทีมสต๊าฟ/แอดมิน)
 export function talkLineHtml(talk, { forCoach = false } = {}) {
   if (!talk?.playerId) return "";
-  const ask = forCoach ? " — โปรดตามนักกีฬาเข้าร่วม" : "";
+  const ask = forCoach ? " — โปรดนัดหมายนักกีฬาให้เข้าร่วม" : "";
   return `<p class="talk-line">${icon("star")} <span>นัดนี้คุยกับ <strong>${escapeHtml(talk.name)}</strong> (${escapeHtml(talk.ageGroup)}) · โค้ชประจำรุ่น: ${escapeHtml(talk.coachName || "-")}${ask}</span></p>`;
 }
 

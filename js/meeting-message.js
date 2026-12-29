@@ -13,15 +13,25 @@ export const MEETING_MESSAGE_CLOSING = [
 ];
 
 // meetings = เอกสารนัดของเดือนนั้น (coachNames = รายชื่อที่จะแสดง) · teams = ชื่อทีมที่ใส่ในข้อความ
-// สัปดาห์ที่มีนัดและมีโค้ชของทีมที่เลือก เรียงจากน้อยไปมาก
+// นัดคุยกับนักกีฬาใส่ในข้อความเสมอ แม้ยังไม่ได้เลือกนักกีฬา (ยังไม่มีโค้ช)
+const inMessage = (m) => isTalkMeeting(m) || (m.coachIds || []).length > 0;
+
+// สัปดาห์ที่มีนัดของทีมที่เลือก เรียงจากน้อยไปมาก
 export function messageWeeks(meetings, teams) {
-  return [...new Set(meetings.filter((m) => teams.includes(m.team) && (m.coachIds || []).length > 0).map((m) => m.week))].sort((a, b) => a - b);
+  return [...new Set(meetings.filter((m) => teams.includes(m.team) && inMessage(m)).map((m) => m.week))].sort((a, b) => a - b);
 }
 
 function weekEntries(meetings, teams, week) {
   return MEETING_TEAM_SLOTS.filter((s) => teams.includes(s.team))
     .map((s) => meetings.find((m) => m.team === s.team && m.week === week))
-    .filter((m) => m && (m.coachIds || []).length > 0);
+    .filter((m) => m && inMessage(m));
+}
+
+// บรรทัดของนัดคุยกับนักกีฬา: บอกโค้ชประจำรุ่นว่าต้องนัดหมายใคร (ชื่อนักกีฬาใส่เสมอ ชื่อโค้ชตามตัวเลือก)
+function talkAsk(m, includeNames) {
+  if (!m.talk?.name) return "   (ยังไม่ได้เลือกนักกีฬา)";
+  const coaches = includeNames && (m.coachNames || []).length ? m.coachNames.join(", ") : "โค้ชประจำรุ่น";
+  return `   👉 ${coaches} นัดหมาย ${m.talk.name} (${m.talk.ageGroup}) ให้มาตามวันเวลานี้`;
 }
 
 // หัวข้อของสัปดาห์: ถ้าทุกทีมวันเดียวกันใส่วันที่ที่หัว ไม่งั้นใส่วันที่ท้ายบรรทัดของแต่ละทีม
@@ -31,10 +41,8 @@ function weekBlock(entries, heading, { includeNames, includeLink }) {
   for (const m of entries) {
     const talk = isTalkMeeting(m);
     lines.push(`• ${m.team}${sameDate ? "" : ` ${dateLabel(m.date)}`} เวลา ${m.startTime}–${m.endTime} น.${talk ? " (คุยกับนักกีฬา)" : ""}`);
-    if (includeNames) {
-      const coaches = (m.coachNames || []).join(", ");
-      lines.push(talk && m.talk?.name ? `   ${m.talk.name} (${m.talk.ageGroup}) กับ ${coaches}` : `   ${coaches}`);
-    }
+    if (talk) lines.push(talkAsk(m, includeNames));
+    else if (includeNames) lines.push(`   ${(m.coachNames || []).join(", ")}`);
     const link = includeLink ? safeHttpUrl(m.meetLink) : "";
     if (link) lines.push(`   Meet: ${m.meetLink}`);
   }
@@ -61,6 +69,10 @@ export function meetingMessage({ type = "month", month, week, meetings, teams, i
     if (entries.some(isTalkMeeting)) lines.push(onlyTalk ? "เดือนนี้ไม่มีประชุมโค้ช เข้าเฉพาะโค้ชประจำรุ่น" : "นัดคุยกับนักกีฬา เข้าเฉพาะโค้ชประจำรุ่น");
     chosen.forEach((w, i) => lines.push("", ...weekBlock(weekEntries(meetings, teams, w), `📅 ครั้งที่ ${i + 1} · `, options)));
   }
-  lines.push("", ...(onlyTalk ? [] : [`📝 หลังประชุม ส่งงานในเว็บภายใน${dateLabel(recapDeadline(month))}`]), ...MEETING_MESSAGE_CLOSING);
+  const notes = [];
+  if (entries.some((m) => isTalkMeeting(m) && m.talk?.name)) notes.push("📌 โค้ชประจำรุ่น: แจ้งนักกีฬาและผู้ปกครองล่วงหน้า แล้วตอบกลับว่านักกีฬาเข้าร่วมได้หรือไม่");
+  if (!onlyTalk) notes.push(`📝 หลังประชุม ส่งงานในเว็บภายใน${dateLabel(recapDeadline(month))}`);
+  // เดือน/สัปดาห์ที่มีแต่นัดคุยกับนักกีฬาใช้คำว่า "เข้าร่วม" แทน "เข้าประชุม"
+  lines.push("", ...notes, ...MEETING_MESSAGE_CLOSING.map((line) => (onlyTalk ? line.replace("เข้าประชุม", "เข้าร่วม") : line)));
   return lines.join("\n");
 }

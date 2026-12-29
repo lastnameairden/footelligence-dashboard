@@ -402,6 +402,8 @@ function lineMessageHtml() {
   const weeks = messageWeeks(list, teams);
   if (!weeks.includes(lineMessage.week)) lineMessage.week = weeks.includes(selectedWeek) ? selectedWeek : (weeks[0] ?? null);
   const text = lineMessage.text ?? meetingMessage({ type: lineMessage.type, month: viewMonth, week: lineMessage.week, meetings: list, teams, includeNames: lineMessage.names, includeLink: lineMessage.link });
+  const unpicked = list.filter((m) => teams.includes(m.team) && isTalkMeeting(m) && !m.talk?.name && (lineMessage.type === "month" || m.week === lineMessage.week)).length;
+  const unpickedNote = unpicked ? `<p class="talk-warning">${icon("alert-triangle")} ยังไม่ได้เลือกนักกีฬา ${unpicked} นัด — เลือกก่อน ข้อความจะใส่ชื่อนักกีฬาและโค้ชให้</p>` : "";
   const toggle = (on, action, value, label) => `<button type="button" class="btn btn-sm ${on ? "btn-primary" : "btn-secondary"}" data-action="${action}" data-value="${escapeHtml(String(value))}" aria-pressed="${on}">${escapeHtml(label)}</button>`;
   const withDocs = scopedSlots().map((s) => s.team).filter((t) => [...meetings.values()].some((m) => m.team === t));
   const schools =
@@ -419,6 +421,7 @@ function lineMessageHtml() {
       ${lineMessage.type === "week" ? `<div class="flex flex-wrap gap-2">${weeks.map((w) => toggle(w === lineMessage.week, "msg-week", w, `สัปดาห์ ${w}`)).join("")}</div>` : ""}
       ${schools}
       <div class="flex flex-wrap gap-4">${check("names", "ใส่รายชื่อโค้ช")}${check("link", "ใส่ลิงก์ Meet")}</div>
+      ${unpickedNote}
       <textarea class="field-input" rows="16" data-msg-text aria-label="ข้อความแจ้งโค้ช">${escapeHtml(text)}</textarea>
       <div class="flex items-center gap-3 flex-wrap">
         <button type="button" class="btn btn-primary" data-action="msg-copy">คัดลอกข้อความ</button>
