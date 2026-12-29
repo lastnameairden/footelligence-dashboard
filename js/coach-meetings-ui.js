@@ -204,8 +204,8 @@ const talkWeeksOf = (team) => new Set(teamMeetingsOf(team).filter(isTalkMeeting)
 function unassignedCoaches() {
   const out = [];
   for (const s of scopedSlots()) {
-    // ทีมที่ยังไม่มีตารางเลยไม่นับรายคน (หน้ารวมเตือนเป็นรายทีมแล้ว และไม่มีนัดให้จัดเข้า)
-    if (![...meetings.values()].some((m) => m.team === s.team)) continue;
+    // ทีมที่ยังไม่มีตาราง หรือทั้งเดือนเป็นนัดคุยกับนักกีฬา ไม่นับรายคน (ไม่มีนัดประชุมโค้ชให้จัดเข้า)
+    if (coachMeetingsOf(s.team).length === 0) continue;
     const assigned = new Set(coachMeetingsOf(s.team).flatMap((m) => m.coachIds || []));
     for (const c of coachesByTeam.get(s.team) || []) {
       if (!assigned.has(c.id)) out.push({ ...c, team: s.team });
@@ -354,10 +354,12 @@ function pickerHtml() {
   const summary =
     count === 0
       ? "ยังไม่ได้เลือกสัปดาห์"
-      : `ประชุม ${count} ครั้ง · โค้ชเข้าคนละ 1 ครั้ง แบ่งเฉลี่ยเท่าๆ กัน — ${teams.map((s) => {
+      : `นัด ${count} ครั้ง · สัปดาห์ประชุมโค้ชแบ่งโค้ชเฉลี่ยเท่าๆ กัน คนละ 1 ครั้ง — ${teams.map((s) => {
+          const size = coachesByTeam.get(s.team).length;
           const talk = pickedWeeks.filter((w) => talkWeeksOf(s.team).has(w)).length;
+          if (talk === count) return `${s.team} คุยกับนักกีฬา ${talk} ครั้ง (ไม่มีประชุมโค้ช)`;
           const note = talk ? `, คุยกับนักกีฬา ${talk} ครั้ง` : "";
-          return `${s.team} ${coachesByTeam.get(s.team).length} คน (ครั้งละ ${groupSizeText(coachesByTeam.get(s.team).length, count - talk)} คน${note})`;
+          return `${s.team} ${size} คน (ครั้งละ ${groupSizeText(size, count - talk)} คน${note})`;
         }).join(" · ")}`;
   const blocked = teams.length === 0 || count === 0 ? " disabled" : "";
   const allSchools = !scopeTeam; // หน้ารวม: ตั้งครั้งเดียวมีผลทุกโรงเรียน
@@ -791,7 +793,6 @@ async function writeSchedule(weeks, { keepRecords = false } = {}) {
     const locked = new Map();
     const talkWeeks = talkWeeksOf(slot.team);
     const coachWeeks = weeks.filter((w) => !talkWeeks.has(w));
-    if (coachWeeks.length === 0) throw new Error(`${slot.team}: ต้องเหลือสัปดาห์ประชุมโค้ชอย่างน้อย 1 สัปดาห์ (สัปดาห์ที่เลือกเป็นนัดคุยกับนักกีฬาทั้งหมด)`);
     for (let w = 1; w <= MEETING_WEEKS_PER_MONTH; w++) {
       weekdays.push(pickedDay(w));
       const m = meetings.get(meetingKey(slot.team, w));
@@ -1060,16 +1061,17 @@ const actions = {
     const m = findMeetingById(el.dataset.doc);
     const toTalk = el.dataset.kind === "talk";
     if (!m || isTalkMeeting(m) === toTalk) return;
-    const args = { meeting: m, teamMeetings: teamMeetingsOf(m.team), sentMeetingIds: recapMeetingIds(), sentRecapIds: new Set(recaps.keys()), todayStr: todayBangkok() };
+    const args = { meeting: m, teamMeetings: teamMeetingsOf(m.team), roster: coachesByTeam.get(m.team) || [], sentMeetingIds: recapMeetingIds(), sentRecapIds: new Set(recaps.keys()), todayStr: todayBangkok() };
     const plan = toTalk ? planToTalk(args) : planToCoach(args);
     if (plan.error) {
       window.alert(plan.error);
       return;
     }
     const when = `${shortDate(m.date)} (${m.team})`;
-    const list = plan.moves.map((x) => (toTalk ? `• ${x.name} → สัปดาห์ ${x.toWeek}` : `• ${x.name} (จากสัปดาห์ ${x.fromWeek})`)).join("\n");
+    const list = plan.moves.map((x) => (toTalk ? `• ${x.name} → สัปดาห์ ${x.toWeek}` : `• ${x.name}${x.fromWeek ? ` (จากสัปดาห์ ${x.fromWeek})` : ""}`)).join("\n");
+    const dropped = (plan.dropped || []).map((x) => `• ${x.name}`).join("\n");
     const question = toTalk
-      ? `เปลี่ยน ${when} เป็นนัดคุยกับนักกีฬา?${list ? `\n\nโค้ชของสัปดาห์นี้จะย้ายไป:\n${list}` : ""}`
+      ? `เปลี่ยน ${when} เป็นนัดคุยกับนักกีฬา?${list ? `\n\nโค้ชของสัปดาห์นี้จะย้ายไป:\n${list}` : ""}${dropped ? `\n\nไม่มีสัปดาห์ประชุมโค้ชให้ย้ายไป โค้ชเหล่านี้จะไม่มีประชุมเดือนนี้:\n${dropped}` : ""}`
       : `เปลี่ยน ${when} กลับเป็นประชุมโค้ช? นักกีฬาที่เลือกไว้จะถูกยกเลิก${list ? `\n\nโค้ชที่จะย้ายมาสัปดาห์นี้:\n${list}` : ""}`;
     if (!confirm(question)) return;
     return withStatus("กำลังเปลี่ยนประเภทนัด...", async () => {

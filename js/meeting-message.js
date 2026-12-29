@@ -54,8 +54,11 @@ export function meetingMessage({ type = "month", month, week, meetings, teams, i
   if (type === "week") {
     lines.push(`⏰ เตือน${onlyTalk ? "นัดคุยกับนักกีฬา" : "ประชุมโค้ช"}${school}`, "", ...weekBlock(entries, "📅 ", options));
   } else {
-    lines.push(`📣 ตารางประชุมโค้ช เดือน${toBuddhistYear(thaiMonthLabel(month))}${school}`, "โค้ชแต่ละท่านเข้าประชุมเดือนละ 1 ครั้ง ตามรายชื่อด้านล่าง");
-    if (entries.some(isTalkMeeting)) lines.push("นัดคุยกับนักกีฬา เข้าเฉพาะโค้ชประจำรุ่น");
+    // ทีมที่มีนัดแต่เป็นนัดคุยกับนักกีฬาทั้งหมด = เดือนนี้ทีมนั้นไม่มีประชุมโค้ช
+    const everyTeamMeets = teams.every((t) => !entries.some((m) => m.team === t) || entries.some((m) => m.team === t && !isTalkMeeting(m)));
+    lines.push(`📣 ตาราง${onlyTalk ? "นัดคุยกับนักกีฬา" : "ประชุมโค้ช"} เดือน${toBuddhistYear(thaiMonthLabel(month))}${school}`);
+    if (!onlyTalk) lines.push(everyTeamMeets ? "โค้ชแต่ละท่านเข้าประชุมเดือนละ 1 ครั้ง ตามรายชื่อด้านล่าง" : "โค้ชเข้าร่วมตามรายชื่อด้านล่าง");
+    if (entries.some(isTalkMeeting)) lines.push(onlyTalk ? "เดือนนี้ไม่มีประชุมโค้ช เข้าเฉพาะโค้ชประจำรุ่น" : "นัดคุยกับนักกีฬา เข้าเฉพาะโค้ชประจำรุ่น");
     chosen.forEach((w, i) => lines.push("", ...weekBlock(weekEntries(meetings, teams, w), `📅 ครั้งที่ ${i + 1} · `, options)));
   }
   lines.push("", ...(onlyTalk ? [] : [`📝 หลังประชุม ส่งงานในเว็บภายใน${dateLabel(recapDeadline(month))}`]), ...MEETING_MESSAGE_CLOSING);

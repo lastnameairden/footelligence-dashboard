@@ -14,12 +14,21 @@ test("turning a week into an athlete talk moves its coaches to the smallest upco
   assert.deepEqual(plan.moves.map((x) => [x.id, x.toWeek]), [["g", 2], ["h", 3]]);
 });
 
-test("a week with records, or the only coach week, cannot change type", () => {
+test("a week with records cannot change type", () => {
   const list = month();
   list[3].attendance = { g: "attended" };
   assert.match(planToTalk({ meeting: list[3], teamMeetings: list, sentMeetingIds: none, todayStr: "2027-01-01" }).error, /เปลี่ยนประเภทไม่ได้/);
+});
+
+test("a whole month can be athlete talks: coaches with nowhere to move simply have no meeting", () => {
   const two = [meeting(1, "2027-01-06", ["a"], { kind: "talk" }), meeting(2, "2027-01-13", ["b"])];
-  assert.match(planToTalk({ meeting: two[1], teamMeetings: two, sentMeetingIds: none, todayStr: "2027-01-01" }).error, /อย่างน้อย 1 สัปดาห์/);
+  assert.deepEqual(planToTalk({ meeting: two[1], teamMeetings: two, sentMeetingIds: none, todayStr: "2027-01-01" }), { moves: [], dropped: [{ id: "b", name: "โค้ชb" }] });
+  // สัปดาห์ประชุมที่ผ่านไปแล้วไม่รับคนเพิ่ม
+  const past = [meeting(1, "2027-01-06", ["a"]), meeting(2, "2027-01-13", ["b"])];
+  assert.deepEqual(planToTalk({ meeting: past[1], teamMeetings: past, sentMeetingIds: none, todayStr: "2027-01-10" }).dropped.map((c) => c.id), ["b"]);
+  // เปลี่ยนกลับ: โค้ชที่ยังไม่มีนัดในเดือนนั้นกลับเข้ามา
+  const back = planToCoach({ meeting: two[0], teamMeetings: [two[0], { ...two[1], kind: "talk" }], roster: [{ id: "a", name: "โค้ชa" }, { id: "b", name: "โค้ชb" }], sentMeetingIds: none, todayStr: "2027-01-01" });
+  assert.deepEqual(back.moves.map((x) => x.id), ["a", "b"]);
 });
 
 test("turning a talk week back pulls coaches from the fullest upcoming weeks until groups are even", () => {
@@ -49,4 +58,8 @@ test("the LINE message names the athlete for a talk week", () => {
   const week = meetingMessage({ type: "week", week: 4, month: "2027-01", meetings: list, teams });
   assert.match(week, /เตือนนัดคุยกับนักกีฬา/);
   assert.doesNotMatch(week, /ส่งงานในเว็บ/);
+  const talkMonth = meetingMessage({ month: "2027-01", meetings: [list[1]], teams });
+  assert.match(talkMonth, /ตารางนัดคุยกับนักกีฬา/);
+  assert.match(talkMonth, /เดือนนี้ไม่มีประชุมโค้ช/);
+  assert.doesNotMatch(talkMonth, /เดือนละ 1 ครั้ง/);
 });
