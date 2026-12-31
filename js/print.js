@@ -89,10 +89,10 @@ function applyPrintOptions() {
   }
   renderCoachSummary();
   // เลขหน้าหัวข้อตรงกับสารบัญ
-  contentsFor(printOptions).forEach((c, i) => document.querySelectorAll(`[data-report-no="${c.key}"]`).forEach((el) => (el.textContent = String(i + 1))));
+  contentsFor(printOptions).forEach((c) => document.querySelectorAll(`[data-report-no="${c.key}"]`).forEach((el) => (el.textContent = c.no)));
   // สารบัญหน้าแรก: เฉพาะหัวข้อที่เลือกพิมพ์
   document.getElementById("print-contents-list").innerHTML = contentsFor(printOptions)
-    .map((c, i) => `<li><span class="report-contents-no">${i + 1}</span><span><strong>${escapeHtml(c.title)}</strong> <span class="report-contents-desc">— ${escapeHtml(c.desc)}</span></span></li>`)
+    .map((c) => `<li><span class="report-contents-no">${c.no}</span><span><strong>${escapeHtml(c.title)}</strong> <span class="report-contents-desc">— ${escapeHtml(c.desc)}</span></span></li>`)
     .join("");
 }
 for (const key of [...PRINT_SECTIONS, "byAge"]) {

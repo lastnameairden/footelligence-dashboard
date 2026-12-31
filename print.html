@@ -37,10 +37,16 @@
       body { background: #fff !important; }
       .card { box-shadow: none; border-color: #cbd5e1; page-break-inside: avoid; break-inside: avoid; }
 
-      /* ขึ้นหน้าใหม่เฉพาะหัวข้อแรกหลังหน้าบทสรุป (ดู sectionPageBreaks) หัวข้อที่เหลือต่อกัน หัวข้อไม่ค้างท้ายหน้าโดยไม่มีเนื้อหา */
+      /* ขึ้นหน้าใหม่เฉพาะหลังหน้าบทสรุปและก่อนภาคผนวก (ดู sectionPageBreaks) */
       h2.section-title, h3, .report-subhead { break-after: avoid; page-break-after: avoid; }
       .print-page-section { page-break-before: always; break-before: page; }
       tr { page-break-inside: avoid; break-inside: avoid; }
+      /* หัวข้อ บรรทัดสรุป และตารางอยู่หน้าเดียวกัน: ที่ไม่พอย้ายไปหน้าถัดไปทั้งก้อน หัวข้อที่ยาวเกินหนึ่งหน้าจึงค่อยตัด
+         (ตัดเฉพาะระหว่างแถว หัวตารางซ้ำ) */
+      #print-sec-athletes, #print-sec-meetings, #print-sec-events, #print-sec-matches, #print-sec-injuries, #print-sec-trends { break-inside: avoid; page-break-inside: avoid; }
+      #print-content .card.table-wrap { break-inside: auto; page-break-inside: auto; }
+      .report-group-row, .report-subhead { break-after: avoid; page-break-after: avoid; }
+      #print-sec-trends .card { padding: 0.5rem 0.75rem; }
 
       /* ครอบคู่การ์ดที่ต้องอยู่หน้าเดียวกันเสมอ (เช่นกราฟแยกรายโค้ช + กราฟวงกลม) — แค่ page-break-inside: avoid
          บน .card แต่ละใบไม่พอ เพราะทั้งคู่อยู่ใน grid ร่วมกัน เบราว์เซอร์ยังตัดกลาง grid ได้ถ้าไม่ครอบ container
@@ -138,13 +144,13 @@
           <label class="print-option"><input type="checkbox" id="print-opt-athletes" /> นักกีฬาซ้อมดีเด่น (รุ่นละ 1 คน)</label>
           <label class="print-option"><input type="checkbox" id="print-opt-meetings" /> การประชุมและงานหลังประชุม</label>
           <label class="print-option"><input type="checkbox" id="print-opt-events" /> แผนเดือนถัดไป (Event งดซ้อม / แข่ง / โค้ชลา)</label>
-          <label class="print-option"><input type="checkbox" id="print-opt-trends" /> กราฟแนวโน้มรายวัน</label>
           <label class="print-option"><input type="checkbox" id="print-opt-topics" /> หัวข้อการฝึกซ้อมที่ใช้</label>
           <label class="print-option"><input type="checkbox" id="print-opt-matches" /> ผลการแข่งขัน</label>
           <label class="print-option"><input type="checkbox" id="print-opt-injuries" /> อาการบาดเจ็บ</label>
+          <label class="print-option"><input type="checkbox" id="print-opt-trends" /> ภาคผนวก: กราฟแนวโน้มรายวัน</label>
           <label class="print-option"><input type="checkbox" id="print-opt-by-age" /> เรียงโค้ชตามรุ่นอายุ (ไม่ติ๊ก = โค้ชที่ต้องติดตามขึ้นก่อน)</label>
         </div>
-        <p class="text-xs text-slate-500 mt-2">กระดาษ A4 แนวตั้ง · หน้าแรกเป็นบทสรุป หัวข้อถัดไปต่อกัน · หัวตารางซ้ำทุกหน้าเมื่อข้ามหน้า</p>
+        <p class="text-xs text-slate-500 mt-2">กระดาษ A4 แนวตั้ง · หน้าแรกเป็นบทสรุป กราฟอยู่หน้าสุดท้าย · ตั้ง Margins เป็น Default ตอนพิมพ์</p>
       </div>
       <!-- หัวกระดาษ: โลโก้ Footelligence → "รายงานผลประจำเดือน…" → แถบสีทีมพร้อมโลโก้ทีม ชื่อทีม รุ่นอายุ และเวลาที่สร้าง → สารบัญ "ในรายงานนี้" -->
       <div class="report-letterhead">
@@ -217,27 +223,6 @@
       <div id="print-sec-events">
         <h2 class="section-title mb-2"><span class="report-no" data-report-no="events"></span> <span id="print-events-title">แผนเดือนถัดไป</span></h2>
         <div id="print-event-body" class="space-y-2"></div>
-      </div>
-
-      <!-- กราฟแนวโน้มรายวัน: สัดส่วนรวมทั้งทีม + แนวโน้มของแผน / เช็คชื่อ / รายงาน -->
-      <div id="print-sec-trends">
-        <h2 class="section-title mb-3"><span class="report-no" data-report-no="trends"></span> แนวโน้มการทำงานของโค้ชรายวัน</h2>
-        <div class="card card-pad print-keep-together">
-          <h3 class="text-sm font-semibold mb-2">สัดส่วนการส่งแผนภาพรวมทั้งทีม</h3>
-          <div id="print-training-plan-quota-bar"></div>
-        </div>
-        <div class="card card-pad mt-3">
-          <h3 class="text-sm font-semibold mb-2">การส่งแผนการฝึกซ้อม</h3>
-          <div id="print-training-plan-trend"></div>
-        </div>
-        <div class="card card-pad mt-3">
-          <h3 class="text-sm font-semibold mb-2">การเช็คชื่อ + ให้คะแนนของโค้ชรายวันฝึกซ้อม</h3>
-          <div id="print-checkin-trend"></div>
-        </div>
-        <div class="card card-pad mt-3">
-          <h3 class="text-sm font-semibold mb-2">การส่งรายงานการฝึกซ้อมของโค้ชรายวันฝึกซ้อม</h3>
-          <div id="print-report-trend"></div>
-        </div>
       </div>
 
       <!-- หัวข้อการฝึกซ้อมที่ใช้ในเดือนนี้ (แยกผู้เล่น / ผู้รักษาประตู) — ค่าเริ่มต้นไม่พิมพ์ -->
@@ -315,6 +300,27 @@
             </tbody>
           </table>
         </div>
+        </div>
+      </div>
+
+      <!-- ภาคผนวก (ท้ายเล่ม) กราฟแนวโน้มรายวัน: สัดส่วนรวมทั้งทีม + แนวโน้มของแผน / เช็คชื่อ / รายงาน -->
+      <div id="print-sec-trends">
+        <h2 class="section-title mb-3">ภาคผนวก · แนวโน้มการทำงานของโค้ชรายวัน</h2>
+        <div class="card card-pad print-keep-together">
+          <h3 class="text-sm font-semibold mb-2">สัดส่วนการส่งแผนภาพรวมทั้งทีม</h3>
+          <div id="print-training-plan-quota-bar"></div>
+        </div>
+        <div class="card card-pad mt-3">
+          <h3 class="text-sm font-semibold mb-2">การส่งแผนการฝึกซ้อม</h3>
+          <div id="print-training-plan-trend"></div>
+        </div>
+        <div class="card card-pad mt-3">
+          <h3 class="text-sm font-semibold mb-2">การเช็คชื่อ + ให้คะแนนของโค้ชรายวันฝึกซ้อม</h3>
+          <div id="print-checkin-trend"></div>
+        </div>
+        <div class="card card-pad mt-3">
+          <h3 class="text-sm font-semibold mb-2">การส่งรายงานการฝึกซ้อมของโค้ชรายวันฝึกซ้อม</h3>
+          <div id="print-report-trend"></div>
         </div>
       </div>
     </div>

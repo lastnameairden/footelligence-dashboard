@@ -2,7 +2,7 @@
 // ตรรกะล้วนๆ (ไม่พึ่ง DOM/Firebase) เทสต์ใน Node ได้ — print.js โหลดข้อมูลแล้วส่งเข้ามา
 import { SCORE_CATEGORIES, ageGroupNumber, coachDayStats, computeAvgScore, escapeHtml, trainingDatesForMonth } from "./ui-utils.js";
 import { mergeCoachRows, teamKpis } from "./print-coach-summary.js";
-import { isTalkMeeting, recapDocId, recapStatus, recapStatusView } from "./coach-meetings.js";
+import { isTalkMeeting, recapDocId, recapStatus } from "./coach-meetings.js";
 import { eventMonthStats, eventRowsHtml, teamEventsModel, typeLabel } from "./team-events.js";
 
 // ---------- ผลงานโค้ช ----------
@@ -198,19 +198,25 @@ const score = (v) => (v === null ? "-" : v.toFixed(1));
 export function topAthletesHtml(groups) {
   if (!groups.some((g) => g.checkedDays > 0)) return '<p class="text-sm text-slate-500">ยังไม่มีคะแนนเช็คชื่อในเดือนนี้</p>';
   const rows = groups
-    .map((g) => {
-      if (!g.winners.length) {
-        const why = g.checkedDays ? "ไม่มีนักกีฬาที่เข้าเกณฑ์" : "ยังไม่มีคะแนนเช็คชื่อ";
-        return `<tr><td class="emphasis">${escapeHtml(g.ageGroup)}</td><td colspan="7" class="text-slate-500">${why}</td></tr>`;
-      }
-      return g.winners
-        .map(
-          (a) => `<tr><td class="emphasis">${escapeHtml(g.ageGroup)}</td><td>${escapeHtml(a.name)}</td><td class="emphasis">${score(a.avg)}</td><td>${a.attended} / ${g.checkedDays}</td>${a.categories.map((v) => `<td>${score(v)}</td>`).join("")}</tr>`
-        )
-        .join("");
-    })
+    .flatMap((g) =>
+      g.winners.map(
+        (a) => `<tr><td class="emphasis">${escapeHtml(g.ageGroup)}</td><td>${escapeHtml(a.name)}</td><td class="emphasis">${score(a.avg)}</td><td>${a.attended} / ${g.checkedDays}</td>${a.categories.map((v) => `<td>${score(v)}</td>`).join("")}</tr>`
+      )
+    )
     .join("");
-  return `<div class="card table-wrap"><table class="pro-table"><thead><tr><th>รุ่น</th><th>นักกีฬา</th><th>เฉลี่ย (เต็ม 4)</th><th>มาซ้อม</th><th>ร่างกาย</th><th>ทักษะบอล</th><th>อ่านเกม</th><th>ทัศนคติ</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const table = rows
+    ? `<div class="card table-wrap"><table class="pro-table"><thead><tr><th>รุ่น</th><th>นักกีฬา</th><th>เฉลี่ย (เต็ม 4)</th><th>มาซ้อม</th><th>ร่างกาย</th><th>ทักษะบอล</th><th>อ่านเกม</th><th>ทัศนคติ</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    : "";
+  // รุ่นที่ไม่มีรายชื่อรวมเป็นบรรทัดเดียว ไม่กินแถวในตาราง
+  const without = (checked) => groups.filter((g) => !g.winners.length && g.checkedDays > 0 === checked).map((g) => g.ageGroup);
+  const notes = [
+    ["ไม่มีผู้เข้าเกณฑ์", without(true)],
+    ["ยังไม่มีคะแนนเช็คชื่อ", without(false)]
+  ]
+    .filter(([, list]) => list.length)
+    .map(([label, list]) => `${label}: ${list.join(", ")}`)
+    .join(" · ");
+  return table + (notes ? `<p class="text-xs text-slate-500 mt-2">${escapeHtml(notes)}</p>` : "");
 }
 
 // ---------- ประชุมโค้ชและงานหลังประชุม / นัดคุยกับนักกีฬา ----------
@@ -226,23 +232,37 @@ export function meetingsHtml({ meetings, recaps, today, coachIds, ageGroup }) {
   // อ่านงานหลังประชุมไม่ได้ ห้ามแสดงเป็น "ยังไม่ส่ง"
   if (recaps === null && coachMeetingList.length) blocks.push('<p class="text-sm text-amber-700">บัญชีนี้ดูงานหลังประชุมของโค้ชไม่ได้</p>');
 
+  // ตารางเดียวทั้งเดือน: แถวคั่นต่อการประชุม แสดงเนื้อหาเฉพาะคนที่ส่งแล้ว ที่เหลือเป็นรายชื่อบรรทัดเดียว
+  const rows = [];
   for (const m of recaps === null ? [] : coachMeetingList) {
     const list = (m.coachIds || []).map((id, i) => ({ id, name: (m.coachNames || [])[i] ?? "-" })).filter((c) => coachIds.has(c.id));
     if (!list.length) continue;
-    let sent = 0;
-    let need = 0;
-    const rows = list
-      .map((c) => {
-        const recap = recaps.get(recapDocId(m.id, c.id)) || null;
-        const status = recapStatus(m, c.id, recap, today);
-        const view = recapStatusView(status);
-        if (status.state !== "excused") need += 1;
-        if (recap) sent += 1;
-        return `<tr><td class="emphasis">${escapeHtml(c.name)}</td><td><span class="badge badge-${view.tone}">${escapeHtml(view.text)}</span></td><td><div class="report-clamp">${escapeHtml(recap?.know || "-")}</div></td><td><div class="report-clamp">${escapeHtml(recap?.use || "-")}</div></td></tr>`;
+    const entries = list.map((c) => {
+      const recap = recaps.get(recapDocId(m.id, c.id)) || null;
+      return { ...c, recap, state: recapStatus(m, c.id, recap, today).state };
+    });
+    const sent = entries.filter((e) => e.recap);
+    const need = entries.filter((e) => e.state !== "excused").length;
+    rows.push(`<tr class="report-group-row"><td colspan="3">ประชุมโค้ช ${escapeHtml(dayLabel(m.date))} · ส่งงานแล้ว ${sent.length} จาก ${need} คน</td></tr>`);
+    for (const e of sent) {
+      const late = e.state === "late" ? ' <span class="badge badge-warning">ส่งเลยกำหนด</span>' : "";
+      rows.push(`<tr><td class="emphasis">${escapeHtml(e.name)}${late}</td><td><div class="report-clamp">${escapeHtml(e.recap.know || "-")}</div></td><td><div class="report-clamp">${escapeHtml(e.recap.use || "-")}</div></td></tr>`);
+    }
+    const names = [
+      ["overdue", "ยังไม่ส่ง (เลยกำหนด)", "text-red-600"],
+      ["pending", "ยังไม่ส่ง (ยังไม่ครบกำหนด)", ""],
+      ["upcoming", "ยังไม่ถึงวันประชุม", ""],
+      ["excused", "ลา/ขาด", ""]
+    ]
+      .map(([state, label, cls]) => {
+        const who = entries.filter((e) => !e.recap && e.state === state).map((e) => e.name);
+        return who.length ? `<span class="${cls}">${label}: ${escapeHtml(who.join(", "))}</span>` : "";
       })
-      .join("");
-    blocks.push(`<p class="report-subhead">ประชุมโค้ช ${escapeHtml(dayLabel(m.date))} · ส่งงานแล้ว ${sent} จาก ${need} คน</p>
-      <div class="card table-wrap"><table class="pro-table report-recap-table"><colgroup><col style="width:16%"><col style="width:16%"><col style="width:34%"><col style="width:34%"></colgroup><thead><tr><th>โค้ช</th><th>สถานะ</th><th>ความรู้ที่ได้</th><th>นำไปใช้ในสนาม</th></tr></thead><tbody>${rows}</tbody></table></div>`);
+      .filter(Boolean);
+    if (names.length) rows.push(`<tr class="report-names-row"><td colspan="3"><div>${names.join(" · ")}</div></td></tr>`);
+  }
+  if (rows.length) {
+    blocks.push(`<div class="card table-wrap"><table class="pro-table report-recap-table"><colgroup><col style="width:18%"><col style="width:41%"><col style="width:41%"></colgroup><thead><tr><th>โค้ช</th><th>ความรู้ที่ได้</th><th>นำไปใช้ในสนาม</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`);
   }
 
   const talks = sorted.filter((m) => isTalkMeeting(m) && (ageGroup === "__ALL__" || m.talk?.ageGroup === ageGroup));

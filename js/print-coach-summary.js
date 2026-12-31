@@ -84,14 +84,16 @@ export function teamKpis(rows) {
 export const topAttention = (rows, n = 3) => sortCoachRows(rows, false).filter((r) => r.issues > 0).slice(0, n);
 
 // หัวข้อที่เลือกพิมพ์ได้ (ค่าเริ่มต้น + อ่านค่าที่จำไว้) — ค่าที่เก็บเสียหายหรือไม่ครบใช้ค่าเริ่มต้นแทน
-// ลำดับในใบพิมพ์: บทสรุปและภาพรวม → ผลงานโค้ช → นักกีฬาดีเด่น → ประชุม → Event เดือนถัดไป → กราฟ → หัวข้อฝึกซ้อม → แข่ง → บาดเจ็บ
-export const PRINT_SECTIONS = ["overview", "coaches", "athletes", "meetings", "events", "trends", "topics", "matches", "injuries"];
+// ลำดับในใบพิมพ์: บทสรุปและภาพรวม → ผลงานโค้ช → นักกีฬาดีเด่น → ประชุม → Event เดือนถัดไป → หัวข้อฝึกซ้อม → แข่ง → บาดเจ็บ → ภาคผนวก (กราฟ)
+export const PRINT_SECTIONS = ["overview", "coaches", "athletes", "meetings", "events", "topics", "matches", "injuries", "trends"];
 export const DEFAULT_PRINT_OPTIONS = { overview: true, coaches: true, athletes: true, meetings: true, events: true, trends: true, topics: false, matches: true, injuries: true, byAge: false };
 
-// ขึ้นหน้าใหม่ครั้งเดียว: หลังหน้าบทสรุป (หน้าแรกสำหรับผู้บริหาร) หัวข้อที่เหลือต่อกันไป ไม่ให้มีหน้าเกือบว่าง
+// บังคับขึ้นหน้าใหม่ 2 จุด: หลังหน้าบทสรุป (หน้าแรกสำหรับผู้บริหาร) และก่อนภาคผนวกกราฟ (กราฟอยู่หน้าเดียวกันทั้งชุด)
+// หัวข้อที่เหลือต่อกันไป — การไม่ให้หัวข้อขาดจากเนื้อหาทำด้วย CSS ใน print.html
 export function sectionPageBreaks(options) {
   const after = options.overview ? PRINT_SECTIONS.find((key) => key !== "overview" && options[key]) : null;
-  return Object.fromEntries(PRINT_SECTIONS.map((key) => [key, key === after]));
+  const appendix = options.trends && PRINT_SECTIONS.some((key) => key !== "trends" && options[key]);
+  return Object.fromEntries(PRINT_SECTIONS.map((key) => [key, key === after || (key === "trends" && appendix)]));
 }
 export function readPrintOptions(raw) {
   let saved = {};
@@ -110,9 +112,11 @@ export const CONTENT_ITEMS = {
   athletes: ["นักกีฬาซ้อมดีเด่น", "รุ่นละ 1 คน จากคะแนนเช็คชื่อ"],
   meetings: ["การประชุม", "งานหลังประชุมโค้ช และนัดคุยกับนักกีฬา"],
   events: ["แผนเดือนถัดไป", "Event ที่โค้ชแจ้ง: งดซ้อม นัดแข่ง โค้ชลา"],
-  trends: ["แนวโน้มรายวัน", "การส่งงานของโค้ชตลอดเดือน"],
+  trends: ["ภาคผนวก: แนวโน้มรายวัน", "กราฟการส่งงานของโค้ชตลอดเดือน"],
   topics: ["หัวข้อการฝึกซ้อม", "หัวข้อที่ใช้ แยกผู้เล่นและผู้รักษาประตู"],
   matches: ["ผลการแข่งขัน", "สรุปตามรุ่นอายุ และรายการแข่งขัน"],
   injuries: ["อาการบาดเจ็บ", "สรุปตามรุ่นอายุ และรายชื่อนักกีฬา"]
 };
-export const contentsFor = (options) => PRINT_SECTIONS.filter((key) => options[key]).map((key) => ({ key, title: CONTENT_ITEMS[key][0], desc: CONTENT_ITEMS[key][1] }));
+// no = เลขลำดับหัวข้อ · ภาคผนวกไม่นับเลข ใช้ "ผ" (ผนวก)
+export const contentsFor = (options) =>
+  PRINT_SECTIONS.filter((key) => options[key]).map((key, i) => ({ key, no: key === "trends" ? "ผ" : String(i + 1), title: CONTENT_ITEMS[key][0], desc: CONTENT_ITEMS[key][1] }));

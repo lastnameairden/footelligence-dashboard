@@ -59,7 +59,8 @@ test("top athletes: at least 75% of checked days, then average, then days attend
   assert.equal(tied[0].winners.length, 2);
   const html = topAthletesHtml([u12, u14]);
   assert.match(html, /หนึ่ง \(เอ\)[\s\S]*3\.0[\s\S]*4 \/ 4/);
-  assert.match(html, /ยังไม่มีคะแนนเช็คชื่อ/);
+  assert.match(html, /<\/table><\/div><p[^>]*>ยังไม่มีคะแนนเช็คชื่อ: U14<\/p>/);
+  assert.equal((html.match(/<tr>/g) || []).length, 2, "header and one athlete: groups without a winner take no row");
   assert.match(topAthletesHtml([u14]), /ยังไม่มีคะแนนเช็คชื่อในเดือนนี้/);
 });
 
@@ -73,13 +74,15 @@ test("meetings: recap status and answers per coach in scope, athlete talks by ag
   const all = meetingsHtml({ meetings, recaps, today: "2026-09-30", coachIds: new Set(["c1", "c2"]), ageGroup: "__ALL__" });
   assert.match(all, /ส่งงานแล้ว 1 จาก 2 คน/);
   assert.ok(all.includes("&lt;b&gt;k") && !all.includes("<b>k"));
+  assert.equal((all.match(/report-recap-table/g) || []).length, 1, "one table for the month");
+  assert.match(all, /report-names-row[\s\S]*ยังไม่ส่ง \((เลยกำหนด|ยังไม่ครบกำหนด)\): โค้ชบี/);
   assert.match(all, /น้องเอ[\s\S]*น้องสี่/);
   const u12 = meetingsHtml({ meetings, recaps, today: "2026-09-30", coachIds: new Set(["c1"]), ageGroup: "U12" });
   assert.ok(!u12.includes("โค้ชบี") && !u12.includes("น้องสี่"));
   assert.match(meetingsHtml({ meetings: [], recaps, today: "2026-09-30", coachIds: new Set(), ageGroup: "__ALL__" }), /ไม่มีการประชุมในเดือนนี้/);
   const noAccess = meetingsHtml({ meetings, recaps: null, today: "2026-09-30", coachIds: new Set(["c1"]), ageGroup: "__ALL__" });
   assert.match(noAccess, /ดูงานหลังประชุมของโค้ชไม่ได้[\s\S]*น้องเอ/);
-  assert.ok(!noAccess.includes("โค้ชเอ</td><td><span"), "no false 'not sent' rows");
+  assert.ok(!noAccess.includes("ยังไม่ส่ง"), "no false 'not sent' names");
   assert.match(meetingsHtml({ meetings: null, recaps, today: "2026-09-30", coachIds: new Set(), ageGroup: "__ALL__" }), /โหลดข้อมูลการประชุมไม่ได้/);
 });
 

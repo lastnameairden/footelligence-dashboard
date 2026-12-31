@@ -1334,3 +1334,5 @@ button.library-week-head:hover, button.library-week-head:focus-visible { color: 
 .report-recap-table { table-layout: fixed; width: 100%; }
 .report-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 @media screen and (max-width: 640px) { #print-attention .attention-row { flex-wrap: wrap; } #print-attention .attention-main { flex: 1 1 8rem; } #print-attention .attention-flags { flex: 1 1 100%; order: 3; } }
+table.pro-table tbody tr.report-group-row td { background: var(--surface-2); font-weight: 600; text-align: left; justify-content: flex-start; }
+table.pro-table tbody tr.report-names-row td { color: #475569; text-align: left; justify-content: flex-start; flex-wrap: wrap; }

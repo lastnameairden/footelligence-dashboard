@@ -71,17 +71,20 @@ test("top attention: only coaches with something outstanding, worst first, at mo
   assert.deepEqual(topAttention(clean), [], "nobody to follow up");
 });
 
-test("page breaks: only one, after the summary page; no summary page means no break at all", () => {
-  const breaks = sectionPageBreaks(DEFAULT_PRINT_OPTIONS);
-  assert.deepEqual(Object.keys(breaks).filter((k) => breaks[k]), ["coaches"]);
-  const noCoaches = sectionPageBreaks({ ...DEFAULT_PRINT_OPTIONS, coaches: false });
-  assert.deepEqual(Object.keys(noCoaches).filter((k) => noCoaches[k]), ["athletes"]);
-  assert.ok(Object.values(sectionPageBreaks({ ...DEFAULT_PRINT_OPTIONS, overview: false })).every((v) => !v));
+test("page breaks: after the summary page and before the chart appendix", () => {
+  const on = (o) => Object.keys(sectionPageBreaks(o)).filter((k) => sectionPageBreaks(o)[k]);
+  assert.deepEqual(on(DEFAULT_PRINT_OPTIONS), ["coaches", "trends"]);
+  assert.deepEqual(on({ ...DEFAULT_PRINT_OPTIONS, coaches: false }), ["athletes", "trends"]);
+  assert.deepEqual(on({ ...DEFAULT_PRINT_OPTIONS, overview: false }), ["trends"]);
+  assert.deepEqual(on({ ...DEFAULT_PRINT_OPTIONS, trends: false }), ["coaches"]);
+  const chartsOnly = Object.fromEntries(Object.keys(DEFAULT_PRINT_OPTIONS).map((k) => [k, k === "trends"]));
+  assert.deepEqual(on(chartsOnly), [], "nothing before the appendix, no empty first page");
 });
 
 test("contents list: only the sections chosen, in document order, numbered by position", () => {
   const all = contentsFor(DEFAULT_PRINT_OPTIONS);
-  assert.deepEqual(all.map((c) => c.key), ["overview", "coaches", "athletes", "meetings", "events", "trends", "matches", "injuries"], "topics is off by default");
+  assert.deepEqual(all.map((c) => c.key), ["overview", "coaches", "athletes", "meetings", "events", "matches", "injuries", "trends"], "topics is off by default");
+  assert.deepEqual(all.map((c) => c.no), ["1", "2", "3", "4", "5", "6", "7", "ผ"], "the chart appendix is not numbered");
   assert.ok(all.every((c) => c.title && c.desc));
   assert.deepEqual(contentsFor({ ...DEFAULT_PRINT_OPTIONS, overview: false, athletes: false, meetings: false, trends: false, topics: true }).map((c) => c.key), ["coaches", "events", "topics", "matches", "injuries"]);
   assert.deepEqual(contentsFor(Object.fromEntries(Object.keys(DEFAULT_PRINT_OPTIONS).map((k) => [k, false]))), []);
