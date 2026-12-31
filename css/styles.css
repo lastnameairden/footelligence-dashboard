@@ -1336,3 +1336,11 @@ button.library-week-head:hover, button.library-week-head:focus-visible { color: 
 @media screen and (max-width: 640px) { #print-attention .attention-row { flex-wrap: wrap; } #print-attention .attention-main { flex: 1 1 8rem; } #print-attention .attention-flags { flex: 1 1 100%; order: 3; } }
 table.pro-table tbody tr.report-group-row td { background: var(--surface-2); font-weight: 600; text-align: left; justify-content: flex-start; }
 table.pro-table tbody tr.report-names-row td { color: #475569; text-align: left; justify-content: flex-start; flex-wrap: wrap; }
+.report-heat-row { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) 7.5rem; gap: 0.6rem; align-items: center; margin-bottom: 0.5rem; font-size: 0.8rem; }
+.report-heat-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; }
+.report-heat-strip i { display: block; height: 1.25rem; border-radius: 2px; }
+.report-heat-axis { margin-bottom: 0.4rem; font-size: 0.65rem; color: #64748b; text-align: center; }
+.report-heat-total { text-align: right; font-size: 0.65rem; color: #475569; line-height: 1.35; }
+.report-heat-total strong { display: block; font-size: 0.95rem; color: #0f172a; }
+.report-heat-key { display: inline-block; width: 0.6rem; height: 0.6rem; margin: 0 0.25rem 0 0.5rem; }
+@media screen and (max-width: 640px) { .report-heat-row { grid-template-columns: 1fr auto; } .report-heat-row .report-heat-strip { grid-column: 1 / -1; order: 3; } .report-heat-axis > span { display: none; } }

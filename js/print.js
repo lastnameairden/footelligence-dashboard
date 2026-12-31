@@ -28,7 +28,7 @@ import { staffCan } from "./staff-perms.js";
 import { injuryStatsHtml } from "./injury-stats-view.js";
 import { TEAM_THEMES, applyTeamTheme } from "./team-theme.js";
 import { PRINT_SECTIONS, pctTone, readPrintOptions, contentsFor, sectionPageBreaks, sortCoachRows, topAttention } from "./print-coach-summary.js";
-import { coachMonth, deltaHtml, meetingsHtml, nextMonthEvents, nextMonthHtml, quotaDeductions, quotaDeductionsHtml, reportedCoaches, summaryHtml, summaryLines, topAthletes, topAthletesHtml } from "./print-report-model.js";
+import { coachMonth, deltaHtml, meetingsHtml, nextMonthEvents, nextMonthHtml, quotaDeductions, quotaDeductionsHtml, reportedCoaches, summaryHtml, trendStripsHtml, summaryLines, topAthletes, topAthletesHtml } from "./print-report-model.js";
 import { addMonthsToMonth } from "./coach-meetings.js";
 import { eventMonthStats } from "./team-events.js";
 
@@ -51,12 +51,9 @@ const printEventsTitle = document.getElementById("print-events-title");
 const printAttention = document.getElementById("print-attention");
 const printEventBody = document.getElementById("print-event-body");
 const printCoachBody = document.getElementById("print-coach-body");
-const printTrainingPlanQuotaBar = document.getElementById("print-training-plan-quota-bar");
-const printTrainingPlanTrend = document.getElementById("print-training-plan-trend");
 const printTrainingPlanTopicsPlayer = document.getElementById("print-training-plan-topics-player");
 const printTrainingPlanTopicsGk = document.getElementById("print-training-plan-topics-gk");
-const printCheckinTrend = document.getElementById("print-checkin-trend");
-const printReportTrend = document.getElementById("print-report-trend");
+const printTrends = document.getElementById("print-trends");
 const printMatchCards = document.getElementById("print-match-cards");
 const printMatchSummaryCards = document.getElementById("print-match-summary-cards");
 const printMatchBody = document.getElementById("print-match-body");
@@ -168,87 +165,6 @@ async function loadPrintSummary(team, ageGroup, month) {
   setStatus("โหลดข้อมูลสำเร็จ");
 }
 
-// กราฟแท่งซ้อน (stacked bar) แสดงสัดส่วนโค้ชที่ตรงเวลา/สาย/ไม่ได้ทำในแต่ละวัน — ความสูงรวมของทุกแท่งเท่ากันเสมอ
-// (=จำนวนโค้ชทั้งหมดในขอบเขต) เพราะโค้ชแต่ละคนอยู่ในสถานะใดสถานะหนึ่งเสมอ กราฟนี้จึงแสดง "สัดส่วน" ที่เปลี่ยนไป
-// ในแต่ละวัน ไม่ใช่ปริมาณรวม — ใช้ดูภาพรวมว่าช่วงไหนของเดือนทีมโค้ชทำงานดี/แย่กว่ากัน
-// รับ dailyCounts เป็น array ของ {date, onTime, late, none} ตามลำดับวันที่ต้องการแสดง — ไม่จำเป็นต้องครบทุกวันที่
-// ในเดือน (เช่นกราฟเช็คชื่อจะมีแค่วันที่มีวันฝึกซ้อมจริงเท่านั้น) label วันที่ดึงจากท้าย date string ของแต่ละ
-// entry เองเสมอ ไม่ได้อิงตำแหน่ง index+1 = วันที่ กันป้ายวันที่เพี้ยนเมื่อข้อมูลไม่ครบทุกวัน
-function buildCoachDailyTrendSvg(dailyCounts, totalCoaches, options = {}) {
-  const noneLabel = options.noneLabel || "ยังไม่ส่ง";
-  const verb = options.verb || "ส่ง";
-  if (totalCoaches === 0 || dailyCounts.length === 0) {
-    return '<p class="text-xs text-slate-400 text-center py-6">ไม่มีข้อมูลสำหรับแสดงกราฟ</p>';
-  }
-  const width = 760;
-  const height = 170;
-  const padTop = 8;
-  const padBottom = 24;
-  const padLeft = 26;
-  const padRight = 8;
-  const chartW = width - padLeft - padRight;
-  const chartH = height - padTop - padBottom;
-  const n = dailyCounts.length;
-  const slotW = chartW / n;
-  const barGap = slotW * 0.15;
-  const barWidth = slotW - barGap;
-  const maxY = totalCoaches;
-  const baselineY = padTop + chartH;
-
-  const gridLines = [0.5, 1]
-    .map((frac) => {
-      const y = padTop + chartH - frac * chartH;
-      return `<line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${width - padRight}" y2="${y.toFixed(1)}" stroke="#e2e8f0" stroke-width="1"/>
-              <text x="${padLeft - 4}" y="${(y + 2.5).toFixed(1)}" font-size="7" fill="#94a3b8" text-anchor="end">${Math.round(frac * maxY)}</text>`;
-    })
-    .join("");
-
-  const bars = dailyCounts
-    .map((d, i) => {
-      const x = padLeft + i * slotW + barGap / 2;
-      let yCursor = baselineY;
-      return [
-        { count: d.onTime, color: "#10b981" },
-        { count: d.late, color: "#f59e0b" },
-        { count: d.none, color: "#cbd5e1" }
-      ]
-        .map((seg) => {
-          if (seg.count <= 0) return "";
-          const segH = (seg.count / maxY) * chartH;
-          const y = yCursor - segH;
-          yCursor = y;
-          return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${segH.toFixed(1)}" fill="${seg.color}"><title>${escapeHtml(d.date)}: ${verb}ตรงเวลา ${d.onTime} · ${verb}สาย ${d.late} · ${noneLabel} ${d.none}</title></rect>`;
-        })
-        .join("");
-    })
-    .join("");
-
-  // ป้ายวันที่: เว้นระยะให้เหลือไม่เกิน ~10 ป้าย ไม่ว่า n จะมากหรือน้อย กันป้ายทับกันตอนมีหลายแท่ง
-  const labelEvery = Math.max(1, Math.ceil(n / 10));
-  const dayLabels = dailyCounts
-    .map((d, i) => {
-      if (i % labelEvery !== 0 && i !== n - 1) return "";
-      const x = padLeft + i * slotW + slotW / 2;
-      const dayText = (d.date || "").slice(-2).replace(/^0/, "");
-      return `<text x="${x.toFixed(1)}" y="${height - 6}" font-size="7" fill="#64748b" text-anchor="middle">${dayText}</text>`;
-    })
-    .join("");
-
-  return `
-    <svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:${width}px; display:block; margin:0 auto;">
-      ${gridLines}
-      <line x1="${padLeft}" y1="${baselineY.toFixed(1)}" x2="${width - padRight}" y2="${baselineY.toFixed(1)}" stroke="#cbd5e1" stroke-width="1"/>
-      ${bars}
-      ${dayLabels}
-    </svg>
-    <div class="text-[10px] text-slate-500 flex flex-wrap justify-center gap-x-3 gap-y-1 mt-1">
-      <span class="inline-flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-full" style="background:#10b981"></span>${verb}ตรงเวลา</span>
-      <span class="inline-flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-full" style="background:#f59e0b"></span>${verb}สาย</span>
-      <span class="inline-flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-full" style="background:#cbd5e1"></span>${noneLabel}</span>
-    </div>
-  `;
-}
-
 // นับจำนวนครั้งที่แต่ละหัวข้อหลัก (mainPart) ถูกใช้ในแผนการฝึกซ้อม เรียงจากใช้บ่อยไปหาน้อย — ข้าม "-"/ว่างเปล่า
 // (บางแผนของผู้รักษาประตูไม่ได้ระบุหัวข้อหลัก) เพราะไม่ใช่หัวข้อจริง นับรวมแล้วจะดูเหมือนหัวข้อยอดฮิตผิดๆ
 function countPlanTopics(planList) {
@@ -293,49 +209,6 @@ function buildTopicBarChartSvg(topics, color) {
     .join("");
 
   return `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:${width}px; display:block;">${rows}</svg>`;
-}
-
-// แถบสัดส่วนรวมทีมเดียวแบบ 100%-stacked แนวนอน แทนกราฟวงกลมเดิม — วงกลมกะสัดส่วนด้วยตาเปล่ายากเมื่อสัดส่วนเบ้มาก
-// (เช่น 90% เป็นสถานะเดียว) แถบเทียบความยาวตรงๆ แม่นยำกว่า และย่อพื้นที่หน้าพิมพ์ลงได้มากกว่าวงกลม
-function buildQuotaProportionBarHtml(totalOnTime, totalLate, totalMissing) {
-  const total = totalOnTime + totalLate + totalMissing;
-  if (total === 0) {
-    return '<p class="text-xs text-slate-400 text-center py-4">ไม่มีข้อมูล</p>';
-  }
-  const width = 600;
-  const height = 26;
-  const segs = [
-    { value: totalOnTime, color: "#10b981", label: "ตรงเวลา" },
-    { value: totalLate, color: "#f59e0b", label: "สาย" },
-    { value: totalMissing, color: "#cbd5e1", label: "ไม่ส่ง" }
-  ];
-  let x = 0;
-  const rects = segs
-    .map((s) => {
-      if (s.value <= 0) return "";
-      const w = (s.value / total) * width;
-      const rect = `<rect x="${x.toFixed(1)}" y="0" width="${w.toFixed(1)}" height="${height}" fill="${s.color}"><title>${s.label}: ${s.value} (${Math.round((s.value / total) * 100)}%)</title></rect>`;
-      x += w;
-      return rect;
-    })
-    .join("");
-  const legend = segs
-    .map((s) => {
-      const pct = Math.round((s.value / total) * 100);
-      return `<span class="inline-flex items-center gap-1.5"><span class="inline-block w-2.5 h-2.5 rounded-full" style="background:${s.color}"></span>${s.label} ${pct}% (${s.value})</span>`;
-    })
-    .join("");
-
-  // สำคัญ: ห้ามใส่ height="${height}" เป็น attribute ตายตัวคู่กับ width="100%" — สัดส่วนกล่อง SVG ที่ได้ (เต็ม
-  // ความกว้าง container x สูงคงที่) จะไม่ตรงกับสัดส่วนของ viewBox แล้ว browser จะ letterbox (ย่อเนื้อหาให้พอดี
-  // แล้ววางกึ่งกลาง) เหลือพื้นที่ว่าง 2 ข้างเป็นสีพื้นหลังของ div ครอบ ดูเหมือนแท่งสีเทาโผล่มาก่อน/หลังแท่งจริง
-  // ทั้งที่โค้ดคำนวณตำแหน่งถูกต้อง (เจอบั๊กนี้จริงตอนทดสอบ) ใช้ style="max-width" แทนเพื่อให้สัดส่วนคงที่เสมอ
-  return `
-    <div style="border-radius:6px; overflow:hidden; background:#e2e8f0;">
-      <svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:${width}px; display:block;">${rects}</svg>
-    </div>
-    <div class="text-xs text-slate-500 flex flex-wrap justify-center gap-x-4 gap-y-1.5 mt-3">${legend}</div>
-  `;
 }
 
 // แถบสัดส่วนขนาดเล็กในแต่ละแถวของตาราง (ตรงเวลา/สาย/ไม่ส่ง เทียบกับเกณฑ์ที่ต้องส่งของโค้ชคนนั้น) แทนกราฟแท่งแยก
@@ -582,11 +455,7 @@ async function loadPrintExtras(team, ageGroup, month) {
   currentCoachRows = current.rows;
   renderCoachSummary();
 
-  const sum = (key) => current.rows.reduce((total, r) => total + r.plan[key], 0);
-  printTrainingPlanQuotaBar.innerHTML = buildQuotaProportionBarHtml(sum("onTime"), sum("late"), sum("missing"));
-  printTrainingPlanTrend.innerHTML = buildCoachDailyTrendSvg(current.daily.plan, coaches.length);
-  printCheckinTrend.innerHTML = buildCoachDailyTrendSvg(current.daily.checkin, coaches.length, { noneLabel: "ยังไม่เช็คชื่อ", verb: "เช็คชื่อ" });
-  printReportTrend.innerHTML = buildCoachDailyTrendSvg(current.daily.report, coaches.length, { noneLabel: "ยังไม่ส่งรายงาน" });
+  printTrends.innerHTML = trendStripsHtml(current.daily);
 
   const leaves = eventMonthStats(inScope(data.eventDocs.flatMap((d) => d.events || []), "ageGroups")).leaves;
   const deductions = quotaDeductions({ team, month, coaches, data, today });

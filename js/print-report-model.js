@@ -219,6 +219,43 @@ export function topAthletesHtml(groups) {
   return table + (notes ? `<p class="text-xs text-slate-500 mt-2">${escapeHtml(notes)}</p>` : "");
 }
 
+// ---------- การส่งงานรายวัน (แถบสี) ----------
+// ช่องละหนึ่งวันซ้อม ยิ่งเข้ม = สัดส่วนโค้ชที่ทำตรงเวลามาก · ตัวเลขท้ายแถว = % จากจำนวนที่ต้องส่งทั้งเดือน
+const HEAT = ["#E1F5EE", "#9FE1CB", "#5DCAA5", "#1D9E75", "#085041"];
+const heatColor = (onTime, total) => (total ? HEAT[onTime === total ? 4 : Math.floor((onTime / total) * 4)] : "#f1f5f9");
+const weekdayFromMonday = (date) => (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
+
+export function trendStripsHtml(daily) {
+  const dates = daily.plan.map((d) => d.date);
+  if (!dates.length) return '<p class="text-sm text-slate-500">ยังไม่มีวันซ้อมให้แสดง</p>';
+  const rows = [
+    ["plan", "แผน", "ไม่ส่ง"],
+    ["checkin", "เช็คชื่อ", "ไม่เช็ค"],
+    ["report", "รายงาน", "ไม่ส่ง"]
+  ]
+    .map(([key, label, noneLabel]) => {
+      const sum = (f) => daily[key].reduce((a, d) => a + d[f], 0);
+      const [onTime, late, none] = [sum("onTime"), sum("late"), sum("none")];
+      const total = onTime + late + none;
+      const pct = (n) => (total ? Math.round((n / total) * 100) : 0);
+      const cells = daily[key]
+        .map((d) => {
+          const all = d.onTime + d.late + d.none;
+          return `<i style="background:${heatColor(d.onTime, all)}" title="${escapeHtml(dayLabel(d.date))} · ตรงเวลา ${d.onTime} จาก ${all}"></i>`;
+        })
+        .join("");
+      return `<div class="report-heat-row"><span>${label}</span><div class="report-heat-strip">${cells}</div><span class="report-heat-total"><strong>${pct(onTime)}%</strong>สาย ${pct(late)} · ${noneLabel} ${pct(none)}</span></div>`;
+    })
+    .join("");
+  // ป้ายวันที่เฉพาะวันซ้อมแรกของแต่ละสัปดาห์
+  const axis = dates
+    .map((date, i) => `<span>${i === 0 || weekdayFromMonday(date) <= weekdayFromMonday(dates[i - 1]) ? Number(date.slice(8, 10)) : ""}</span>`)
+    .join("");
+  const key = (color) => `<span class="report-heat-key" style="background:${color}"></span>`;
+  return `<div class="card card-pad">${rows}<div class="report-heat-row report-heat-axis"><span></span><div class="report-heat-strip">${axis}</div><span></span></div>
+    <p class="text-xs text-slate-500">ช่องยิ่งเข้ม = โค้ชทำตรงเวลามาก ${key(HEAT[0])}น้อย ${key(HEAT[4])}ครบทุกคน · % ท้ายแถวคิดจากจำนวนที่ต้องส่งทั้งหมด (การ์ดหน้าแรกคิดจากงานที่ส่งแล้ว)</p></div>`;
+}
+
 // ---------- ประชุมโค้ชและงานหลังประชุม / นัดคุยกับนักกีฬา ----------
 const dayLabel = (date) => new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
 

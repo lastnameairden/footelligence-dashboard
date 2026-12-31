@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { coachMonth, deltaHtml, meetingsHtml, nextMonthEvents, nextMonthHtml, quotaDeductions, quotaDeductionsHtml, reportedCoaches, summaryLines, topAthletes, topAthletesHtml } from "../js/print-report-model.js";
+import { coachMonth, deltaHtml, meetingsHtml, nextMonthEvents, nextMonthHtml, quotaDeductions, quotaDeductionsHtml, reportedCoaches, summaryLines, trendStripsHtml, topAthletes, topAthletesHtml } from "../js/print-report-model.js";
 
 const ts = (iso) => ({ toDate: () => new Date(iso) });
 const team = "THAWEE SC";
@@ -29,6 +29,18 @@ test("coach month: quota per coach from real training days, completeness over th
 
 test("coaches without an age group are left out of coach performance", () => {
   assert.deepEqual(reportedCoaches([coach, { id: "c3", ageGroups: [] }, { id: "c4" }]).map((c) => c.id), [coach.id]);
+});
+
+test("daily strips: shade by share on time, month totals out of everything due, week starts labelled", () => {
+  const day = (date, onTime, late, none) => ({ date, onTime, late, none });
+  const list = [day("2026-12-03", 4, 0, 0), day("2026-12-04", 0, 2, 2), day("2026-12-07", 2, 0, 2)];
+  const html = trendStripsHtml({ plan: list, checkin: list, report: list });
+  assert.equal((html.match(/<i /g) || []).length, 9);
+  assert.match(html, /#085041[^>]*ตรงเวลา 4 จาก 4[\s\S]*#E1F5EE[^>]*ตรงเวลา 0 จาก 4[\s\S]*#5DCAA5/);
+  assert.match(html, /<strong>50%<\/strong>สาย 17 · ไม่ส่ง 33/);
+  assert.match(html, /ไม่เช็ค 33/);
+  assert.match(html, /<span>3<\/span><span><\/span><span>7<\/span>/, "Thursday first, then the next Monday");
+  assert.match(trendStripsHtml({ plan: [], checkin: [], report: [] }), /ยังไม่มีวันซ้อม/);
 });
 
 test("quota deductions: per age set, grouped into spans with the reason", () => {

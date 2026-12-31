@@ -71,20 +71,17 @@ test("top attention: only coaches with something outstanding, worst first, at mo
   assert.deepEqual(topAttention(clean), [], "nobody to follow up");
 });
 
-test("page breaks: after the summary page and before the chart appendix", () => {
+test("page breaks: only one, after the summary page; no summary page means no break at all", () => {
   const on = (o) => Object.keys(sectionPageBreaks(o)).filter((k) => sectionPageBreaks(o)[k]);
-  assert.deepEqual(on(DEFAULT_PRINT_OPTIONS), ["coaches", "trends"]);
-  assert.deepEqual(on({ ...DEFAULT_PRINT_OPTIONS, coaches: false }), ["athletes", "trends"]);
-  assert.deepEqual(on({ ...DEFAULT_PRINT_OPTIONS, overview: false }), ["trends"]);
-  assert.deepEqual(on({ ...DEFAULT_PRINT_OPTIONS, trends: false }), ["coaches"]);
-  const chartsOnly = Object.fromEntries(Object.keys(DEFAULT_PRINT_OPTIONS).map((k) => [k, k === "trends"]));
-  assert.deepEqual(on(chartsOnly), [], "nothing before the appendix, no empty first page");
+  assert.deepEqual(on(DEFAULT_PRINT_OPTIONS), ["coaches"]);
+  assert.deepEqual(on({ ...DEFAULT_PRINT_OPTIONS, coaches: false }), ["athletes"]);
+  assert.deepEqual(on({ ...DEFAULT_PRINT_OPTIONS, overview: false }), []);
 });
 
 test("contents list: only the sections chosen, in document order, numbered by position", () => {
   const all = contentsFor(DEFAULT_PRINT_OPTIONS);
   assert.deepEqual(all.map((c) => c.key), ["overview", "coaches", "athletes", "meetings", "events", "matches", "injuries", "trends"], "topics is off by default");
-  assert.deepEqual(all.map((c) => c.no), ["1", "2", "3", "4", "5", "6", "7", "ผ"], "the chart appendix is not numbered");
+  assert.deepEqual(all.map((c) => c.no), ["1", "2", "3", "4", "5", "6", "7", "8"]);
   assert.ok(all.every((c) => c.title && c.desc));
   assert.deepEqual(contentsFor({ ...DEFAULT_PRINT_OPTIONS, overview: false, athletes: false, meetings: false, trends: false, topics: true }).map((c) => c.key), ["coaches", "events", "topics", "matches", "injuries"]);
   assert.deepEqual(contentsFor(Object.fromEntries(Object.keys(DEFAULT_PRINT_OPTIONS).map((k) => [k, false]))), []);
