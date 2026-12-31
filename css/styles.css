@@ -1187,6 +1187,12 @@ body.central-space [data-admin-back], body.central-space [data-library-back] { d
   body.central-space #admin-masc-round-create-card > .grid { grid-column: span 2; }
 }
 @media (max-width: 767px) { body.central-space #admin-masc-round-create-card { max-width: none; } }
+@media (min-width: 768px) {
+  body.central-space #admin-print-form { max-width: 42rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+  body.central-space #admin-print-form > * { margin-top: 0; }
+  body.central-space #admin-print-status { grid-column: 1 / -1; }
+}
+body.central-space #admin-print-status:empty { display: none; }
 @media (max-width: 479px) {
   body.central-space .app-header h1 { display: none; }
 }
@@ -1344,3 +1350,4 @@ table.pro-table tbody tr.report-names-row td { color: #475569; text-align: left;
 .report-heat-total strong { display: block; font-size: 0.95rem; color: #0f172a; }
 .report-heat-key { display: inline-block; width: 0.6rem; height: 0.6rem; margin: 0 0.25rem 0 0.5rem; }
 @media screen and (max-width: 640px) { .report-heat-row { grid-template-columns: 1fr auto; } .report-heat-row .report-heat-strip { grid-column: 1 / -1; order: 3; } .report-heat-axis > span { display: none; } }
+#admin-print-schools { max-width: 42rem; }

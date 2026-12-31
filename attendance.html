@@ -976,14 +976,10 @@
         <div class="icon-badge icon-badge-lg"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-0.15em;flex-shrink:0" aria-hidden="true" ><rect x="6" y="9" width="12" height="7" rx="1"/><path d="M6 9V4h12v5"/><path d="M8 16v4h8v-4"/></svg></div>
         <div>
           <h2>พิมพ์สรุปผลงานโค้ช</h2>
-          <p>เลือกทีมและรุ่นอายุที่ต้องการ แล้วสร้างสรุปสำหรับพิมพ์หรือบันทึกเป็น PDF</p>
+          <p>รายงานประจำเดือนสำหรับพิมพ์หรือบันทึกเป็น PDF</p>
         </div>
       </div>
-      <div class="card card-pad space-y-3 max-w-sm">
-        <div data-team-hide>
-          <label class="field-label">เลือกทีม</label>
-          <select id="admin-print-team-select" class="field-input w-full"></select>
-        </div>
+      <div id="admin-print-form" class="card card-pad space-y-3 max-w-sm">
         <div data-age-dup>
           <label class="field-label">เลือกรุ่นอายุ</label>
           <select id="admin-print-age-group-select" class="field-input w-full">
@@ -1010,6 +1006,8 @@
         <button id="admin-generate-print-btn" class="btn btn-primary btn-block">สร้างสรุปสำหรับพิมพ์ →</button>
         <p id="admin-print-status" class="text-sm text-red-600 w-full"></p>
       </div>
+      <!-- มุมมองรวม (ไม่ได้อยู่ในหน้าทีม): เปิดรายงานได้ทีละโรงเรียนจากหน้าเดียว -->
+      <div id="admin-print-schools" class="hidden space-y-3"></div>
     </section>
 
     <!-- สมุดพกนักกีฬา (รายงานผลรายบุคคลรอบ 3 เดือนสำหรับผู้ปกครอง) -->

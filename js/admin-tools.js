@@ -53,9 +53,26 @@ export const ALL_SCHOOL_TOOLS = [
   { feature: "athlete-windows", tab: "เปิดสมุดพก", label: "เปิดสมุดพกให้โค้ช", hint: "เลือก \"ทุกทีม\" ได้", icon: "book" },
   { feature: "training-library", tab: "Training Library", label: "Training Library", hint: "อัปโหลดแผนกลาง ตั้งวันเริ่มรอบ", icon: "clipboard-list" },
   { feature: "staff-announcements", tab: "ประกาศ", label: "ประกาศถึงทีมหลังบ้าน", hint: "ถึงทีมหลังบ้านทุกคน", icon: "bell" },
-  { feature: "approvals", tab: "คำขอลงทะเบียน", label: "คำขอลงทะเบียนรออนุมัติ", hint: "ทุกโรงเรียนในหน้าเดียว", icon: "file-text" }
+  { feature: "approvals", tab: "คำขอลงทะเบียน", label: "คำขอลงทะเบียนรออนุมัติ", hint: "ทุกโรงเรียนในหน้าเดียว", icon: "file-text" },
+  { feature: "print", tab: "พิมพ์รายงาน", label: "พิมพ์สรุปผลงานโค้ช", hint: "ครบ 3 โรงเรียนในหน้าเดียว", icon: "printer" }
 ];
 export const allSchoolToolLink = (feature) => `./attendance.html#admin=${feature}`;
+
+// ลิงก์ไปหน้ารายงานประจำเดือน — ใส่พารามิเตอร์ใน hash (#) เพราะเซิร์ฟเวอร์ทดสอบในเครื่อง (clean-url) ตัด query string ทิ้งตอน redirect
+// และใช้ชื่อไฟล์เต็ม print.html เพราะโฮสต์จริงไม่เติมนามสกุลให้
+export const reportLink = (team, ageGroup, month) =>
+  `./print.html#team=${encodeURIComponent(team)}&ageGroup=${encodeURIComponent(ageGroup)}&month=${encodeURIComponent(month)}`;
+
+// หน้า "พิมพ์สรุปผลงานโค้ช" ในมุมมองรวม: โรงเรียนละแถว เปิดรายงานในแท็บใหม่ (หน้ารวมค้างไว้ให้เปิดโรงเรียนถัดไป)
+// counts = { ทีม: จำนวนโค้ช } — ยังไม่โหลด/อ่านไม่ได้ก็ไม่แสดงบรรทัดจำนวน
+export function schoolReportRowsHtml({ teams, month, ageGroup, counts = null, logo = () => "" }) {
+  return teams
+    .map((team) => {
+      const count = counts?.[team];
+      return `<div class="card card-pad flex items-center gap-3">${logo(team)}<div class="flex-1 min-w-0"><div class="font-semibold">${team}</div>${count === undefined ? "" : `<div class="text-xs text-slate-500">โค้ช ${Number(count)} คน</div>`}</div><a class="btn btn-secondary" data-school-report="${team}" href="${reportLink(team, ageGroup, month)}" target="_blank" rel="noopener">เปิดรายงาน ↗</a></div>`;
+    })
+    .join("");
+}
 
 // แถบเมนูของหน้าตั้งค่ารวม (attendance.html ตอนแอดมินไม่ได้อยู่ในหน้าทีม) — โครงเดียวกับแถบเมนูของหน้าทีม
 export function centralTabsHtml({ tools, active, pending = 0 }) {

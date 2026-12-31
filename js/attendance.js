@@ -100,7 +100,7 @@ import { COACH_MENU, childMatchesScreen, menuItem, menuKeyForScreen } from "./co
 import { staffMenuFor } from "./staff-menu.js";
 import { ADMIN_TEAM_MENU } from "./admin-menu.js";
 import { EXEC_TEAM_MENU } from "./exec-menu.js";
-import { ALL_SCHOOL_TOOLS, centralTabsHtml, toolGroupsFor } from "./admin-tools.js";
+import { ALL_SCHOOL_TOOLS, centralTabsHtml, reportLink, schoolReportRowsHtml, toolGroupsFor } from "./admin-tools.js";
 import { initStaffHome } from "./staff-home-ui.js";
 import { initAdminHome, showAdminHome } from "./admin-home-ui.js";
 import { execNotesHtml } from "./exec-home.js";
@@ -363,7 +363,7 @@ const adminSelectTeamBtn = document.getElementById("admin-select-team-btn");
 const adminSelectTeamExecutiveBtn = document.getElementById("admin-select-team-executive-btn");
 const adminDashboardTeamSelect = document.getElementById("admin-dashboard-team-select");
 const adminViewDashboardBtn = document.getElementById("admin-view-dashboard-btn");
-const adminPrintTeamSelect = document.getElementById("admin-print-team-select");
+const adminPrintSchools = document.getElementById("admin-print-schools");
 const adminPrintAgeGroupSelect = document.getElementById("admin-print-age-group-select");
 const adminPrintMonthSelect = document.getElementById("admin-print-month-select");
 const adminGeneratePrintBtn = document.getElementById("admin-generate-print-btn");
@@ -1888,39 +1888,65 @@ function openAdminDashboardSection() {
 function openAdminPrintSection() {
   hideAllScreens();
   adminPrintSection.classList.remove("hidden");
-  populateTeamSelect(adminPrintTeamSelect, null);
-  adminPrintAgeGroupSelect.value = "__ALL__";
   // หน้าทีม: ทีมและรุ่นอายุมาจากหน้าทีม/ตัวกรองด้านบน (ซ่อนช่องเลือกของหน้านี้) — เหลือเลือกเดือนอย่างเดียว
-  if (teamSpace()) {
-    adminPrintTeamSelect.value = myTeam;
-    adminPrintAgeGroupSelect.value = staffAgeFilter || "__ALL__";
-  }
+  // มุมมองรวม: เลือกรุ่นอายุและเดือน แล้วเปิดรายงานจากแถวของแต่ละโรงเรียน
+  adminPrintAgeGroupSelect.value = (teamSpace() && staffAgeFilter) || "__ALL__";
+  adminGeneratePrintBtn.classList.toggle("hidden", !teamSpace());
+  adminPrintSchools.classList.toggle("hidden", teamSpace());
   if (!adminPrintMonthSelect.value) {
     adminPrintMonthSelect.value = thisMonthBangkok(); // "YYYY-MM" — ค่าเริ่มต้นเป็นเดือนนี้
   }
   adminPrintStatus.textContent = "";
+  if (!teamSpace()) {
+    renderPrintSchools();
+    loadPrintCoachCounts();
+  }
 }
 
-adminGeneratePrintBtn.addEventListener("click", () => {
-  const team = adminPrintTeamSelect.value;
-  if (!team) {
-    adminPrintStatus.textContent = "กรุณาเลือกทีมก่อน";
-    return;
+let printCoachCounts = null; // { ทีม: จำนวนโค้ชที่อนุมัติแล้ว } สำหรับแถวโรงเรียนในมุมมองรวม
+
+function renderPrintSchools() {
+  adminPrintSchools.innerHTML = schoolReportRowsHtml({
+    teams: TEAMS,
+    month: adminPrintMonthSelect.value,
+    ageGroup: adminPrintAgeGroupSelect.value,
+    counts: printCoachCounts,
+    logo: (team) => teamLogoImg(team, "w-10 h-10 object-contain rounded")
+  });
+}
+
+async function loadPrintCoachCounts() {
+  try {
+    const snap = await getDocs(query(collection(db, "coaches"), where("status", "==", "approved")));
+    const coaches = snap.docs.map((d) => d.data()).filter((c) => c.role === "coach");
+    printCoachCounts = Object.fromEntries(TEAMS.map((team) => [team, coaches.filter((c) => c.team === team).length]));
+    renderPrintSchools();
+  } catch (err) {
+    console.error(err); // จำนวนโค้ชเป็นข้อมูลประกอบ — อ่านไม่ได้ก็ยังเปิดรายงานได้
   }
+}
+
+for (const el of [adminPrintMonthSelect, adminPrintAgeGroupSelect]) {
+  el.addEventListener("change", () => {
+    adminPrintStatus.textContent = "";
+    if (!teamSpace()) renderPrintSchools();
+  });
+}
+
+adminPrintSchools.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-school-report]") || adminPrintMonthSelect.value) return;
+  e.preventDefault();
+  adminPrintStatus.textContent = "กรุณาเลือกเดือนก่อน";
+});
+
+adminGeneratePrintBtn.addEventListener("click", () => {
   const month = adminPrintMonthSelect.value;
   if (!month) {
     adminPrintStatus.textContent = "กรุณาเลือกเดือนก่อน";
     return;
   }
-  const ageGroup = adminPrintAgeGroupSelect.value;
   adminPrintStatus.textContent = "";
-  // ใช้ path เต็ม "/print.html" (มีนามสกุลไฟล์) เพราะ Vercel (โฮสต์จริง) ไม่รองรับ path แบบไม่มีนามสกุล
-  // อัตโนมัติเหมือนเซิร์ฟเวอร์ทดสอบในเครื่อง (จะขึ้น 404) — ไฟล์ .html ยิงตรงได้ทุกที่ ส่วนพารามิเตอร์ใช้ URL
-  // hash (#) แทน query string (?) เพราะเซิร์ฟเวอร์ทดสอบในเครื่อง (serve, clean-url) จะ redirect
-  // "print.html" ไปเป็น "print" และตัด query string ทิ้งระหว่างทาง แต่ไม่ตัด hash — ใช้ได้ทั้งในเครื่องและบน Vercel
-  window.location.href =
-    `${window.location.origin}/print.html#team=${encodeURIComponent(team)}` +
-    `&ageGroup=${encodeURIComponent(ageGroup)}&month=${encodeURIComponent(month)}`;
+  window.location.href = reportLink(myTeam, adminPrintAgeGroupSelect.value, month);
 });
 
 // เดือนก่อนหน้า n เดือน ในรูปแบบ "YYYY-MM" — ใช้ตั้งค่าเริ่มต้นของช่วงเวลาสมุดพก (3 เดือนล่าสุดนับถึงเดือนนี้)
