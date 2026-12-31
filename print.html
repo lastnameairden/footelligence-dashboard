@@ -23,22 +23,22 @@
   <link rel="modulepreload" href="./js/injury-form.js" />
   <link rel="modulepreload" href="./js/team-theme.js" />
   <link rel="modulepreload" href="./js/print-coach-summary.js" />
-  <link rel="modulepreload" href="./js/team-events.js" />
+  <link rel="modulepreload" href="./js/print-report-model.js" />
   <link rel="modulepreload" href="./js/coach-meetings.js" />
+  <link rel="modulepreload" href="./js/team-events.js" />
   <link rel="modulepreload" href="./js/player-profile-fields.js" />
-  <!-- modulepreload:end -->
+  <!-- modulepreload:end -->
   <style>
     @media print {
       /* เบราว์เซอร์ตัดสีพื้นหลัง/สีตัวอักษรทิ้งเป็นค่าเริ่มต้นตอนพิมพ์ (ประหยัดหมึก) — ต้องบังคับให้คงสีไว้
          ไม่งั้น badge สถานะ/ความรุนแรงต่างๆ จะพิมพ์ออกมาเป็นขาวล้วนหมด อ่านไม่ออกว่าหมายถึงอะไร */
       * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; }
       .no-print { display: none !important; }
-      body { background: #fff; }
+      body { background: #fff !important; }
       .card { box-shadow: none; border-color: #cbd5e1; page-break-inside: avoid; break-inside: avoid; }
 
-      /* แต่ละหัวข้อ (แผนการฝึกซ้อม / ผลการแข่งขัน / อาการบาดเจ็บ) ขึ้นหน้าใหม่เสมอ ไม่ต่อกันจนอ่านสับสนว่า
-         ตารางไหนเป็นของหัวข้อไหน — การ์ดภาพรวม+ตารางเช็คชื่อหลักที่อยู่ก่อนหน้านี้ (ไม่มีคลาสนี้) ไม่มีตัวบังคับ
-         ขึ้นหน้าใหม่มาก่อน จึงยังอยู่หน้าแรกตามเดิม */
+      /* ขึ้นหน้าใหม่เฉพาะหัวข้อแรกหลังหน้าบทสรุป (ดู sectionPageBreaks) หัวข้อที่เหลือต่อกัน หัวข้อไม่ค้างท้ายหน้าโดยไม่มีเนื้อหา */
+      h2.section-title, h3, .report-subhead { break-after: avoid; page-break-after: avoid; }
       .print-page-section { page-break-before: always; break-before: page; }
       tr { page-break-inside: avoid; break-inside: avoid; }
 
@@ -55,6 +55,7 @@
       table.coach-summary-table { table-layout: fixed; width: 100%; }
       table.coach-summary-table th, table.coach-summary-table td { overflow-wrap: anywhere; word-break: break-word; }
       table.pro-table tbody td { padding: 0.25rem 0.45rem; font-size: 10px; line-height: 1.35; }
+      table.pro-table tbody td .text-xs { font-size: 9px; }
       .badge { font-size: 9px; padding: 0.1rem 0.45rem; }
       .report-letterhead { padding: 0 0 0.1rem; }
       .report-letterhead-logo { height: 2.6rem; }
@@ -70,6 +71,7 @@
       .report-banner-stamp { max-width: 7.5rem; font-size: 0.62rem; }
       #print-content .stat-card { padding: 0.55rem 0.7rem; }
       #print-content .stat-value { font-size: 1.35rem; }
+      #print-content.space-y-6 > * { margin-top: 0.8rem; }
       /* ตารางทุกตารางไม่กว้างเกินพื้นที่พิมพ์: คอลัมน์ปรับตามข้อความ และไม่ให้ตัวคอนเทนเนอร์เลื่อนข้าง (ตอนพิมพ์ไม่มีแถบเลื่อน) */
       .table-wrap { overflow: visible !important; }
       table.pro-table { width: 100%; }
@@ -131,16 +133,18 @@
       <div class="card card-pad no-print">
         <p class="field-label mb-2">เลือกส่วนที่จะพิมพ์</p>
         <div class="print-options">
-          <label class="print-option"><input type="checkbox" id="print-opt-overview" /> ภาพรวมหน้าแรก (ตัวเลขหลัก โค้ชที่ต้องติดตาม)</label>
+          <label class="print-option"><input type="checkbox" id="print-opt-overview" /> บทสรุปและภาพรวม (หน้าแรก)</label>
           <label class="print-option"><input type="checkbox" id="print-opt-coaches" /> ตารางผลงานโค้ช (แผน / เช็คชื่อ / รายงาน)</label>
-          <label class="print-option"><input type="checkbox" id="print-opt-events" /> Event ของเดือนนี้ (งดซ้อม / แข่ง / โค้ชลา)</label>
+          <label class="print-option"><input type="checkbox" id="print-opt-athletes" /> นักกีฬาซ้อมดีเด่น (รุ่นละ 1 คน)</label>
+          <label class="print-option"><input type="checkbox" id="print-opt-meetings" /> การประชุมและงานหลังประชุม</label>
+          <label class="print-option"><input type="checkbox" id="print-opt-events" /> แผนเดือนถัดไป (Event งดซ้อม / แข่ง / โค้ชลา)</label>
           <label class="print-option"><input type="checkbox" id="print-opt-trends" /> กราฟแนวโน้มรายวัน</label>
           <label class="print-option"><input type="checkbox" id="print-opt-topics" /> หัวข้อการฝึกซ้อมที่ใช้</label>
           <label class="print-option"><input type="checkbox" id="print-opt-matches" /> ผลการแข่งขัน</label>
           <label class="print-option"><input type="checkbox" id="print-opt-injuries" /> อาการบาดเจ็บ</label>
           <label class="print-option"><input type="checkbox" id="print-opt-by-age" /> เรียงโค้ชตามรุ่นอายุ (ไม่ติ๊ก = โค้ชที่ต้องติดตามขึ้นก่อน)</label>
         </div>
-        <p class="text-xs text-slate-500 mt-2">กระดาษ A4 แนวตั้ง · แต่ละหัวข้อขึ้นหน้าใหม่ · หัวตารางซ้ำทุกหน้าเมื่อข้ามหน้า</p>
+        <p class="text-xs text-slate-500 mt-2">กระดาษ A4 แนวตั้ง · หน้าแรกเป็นบทสรุป หัวข้อถัดไปต่อกัน · หัวตารางซ้ำทุกหน้าเมื่อข้ามหน้า</p>
       </div>
       <!-- หัวกระดาษ: โลโก้ Footelligence → "รายงานผลประจำเดือน…" → แถบสีทีมพร้อมโลโก้ทีม ชื่อทีม รุ่นอายุ และเวลาที่สร้าง → สารบัญ "ในรายงานนี้" -->
       <div class="report-letterhead">
@@ -161,17 +165,17 @@
         <ol id="print-contents-list" class="report-contents-list"></ol>
       </div>
 
-      <!-- ผลงานโค้ช: การ์ดตัวเลขหลักของทีม + ตารางเดียวแทน 4 ตารางเดิม (แผน / เช็คชื่อ / รายงาน / ความครบถ้วน) — หน้าแรกของใบพิมพ์ -->
-      <!-- ภาพรวมหน้าแรกสำหรับผู้บริหาร: ตัวเลขหลักของทีม + ตัวเลข Event/แข่ง/บาดเจ็บ + โค้ชที่ต้องติดตาม 3 อันดับแรก — รายละเอียดอยู่หน้าถัดไป -->
-      <div id="print-sec-overview" class="print-keep-together">
+      <!-- หน้าแรกสำหรับผู้บริหาร: บทสรุป 3 ข้อ + ตัวเลขหลักเทียบเดือนก่อน + โค้ชที่ต้องติดตาม 3 อันดับแรก — รายละเอียดอยู่หน้าถัดไป -->
+      <div id="print-sec-overview">
+        <h2 class="section-title mb-2"><span class="report-no" data-report-no="overview"></span> บทสรุป</h2>
+        <div id="print-summary" class="mb-3"></div>
         <div id="print-kpi-cards" class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-3"></div>
-        <div id="print-overview-extra" class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-3"></div>
-        <h2 class="section-title mb-2">โค้ชที่ต้องติดตาม (3 อันดับแรก)</h2>
+        <h3 class="text-sm font-semibold mb-2">โค้ชที่ต้องติดตาม (3 อันดับแรก)</h3>
         <div id="print-attention" class="space-y-2 mb-2"></div>
       </div>
 
       <div id="print-sec-coaches">
-        <h2 class="section-title mb-2"><span class="icon-badge"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-0.15em;flex-shrink:0" aria-hidden="true" ><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c0-4.1 3.4-7 7.5-7s7.5 2.9 7.5 7"/></svg></span> สรุปผลงานโค้ช</h2>
+        <h2 class="section-title mb-2"><span class="report-no" data-report-no="coaches"></span> สรุปผลงานโค้ช</h2>
         <p class="report-key"><span class="report-key-dot" style="background:#10b981"></span>ตรงเวลา <span class="report-key-dot" style="background:#f59e0b"></span>สาย <span class="report-key-dot" style="background:#94a3b8"></span>ยังไม่ส่ง</p>
         <div class="card table-wrap">
           <table class="pro-table coach-summary-table">
@@ -192,18 +196,31 @@
             </tbody>
           </table>
         </div>
+        <p id="print-quota-note" class="text-xs text-slate-500 mt-2"></p>
       </div>
 
-      <!-- Event ของเดือนนี้ที่โค้ชแจ้ง: ใช้ประกอบการอ่านเกณฑ์ "ที่ต้องส่ง" (วันงดซ้อม วันแข่ง โค้ชลา) -->
+      <!-- นักกีฬาซ้อมดีเด่น: รุ่นละ 1 คน จากคะแนนเช็คชื่อ -->
+      <div id="print-sec-athletes">
+        <h2 class="section-title mb-2"><span class="report-no" data-report-no="athletes"></span> นักกีฬาซ้อมดีเด่นประจำเดือน</h2>
+        <div id="print-athletes"></div>
+        <p class="text-xs text-slate-500 mt-2">คะแนนเฉลี่ยจากการเช็คชื่อ 4 ด้าน · ต้องมาซ้อมอย่างน้อย 75% ของวันที่รุ่นนั้นเช็คชื่อ</p>
+      </div>
+
+      <!-- การประชุม: งานหลังประชุมโค้ช + นัดคุยกับนักกีฬา -->
+      <div id="print-sec-meetings">
+        <h2 class="section-title mb-2"><span class="report-no" data-report-no="meetings"></span> การประชุม</h2>
+        <div id="print-meetings" class="space-y-2"></div>
+      </div>
+
+      <!-- Event ของเดือนถัดไปที่โค้ชแจ้ง (โค้ชส่งภายในวันที่ 25 ของเดือนก่อน) -->
       <div id="print-sec-events">
-        <h2 class="section-title mb-2">Event ของเดือนนี้ที่โค้ชแจ้ง</h2>
-        <div id="print-event-cards" class="grid grid-cols-2 sm:grid-cols-5 gap-4 mb-3"></div>
+        <h2 class="section-title mb-2"><span class="report-no" data-report-no="events"></span> <span id="print-events-title">แผนเดือนถัดไป</span></h2>
         <div id="print-event-body" class="space-y-2"></div>
       </div>
 
       <!-- กราฟแนวโน้มรายวัน: สัดส่วนรวมทั้งทีม + แนวโน้มของแผน / เช็คชื่อ / รายงาน -->
       <div id="print-sec-trends">
-        <h2 class="section-title mb-3"><span class="icon-badge"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-0.15em;flex-shrink:0" aria-hidden="true" ><path d="M4 20V10M10 20V4M16 20v-7M4 20h16"/></svg></span> แนวโน้มการทำงานของโค้ชรายวัน</h2>
+        <h2 class="section-title mb-3"><span class="report-no" data-report-no="trends"></span> แนวโน้มการทำงานของโค้ชรายวัน</h2>
         <div class="card card-pad print-keep-together">
           <h3 class="text-sm font-semibold mb-2">สัดส่วนการส่งแผนภาพรวมทั้งทีม</h3>
           <div id="print-training-plan-quota-bar"></div>
@@ -225,7 +242,7 @@
       <!-- หัวข้อการฝึกซ้อมที่ใช้ในเดือนนี้ (แยกผู้เล่น / ผู้รักษาประตู) — ค่าเริ่มต้นไม่พิมพ์ -->
       <div id="print-sec-topics">
         <div class="card card-pad">
-          <h3 class="text-sm font-semibold mb-2">หัวข้อการฝึกซ้อมที่ใช้ในเดือนนี้</h3>
+          <h3 class="text-sm font-semibold mb-2"><span class="report-no" data-report-no="topics"></span> หัวข้อการฝึกซ้อมที่ใช้ในเดือนนี้</h3>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div>
               <p class="text-xs font-semibold text-slate-500 mb-2">ผู้เล่น (Player)</p>
@@ -240,7 +257,9 @@
       </div>
       <!-- รายงานผลการแข่งขัน -->
       <div id="print-sec-matches">
-        <h2 class="section-title mb-3"><span class="icon-badge"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-0.15em;flex-shrink:0" aria-hidden="true" ><path d="M8 4h8v4a4 4 0 0 1-8 0V4Z"/><path d="M8 5H5a1 1 0 0 0-1 1c0 2 1.5 3.5 3.5 3.8"/><path d="M16 5h3a1 1 0 0 1 1 1c0 2-1.5 3.5-3.5 3.8"/><path d="M12 12v3"/><path d="M8 20h8"/><path d="M9 17h6l1 3H8l1-3Z"/></svg></span> รายงานผลการแข่งขัน</h2>
+        <h2 class="section-title mb-3"><span class="report-no" data-report-no="matches"></span> รายงานผลการแข่งขัน</h2>
+        <p id="print-match-empty" class="hidden text-sm text-slate-500">ไม่มีรายการแข่งขันในเดือนนี้</p>
+        <div id="print-match-detail">
         <div id="print-match-cards" class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-3"></div>
         <div class="mb-3">
           <h3 class="text-sm font-semibold mb-2">สรุปผลการแข่งขันแยกรุ่นอายุ</h3>
@@ -264,11 +283,14 @@
             </tbody>
           </table>
         </div>
+        </div>
       </div>
 
       <!-- รายงานอาการบาดเจ็บ -->
       <div id="print-sec-injuries">
-        <h2 class="section-title mb-3"><span class="icon-badge"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-0.15em;flex-shrink:0" aria-hidden="true" ><path d="M20 8.5c0 4-4 6.5-8 9.5-4-3-8-5.5-8-9.5A4.5 4.5 0 0 1 8.5 4c1.4 0 2.7.7 3.5 1.8C12.8 4.7 14.1 4 15.5 4A4.5 4.5 0 0 1 20 8.5Z"/><path d="M4.5 10H8l1.5-3L12 12l1.5-4 1 2h4.5"/></svg></span> รายงานอาการบาดเจ็บ</h2>
+        <h2 class="section-title mb-3"><span class="report-no" data-report-no="injuries"></span> รายงานอาการบาดเจ็บ</h2>
+        <p id="print-injury-empty" class="hidden text-sm text-slate-500">ไม่มีรายงานอาการบาดเจ็บในเดือนนี้</p>
+        <div id="print-injury-detail">
         <div id="print-injury-cards" class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-3"></div>
         <div id="print-injury-stats" class="mb-3"></div>
         <div class="mb-3">
@@ -291,6 +313,7 @@
               <tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">กำลังโหลด...</td></tr>
             </tbody>
           </table>
+        </div>
         </div>
       </div>
     </div>

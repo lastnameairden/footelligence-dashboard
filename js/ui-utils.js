@@ -2,7 +2,7 @@ import { addDoc, collection, doc, getDocs, query, serverTimestamp, setDoc, where
 import { db } from "./firebase-init.js";
 import { icon } from "./icons.js";
 import { buildAdminNotifications } from "./admin-notifications.js";
-import { MISSED_PLAN_WINDOW_DAYS, missedPlanStreaks, monthsBetween } from "./missed-plans.js";
+import { MISSED_PLAN_WINDOW_DAYS, missedPlanStreaks, monthsBetween, trainingDates } from "./missed-plans.js";
 
 // ---------- วันที่/เวลาตามเขตเวลาไทย (Asia/Bangkok, UTC+7 ไม่มี DST) ----------
 // เดิมหลายหน้าหา "วันนี้" ด้วย new Date().toISOString().slice(0, 10) ซึ่งเป็นวันที่ตาม UTC — ช่วง 00:00–07:00 น. เวลาไทย
@@ -525,10 +525,6 @@ export const TEAM_TRAINING_WEEKDAYS = {
   THAMMASATHIT: [1, 2, 3, 4, 5, 6], // จันทร์-เสาร์ (6 วัน/สัปดาห์)
   "KHAMPHEE FOOTBALL": [0, 1, 2, 3, 4] // อาทิตย์-พฤหัสบดี (5 วัน/สัปดาห์)
 };
-// เกณฑ์จำนวนแผนที่ต้องส่ง/จำนวนวันที่ต้องเช็คชื่อ+ให้คะแนนนักกีฬาต่อเดือน ของทีมนั้นในเดือนนั้น (นับจากปฏิทินตาม
-// TEAM_TRAINING_WEEKDAYS ไม่ใช่จำนวน sessions ที่มีคนสร้างจริง เพราะถ้าโค้ชไม่เช็คชื่อเลยจะไม่มี session ให้นับ
-// เกณฑ์จะเหลือ 0 กลายเป็น "ทำครบ 100%" ผิดๆ) ใช้ร่วมกันทั้งสรุปแผนการฝึกซ้อมและสรุปการเช็คชื่อ (คนละกิจกรรมกัน
-// แต่ทั้งคู่ควรเกิดขึ้นทุกวันฝึกซ้อมจริงเท่ากัน จึงใช้เกณฑ์เดียวกัน) ทีมที่ไม่มีในตาราง fallback เป็น 20 (ค่าคงที่เดิม)
 // เทียบชื่อโค้ชแบบทนต่อความต่างเล็กน้อย (ช่องว่างหัว/ท้าย/ซ้ำ, ตัวพิมพ์เล็กใหญ่, คำนำหน้า "โค้ช") — แผน/รายงานเก็บชื่อโค้ช
 // ณ ตอนที่ส่ง ส่วนรายชื่อโค้ชแก้ไขได้ทีหลัง จึงเทียบแบบเท่ากันเป๊ะแล้วแผนที่ส่งแล้วหลุดไม่ถูกนับให้โค้ชได้
 export function coachNameKey(name) {
@@ -551,16 +547,56 @@ export function isRecordOfCoach(record, coach) {
   return isSameCoachName(record?.coachName, coach?.name);
 }
 
-export function trainingDaysQuotaForTeamMonth(team, monthStr) {
-  const weekdays = TEAM_TRAINING_WEEKDAYS[team];
-  if (!weekdays || !monthStr) return 20;
-  const [y, m] = monthStr.split("-").map(Number);
-  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  let count = 0;
-  for (let d = 1; d <= daysInMonth; d++) {
-    if (weekdays.includes(new Date(Date.UTC(y, m - 1, d)).getUTCDay())) count++;
+// วันซ้อมจริงของเดือน ใช้เป็นเกณฑ์ "ต้องส่ง/ต้องเช็คชื่อ": วันซ้อมประจำทีม + วันที่เลื่อนมา − ไม่มีฝึกซ้อม − Match Day − Event งดซ้อม
+// (กติกาเดียวกับการเตือนแผนขาดใน missed-plans.js) · ageGroups = รุ่นที่โค้ชดูแล ตัดวันเมื่อทุกรุ่นนั้นไม่ได้ซ้อม · today = นับถึงวันนี้เท่านั้น
+export function trainingDatesForMonth(team, month, { ageGroups = [], sessions = [], eventDocs = [], matchReports = [], today } = {}) {
+  const [y, m] = month.split("-").map(Number);
+  const from = `${month}-01`;
+  const last = `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
+  const to = today && today < last ? today : last;
+  if (to < from) return [];
+  // Event ของรุ่นอื่น (เช่น เลื่อนวันซ้อม) ต้องไม่เพิ่ม/ตัดวันของโค้ชคนนี้
+  const mine = (e) => !ageGroups.length || !e.ageGroups?.length || e.ageGroups.some((g) => ageGroups.includes(g));
+  const docs = eventDocs.map((d) => ({ ...d, events: (d.events || []).filter(mine) }));
+  return trainingDates(team, { from, to, weekdays: TEAM_TRAINING_WEEKDAYS[team] || [], sessions, eventDocs: docs, matchReports, ageGroups });
+}
+
+// ผลการส่งงานของโค้ชคนหนึ่งเทียบกับวันซ้อม dates (จาก trainingDatesForMonth) — นับเป็น "วัน": ส่งหลายใบในวันเดียวนับ 1
+// ส่งในวันที่ไม่อยู่ใน dates ไม่นับ จึงชดเชยวันที่ขาดไม่ได้ · byDate = สถานะรายวัน ("onTime" | "late" | "none")
+export function coachDayStats({ dates, coach, sessions = [], attendance = [], plans = [], reports = [], players = [] }) {
+  const idsByDate = new Map();
+  for (const s of sessions) {
+    if (s.noTraining) continue;
+    if (!idsByDate.has(s.date)) idsByDate.set(s.date, new Set());
+    idsByDate.get(s.date).add(s.id);
   }
-  return count;
+  const playerIds = getCoachPlayerIds(coach, players);
+  const myPlans = plans.filter((p) => isRecordOfCoach(p, coach));
+  const myReports = reports.filter((r) => isRecordOfCoach(r, coach));
+  const state = (list, isOnTime) => (list.length === 0 ? "none" : list.some(isOnTime) ? "onTime" : "late");
+  const byDate = dates.map((date) => {
+    const ids = idsByDate.get(date);
+    const marks = ids ? attendance.filter((a) => ids.has(a.sessionId) && playerIds.has(a.playerId)) : [];
+    return {
+      date,
+      plan: state(myPlans.filter((p) => p.date === date), (p) => !isTrainingPlanLate(p)),
+      checkin: marks.length === 0 ? "none" : isCoachSubmissionOnTime({ date }, marks) ? "onTime" : "late",
+      report: state(myReports.filter((r) => r.date === date), (r) => !isReportLate(r))
+    };
+  });
+  const count = (key) => {
+    const onTime = byDate.filter((d) => d[key] === "onTime").length;
+    const late = byDate.filter((d) => d[key] === "late").length;
+    return { days: onTime + late, onTime, late, missing: dates.length - onTime - late };
+  };
+  return {
+    quota: dates.length,
+    plan: count("plan"),
+    checkin: count("checkin"),
+    report: count("report"),
+    complete: byDate.filter((d) => d.plan !== "none" && d.checkin !== "none" && d.report !== "none").length,
+    byDate
+  };
 }
 
 // แผนการฝึกซ้อมต้องมีไฟล์แนบ (รูป/PDF) ทุกครั้งที่ส่ง/บันทึกแก้ไข — นับว่ามีไฟล์เมื่อเลือกไฟล์ใหม่แล้ว หรือมีไฟล์เดิมที่ยังไม่ถูกสั่งลบ

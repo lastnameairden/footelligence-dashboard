@@ -1,0 +1,220 @@
+// รายงานประจำเดือน (print.html): ตัวเลขและ HTML ของบทสรุป ผลงานโค้ช นักกีฬาดีเด่น การประชุม และ Event เดือนถัดไป
+// ตรรกะล้วนๆ (ไม่พึ่ง DOM/Firebase) เทสต์ใน Node ได้ — print.js โหลดข้อมูลแล้วส่งเข้ามา
+import { SCORE_CATEGORIES, ageGroupNumber, coachDayStats, computeAvgScore, escapeHtml, trainingDatesForMonth } from "./ui-utils.js";
+import { mergeCoachRows, teamKpis } from "./print-coach-summary.js";
+import { isTalkMeeting, recapDocId, recapStatus, recapStatusView } from "./coach-meetings.js";
+import { eventMonthStats, eventRowsHtml, teamEventsModel } from "./team-events.js";
+
+// ---------- ผลงานโค้ช ----------
+// data = { sessions, attendance, plans, reports, matchReports, eventDocs } ของทีมในเดือนนั้น
+export function coachMonth({ team, month, coaches, players, data, today }) {
+  const stats = coaches.map((coach) => {
+    const dates = trainingDatesForMonth(team, month, { ageGroups: coach.ageGroups || [], sessions: data.sessions, eventDocs: data.eventDocs, matchReports: data.matchReports, today });
+    return { coach, ...coachDayStats({ dates, coach, sessions: data.sessions, attendance: data.attendance, plans: data.plans, reports: data.reports, players }) };
+  });
+  const rows = mergeCoachRows({
+    coaches,
+    planRows: stats.map((s) => ({ coach: s.coach, ...s.plan })),
+    checkinRows: stats.map((s) => ({ coach: s.coach, ...s.checkin, checkinDays: s.checkin.days })),
+    reportRows: stats.map((s) => ({ coach: s.coach, ...s.report, matchDays: s.report.days })),
+    consistencyRows: stats.map((s) => ({ coach: s.coach, completePercent: s.quota ? Math.round((s.complete / s.quota) * 100) : null }))
+  }).map((row, i) => ({ ...row, quota: stats[i].quota }));
+
+  const byDate = new Map();
+  for (const s of stats) {
+    for (const d of s.byDate) {
+      if (!byDate.has(d.date)) byDate.set(d.date, []);
+      byDate.get(d.date).push(d);
+    }
+  }
+  const trend = (key) =>
+    [...byDate.keys()].sort().map((date) => {
+      const list = byDate.get(date);
+      const n = (state) => list.filter((d) => d[key] === state).length;
+      return { date, onTime: n("onTime"), late: n("late"), none: n("none") };
+    });
+
+  const quota = stats.reduce((sum, s) => sum + s.quota, 0);
+  const complete = stats.reduce((sum, s) => sum + s.complete, 0);
+  return {
+    rows,
+    kpi: teamKpis(rows),
+    completePct: quota ? Math.round((complete / quota) * 100) : null,
+    daily: { plan: trend("plan"), checkin: trend("checkin"), report: trend("report") }
+  };
+}
+
+// ---------- เทียบกับเดือนก่อน ----------
+export function deltaHtml(current, previous, prevLabel, { neutral = false } = {}) {
+  if (current === null || current === undefined || previous === null || previous === undefined) return '<span class="report-delta">ไม่มีข้อมูลเดือนก่อน</span>';
+  const diff = current - previous;
+  if (diff === 0) return `<span class="report-delta">เท่ากับ ${escapeHtml(prevLabel)}</span>`;
+  const tone = neutral ? "report-delta" : diff > 0 ? "report-delta report-delta-up" : "report-delta report-delta-down";
+  return `<span class="${tone}">${diff > 0 ? "▲" : "▼"} ${Math.abs(diff)} จาก ${escapeHtml(prevLabel)}</span>`;
+}
+
+// บทสรุป 3 ข้อ: ผลงานเดือนนี้ · เรื่องที่ต้องติดตาม · เดือนหน้า
+export function summaryLines({ completePct, prevCompletePct, planPct, prevLabel, attention, injuriesOpen, next }) {
+  let work = "ยังไม่มีวันซ้อมให้สรุปในเดือนนี้";
+  if (completePct !== null) {
+    const diff = prevCompletePct === null ? 0 : completePct - prevCompletePct;
+    const change = prevCompletePct === null ? "" : diff === 0 ? ` (เท่ากับ ${prevLabel})` : ` (${diff > 0 ? "ดีขึ้น" : "ลดลง"} ${Math.abs(diff)} จาก ${prevLabel})`;
+    work = `ส่งงานครบทั้ง 3 อย่าง ${completePct}% ของวันซ้อม${change}${planPct === null ? "" : ` · แผนการฝึกซ้อมตรงเวลา ${planPct}%`}`;
+  }
+
+  const watch = [];
+  if (attention.length) watch.push(`${attention[0].coach.name ?? "-"} ${attention[0].flags[0]?.text ?? ""}`.trim() + (attention.length > 1 ? ` และโค้ชอีก ${attention.length - 1} คน` : ""));
+  if (injuriesOpen > 0) watch.push(`นักกีฬาบาดเจ็บยังไม่หาย ${injuriesOpen} ราย`);
+
+  let ahead = "โหลดข้อมูล Event ไม่สำเร็จ";
+  if (next) {
+    const parts = [];
+    if (next.stats.matches) parts.push(`นัดแข่ง ${next.stats.matches} นัด`);
+    if (next.stats.noTrainingDays) parts.push(`งดซ้อม ${next.stats.noTrainingDays} วัน`);
+    if (next.stats.leaves) parts.push(`โค้ชลา ${next.stats.leaves} ครั้ง`);
+    if (!parts.length) parts.push(next.stats.total ? `มี Event ${next.stats.total} รายการ` : "ยังไม่มี Event ที่แจ้ง");
+    if (next.missing) parts.push(`โค้ช ${next.missing} คนยังไม่แจ้ง Event`);
+    ahead = parts.join(" · ");
+  }
+  return [
+    ["ผลงานเดือนนี้", work],
+    ["ต้องติดตาม", watch.join(" · ") || "ไม่มีเรื่องค้าง โค้ชส่งงานครบและตรงเวลา"],
+    ["เดือนหน้า", ahead]
+  ];
+}
+
+export const summaryHtml = (lines) => lines.map(([label, text]) => `<div class="report-summary-row"><span>${escapeHtml(label)}</span><p>${escapeHtml(text)}</p></div>`).join("");
+
+// ---------- นักกีฬาซ้อมดีเด่น ----------
+export const TOP_ATHLETE_MIN_ATTENDANCE = 0.75;
+const millis = (r) => (r?.updatedAt && typeof r.updatedAt.toDate === "function" ? r.updatedAt.toDate().getTime() : 0);
+const mean = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
+const athleteName = (p) => {
+  const full = String(p.fullName || "").trim();
+  const nick = String(p.nickname || "").trim();
+  return full && nick ? `${full} (${nick})` : full || nick || "-";
+};
+
+// รุ่นละ 1 คน จากคะแนนที่โค้ชให้ตอนเช็คชื่อ: มาซ้อม (A) อย่างน้อย 75% ของวันที่รุ่นนั้นเช็คชื่อ
+// คะแนนเฉลี่ยสูงสุด → เท่ากันดูจำนวนวันที่มา → ยังเท่ากันแสดงทุกคน
+export function topAthletes({ players, attendance, sessions = [], month }) {
+  const sessionDate = new Map(sessions.map((s) => [s.id, s.date]));
+  const latest = new Map(); // `${playerId}|${date}` -> บันทึกล่าสุดของวันนั้น
+  for (const r of attendance) {
+    const date = r.date || sessionDate.get(r.sessionId);
+    if (!r.playerId || !date || !date.startsWith(month)) continue;
+    const key = `${r.playerId}|${date}`;
+    const prev = latest.get(key);
+    if (!prev || millis(r) >= millis(prev)) latest.set(key, { ...r, date });
+  }
+  const byPlayer = new Map();
+  for (const r of latest.values()) {
+    if (!byPlayer.has(r.playerId)) byPlayer.set(r.playerId, []);
+    byPlayer.get(r.playerId).push(r);
+  }
+
+  const ageGroups = [...new Set(players.map((p) => p.ageGroup).filter(Boolean))].sort((a, b) => ageGroupNumber(a) - ageGroupNumber(b));
+  return ageGroups.map((ageGroup) => {
+    const group = players.filter((p) => p.ageGroup === ageGroup);
+    const checkedDays = new Set(group.flatMap((p) => (byPlayer.get(p.id) || []).map((r) => r.date))).size;
+    const ranked = group
+      .map((p) => {
+        const present = (byPlayer.get(p.id) || []).filter((r) => r.status === "A");
+        const scored = present.filter((r) => computeAvgScore(r.scores) !== null);
+        return {
+          name: athleteName(p),
+          attended: present.length,
+          avg: mean(scored.map((r) => computeAvgScore(r.scores))),
+          categories: SCORE_CATEGORIES.map((c) => mean(scored.map((r) => r.scores?.[c.key]).filter((v) => typeof v === "number")))
+        };
+      })
+      .filter((a) => a.avg !== null && a.attended >= checkedDays * TOP_ATHLETE_MIN_ATTENDANCE)
+      .sort((a, b) => b.avg - a.avg || b.attended - a.attended || a.name.localeCompare(b.name, "th"));
+    const first = ranked[0];
+    const winners = first ? ranked.filter((a) => a.avg.toFixed(2) === first.avg.toFixed(2) && a.attended === first.attended) : [];
+    return { ageGroup, checkedDays, winners };
+  });
+}
+
+const score = (v) => (v === null ? "-" : v.toFixed(1));
+
+export function topAthletesHtml(groups) {
+  if (!groups.some((g) => g.checkedDays > 0)) return '<p class="text-sm text-slate-500">ยังไม่มีคะแนนเช็คชื่อในเดือนนี้</p>';
+  const rows = groups
+    .map((g) => {
+      if (!g.winners.length) {
+        const why = g.checkedDays ? "ไม่มีนักกีฬาที่เข้าเกณฑ์" : "ยังไม่มีคะแนนเช็คชื่อ";
+        return `<tr><td class="emphasis">${escapeHtml(g.ageGroup)}</td><td colspan="7" class="text-slate-500">${why}</td></tr>`;
+      }
+      return g.winners
+        .map(
+          (a) => `<tr><td class="emphasis">${escapeHtml(g.ageGroup)}</td><td>${escapeHtml(a.name)}</td><td class="emphasis">${score(a.avg)}</td><td>${a.attended} / ${g.checkedDays}</td>${a.categories.map((v) => `<td>${score(v)}</td>`).join("")}</tr>`
+        )
+        .join("");
+    })
+    .join("");
+  return `<div class="card table-wrap"><table class="pro-table"><thead><tr><th>รุ่น</th><th>นักกีฬา</th><th>เฉลี่ย (เต็ม 4)</th><th>มาซ้อม</th><th>ร่างกาย</th><th>ทักษะบอล</th><th>อ่านเกม</th><th>ทัศนคติ</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+// ---------- ประชุมโค้ชและงานหลังประชุม / นัดคุยกับนักกีฬา ----------
+const dayLabel = (date) => new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
+
+// recaps = Map `${meetingId}_${coachId}` → งานที่ส่ง (null = บัญชีนี้อ่านไม่ได้) · coachIds = โค้ชในขอบเขตรายงาน · ageGroup = "__ALL__" หรือรุ่นเดียว
+export function meetingsHtml({ meetings, recaps, today, coachIds, ageGroup }) {
+  if (meetings === null) return '<p class="text-sm text-amber-700">บัญชีนี้โหลดข้อมูลการประชุมไม่ได้</p>';
+  const sorted = [...meetings].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const blocks = [];
+
+  const coachMeetingList = sorted.filter((x) => !isTalkMeeting(x));
+  // อ่านงานหลังประชุมไม่ได้ ห้ามแสดงเป็น "ยังไม่ส่ง"
+  if (recaps === null && coachMeetingList.length) blocks.push('<p class="text-sm text-amber-700">บัญชีนี้ดูงานหลังประชุมของโค้ชไม่ได้</p>');
+
+  for (const m of recaps === null ? [] : coachMeetingList) {
+    const list = (m.coachIds || []).map((id, i) => ({ id, name: (m.coachNames || [])[i] ?? "-" })).filter((c) => coachIds.has(c.id));
+    if (!list.length) continue;
+    let sent = 0;
+    let need = 0;
+    const rows = list
+      .map((c) => {
+        const recap = recaps.get(recapDocId(m.id, c.id)) || null;
+        const status = recapStatus(m, c.id, recap, today);
+        const view = recapStatusView(status);
+        if (status.state !== "excused") need += 1;
+        if (recap) sent += 1;
+        return `<tr><td class="emphasis">${escapeHtml(c.name)}</td><td><span class="badge badge-${view.tone}">${escapeHtml(view.text)}</span></td><td><div class="report-clamp">${escapeHtml(recap?.know || "-")}</div></td><td><div class="report-clamp">${escapeHtml(recap?.use || "-")}</div></td></tr>`;
+      })
+      .join("");
+    blocks.push(`<p class="report-subhead">ประชุมโค้ช ${escapeHtml(dayLabel(m.date))} · ส่งงานแล้ว ${sent} จาก ${need} คน</p>
+      <div class="card table-wrap"><table class="pro-table report-recap-table"><colgroup><col style="width:16%"><col style="width:16%"><col style="width:34%"><col style="width:34%"></colgroup><thead><tr><th>โค้ช</th><th>สถานะ</th><th>ความรู้ที่ได้</th><th>นำไปใช้ในสนาม</th></tr></thead><tbody>${rows}</tbody></table></div>`);
+  }
+
+  const talks = sorted.filter((m) => isTalkMeeting(m) && (ageGroup === "__ALL__" || m.talk?.ageGroup === ageGroup));
+  if (talks.length) {
+    const rows = talks
+      .map(
+        (m) => `<tr><td class="emphasis">${escapeHtml(dayLabel(m.date))}</td><td>${m.talk?.playerId ? escapeHtml(m.talk.name ?? "-") : '<span class="text-slate-500">ยังไม่ได้เลือกนักกีฬา</span>'}</td><td>${escapeHtml(m.talk?.ageGroup || "-")}</td><td>${escapeHtml(m.talk?.coachName || "-")}</td></tr>`
+      )
+      .join("");
+    blocks.push(`<p class="report-subhead">นัดคุยกับนักกีฬา</p>
+      <div class="card table-wrap"><table class="pro-table"><thead><tr><th>วันที่</th><th>นักกีฬา</th><th>รุ่น</th><th>โค้ชที่เข้าร่วม</th></tr></thead><tbody>${rows}</tbody></table></div>`);
+  }
+  return blocks.join("") || '<p class="text-sm text-slate-500">ไม่มีการประชุมในเดือนนี้</p>';
+}
+
+// ---------- Event ของเดือนถัดไป ----------
+// docs = monthlyEvents ของทีมในเดือน month (null = โหลดไม่สำเร็จ) · กรองตามรุ่นที่เลือก
+export function nextMonthEvents({ team, month, docs, coaches, ageGroup }) {
+  if (docs === null) return null;
+  const scoped = ageGroup === "__ALL__" ? docs : docs.map((d) => ({ ...d, events: (d.events || []).filter((e) => (e.ageGroups || []).includes(ageGroup)) }));
+  const model = teamEventsModel({ team, month, docs: scoped, coaches: coaches.map((c) => ({ id: c.id, name: c.name, ageGroups: c.ageGroups })) });
+  return { events: model.allEvents, stats: eventMonthStats(model.allEvents), missing: model.summary.missing, missingNames: model.rows.filter((r) => r.status === "none").map((r) => r.name) };
+}
+
+export function nextMonthHtml(next) {
+  if (!next) return '<p class="text-sm text-amber-700">โหลดข้อมูล Event ไม่สำเร็จ</p>';
+  const { stats } = next;
+  const list = next.events.length
+    ? `<p class="text-xs text-slate-500">${stats.total} Event · นัดแข่ง ${stats.matches} นัด · งดซ้อม ${stats.noTrainingDays} วัน · โค้ชลา ${stats.leaves} ครั้ง</p><div class="card table-wrap">${eventRowsHtml(next.events, { showCoach: true })}</div>`
+    : '<p class="text-sm text-slate-500">ยังไม่มี Event ที่โค้ชแจ้งไว้</p>';
+  return `${list}${next.missingNames.length ? `<p class="text-sm text-amber-700">ยังไม่แจ้ง Event: ${next.missingNames.map(escapeHtml).join(", ")}</p>` : ""}`;
+}

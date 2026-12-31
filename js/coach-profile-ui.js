@@ -24,11 +24,13 @@ async function loadStats(id) {
   box.innerHTML = '<p class="text-sm text-slate-400">กำลังโหลด...</p>';
   const { start, end } = monthDateRange(month);
   try {
-    const [sessions, attendance, plans, reports, meetings] = await Promise.all(
-      ["sessions", "attendance", "trainingPlans", "trainingReports", "coachMeetings"].map((name) => fetchDocs(teamDateRangeQuery(name, team, start, end)))
-    );
+    const [sessions, attendance, plans, reports, meetings, matchReports, eventDocs] = await Promise.all([
+      ...["sessions", "attendance", "trainingPlans", "trainingReports", "coachMeetings", "matchReports"].map((name) => fetchDocs(teamDateRangeQuery(name, team, start, end))),
+      // Event งดซ้อมใช้หักเกณฑ์ — อ่านไม่สำเร็จให้นับตามปฏิทินไปก่อน ไม่ล้มทั้งการ์ด
+      fetchDocs(query(collection(db, "monthlyEvents"), where("team", "==", team), where("month", "==", month))).catch((err) => (console.error(err), []))
+    ]);
     if (id !== requestId) return;
-    box.innerHTML = profileStatsHtml(monthlyStats({ team, month, coach: record, sessions, attendance, plans, reports, meetings, players }));
+    box.innerHTML = profileStatsHtml(monthlyStats({ team, month, coach: record, sessions, attendance, plans, reports, meetings, players, matchReports, eventDocs, today: todayBangkok() }));
   } catch (err) {
     console.error(err);
     if (id === requestId) box.innerHTML = `<p class="text-sm text-red-600">โหลดผลการทำงานไม่สำเร็จ: ${escapeHtml(err.message)}</p>`;

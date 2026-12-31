@@ -1,0 +1,88 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { coachMonth, deltaHtml, meetingsHtml, nextMonthEvents, nextMonthHtml, summaryLines, topAthletes, topAthletesHtml } from "../js/print-report-model.js";
+
+const ts = (iso) => ({ toDate: () => new Date(iso) });
+const team = "THAWEE SC";
+const coach = { id: "c1", name: "โค้ชเอ", coachPosition: "head_coach", ageGroups: ["U12"] };
+const player = (id, ageGroup, fullName, nickname) => ({ id, ageGroup, fullName, nickname, position: "CM" });
+const players = [player("p1", "U12", "หนึ่ง", "เอ"), player("p2", "U12", "สอง", ""), player("p3", "U12", "สาม", ""), player("p4", "U14", "สี่", "")];
+const mark = (playerId, day, value, status = "A") => ({ playerId, date: `2026-09-0${day}`, status, scores: status === "A" ? { physical: value, ballSkill: value, gameReading: value, attitude: value } : {}, updatedAt: ts(`2026-09-0${day}T10:00:00Z`) });
+
+test("coach month: quota per coach from real training days, completeness over the same days, daily trend", () => {
+  const data = {
+    sessions: [{ team, id: "s1", date: "2026-09-01" }, { team, id: "s2", date: "2026-09-02", noTraining: true }],
+    attendance: [{ sessionId: "s1", playerId: "p1", updatedAt: ts("2026-09-01T10:00:00Z") }],
+    plans: [{ date: "2026-09-01", coachId: "c1", updatedAt: ts("2026-09-01T01:00:00Z") }],
+    reports: [{ date: "2026-09-01", coachId: "c1", updatedAt: ts("2026-09-01T10:00:00Z") }],
+    matchReports: [],
+    eventDocs: []
+  };
+  const m = coachMonth({ team, month: "2026-09", coaches: [coach], players, data, today: "2026-09-03" });
+  assert.equal(m.rows[0].quota, 2, "1st and 3rd; the 2nd is a day off");
+  assert.equal(m.rows[0].completePercent, 50);
+  assert.equal(m.completePct, 50);
+  assert.equal(m.kpi.planPct, 100);
+  assert.deepEqual(m.daily.plan, [{ date: "2026-09-01", onTime: 1, late: 0, none: 0 }, { date: "2026-09-03", onTime: 0, late: 0, none: 1 }]);
+  assert.equal(coachMonth({ team, month: "2026-10", coaches: [coach], players, data, today: "2026-09-03" }).completePct, null);
+});
+
+test("top athletes: at least 75% of checked days, then average, then days attended, ties all shown", () => {
+  const attendance = [
+    mark("p1", 1, 3), mark("p1", 2, 3), mark("p1", 3, 3), mark("p1", 4, 3),
+    mark("p2", 1, 4), mark("p2", 2, 4), mark("p2", 3, 0, "P"), mark("p2", 4, 0, "P"), // 50%: not eligible
+    mark("p3", 1, 3), mark("p3", 2, 3), mark("p3", 3, 3), mark("p3", 4, 0, "I")
+  ];
+  const [u12, u14] = topAthletes({ players, attendance, month: "2026-09" });
+  assert.deepEqual([u12.ageGroup, u12.checkedDays, u12.winners.map((w) => w.name)], ["U12", 4, ["หนึ่ง (เอ)"]], "same average, more days wins");
+  assert.equal(u12.winners[0].avg, 3);
+  assert.deepEqual([u14.checkedDays, u14.winners], [0, []]);
+  const tied = topAthletes({ players, attendance: [...attendance, mark("p3", 4, 3)], month: "2026-09" });
+  // บันทึกวันเดียวกันซ้ำ: ใช้อันล่าสุด
+  assert.equal(tied[0].winners.length, 2);
+  const html = topAthletesHtml([u12, u14]);
+  assert.match(html, /หนึ่ง \(เอ\)[\s\S]*3\.0[\s\S]*4 \/ 4/);
+  assert.match(html, /ยังไม่มีคะแนนเช็คชื่อ/);
+  assert.match(topAthletesHtml([u14]), /ยังไม่มีคะแนนเช็คชื่อในเดือนนี้/);
+});
+
+test("meetings: recap status and answers per coach in scope, athlete talks by age, load failure says so", () => {
+  const meetings = [
+    { id: "m1", date: "2026-09-10", month: "2026-09", coachIds: ["c1", "c2"], coachNames: ["โค้ชเอ", "โค้ชบี"], attendance: {} },
+    { id: "m2", date: "2026-09-17", month: "2026-09", kind: "talk", talk: { playerId: "p1", name: "น้องเอ", ageGroup: "U12", coachName: "โค้ชเอ" } },
+    { id: "m3", date: "2026-09-24", month: "2026-09", kind: "talk", talk: { playerId: "p4", name: "น้องสี่", ageGroup: "U14", coachName: "โค้ชบี" } }
+  ];
+  const recaps = new Map([["m1_c1", { know: "<b>k</b>", use: "u", submittedOn: "2026-09-11" }]]);
+  const all = meetingsHtml({ meetings, recaps, today: "2026-09-30", coachIds: new Set(["c1", "c2"]), ageGroup: "__ALL__" });
+  assert.match(all, /ส่งงานแล้ว 1 จาก 2 คน/);
+  assert.ok(all.includes("&lt;b&gt;k") && !all.includes("<b>k"));
+  assert.match(all, /น้องเอ[\s\S]*น้องสี่/);
+  const u12 = meetingsHtml({ meetings, recaps, today: "2026-09-30", coachIds: new Set(["c1"]), ageGroup: "U12" });
+  assert.ok(!u12.includes("โค้ชบี") && !u12.includes("น้องสี่"));
+  assert.match(meetingsHtml({ meetings: [], recaps, today: "2026-09-30", coachIds: new Set(), ageGroup: "__ALL__" }), /ไม่มีการประชุมในเดือนนี้/);
+  const noAccess = meetingsHtml({ meetings, recaps: null, today: "2026-09-30", coachIds: new Set(["c1"]), ageGroup: "__ALL__" });
+  assert.match(noAccess, /ดูงานหลังประชุมของโค้ชไม่ได้[\s\S]*น้องเอ/);
+  assert.ok(!noAccess.includes("โค้ชเอ</td><td><span"), "no false 'not sent' rows");
+  assert.match(meetingsHtml({ meetings: null, recaps, today: "2026-09-30", coachIds: new Set(), ageGroup: "__ALL__" }), /โหลดข้อมูลการประชุมไม่ได้/);
+});
+
+test("next month events and the three summary lines", () => {
+  const docs = [{ team, month: "2026-10", coachId: "c1", events: [{ type: "exam", title: "สอบ", impact: "no-training", start: "2026-10-01", end: "2026-10-02", ageGroups: ["U12"] }] }];
+  const coaches = [coach, { id: "c2", name: "โค้ชบี", ageGroups: ["U14"] }];
+  const next = nextMonthEvents({ team, month: "2026-10", docs, coaches, ageGroup: "__ALL__" });
+  assert.deepEqual([next.stats.noTrainingDays, next.missing, next.missingNames], [2, 1, ["โค้ชบี"]]);
+  assert.match(nextMonthHtml(next), /ยังไม่แจ้ง Event: โค้ชบี/);
+  assert.equal(nextMonthEvents({ team, month: "2026-10", docs: null, coaches, ageGroup: "__ALL__" }), null);
+  assert.match(nextMonthHtml(null), /ไม่สำเร็จ/);
+
+  const lines = summaryLines({ completePct: 80, prevCompletePct: 72, planPct: 86, prevLabel: "ส.ค.", attention: [{ coach, flags: [{ text: "ไม่ส่งรายงาน 6" }] }], injuriesOpen: 2, next });
+  assert.match(lines[0][1], /80% ของวันซ้อม \(ดีขึ้น 8 จาก ส\.ค\.\) · แผนการฝึกซ้อมตรงเวลา 86%/);
+  assert.equal(lines[1][1], "โค้ชเอ ไม่ส่งรายงาน 6 · นักกีฬาบาดเจ็บยังไม่หาย 2 ราย");
+  assert.equal(lines[2][1], "งดซ้อม 2 วัน · โค้ช 1 คนยังไม่แจ้ง Event");
+  const empty = summaryLines({ completePct: null, prevCompletePct: null, planPct: null, prevLabel: "ส.ค.", attention: [], injuriesOpen: 0, next: null });
+  assert.match(empty[1][1], /ไม่มีเรื่องค้าง/);
+  assert.match(deltaHtml(91, 88, "ส.ค."), /report-delta-up[^>]*>▲ 3 จาก ส\.ค\./);
+  assert.match(deltaHtml(70, 75, "ส.ค."), /report-delta-down[^>]*>▼ 5/);
+  assert.match(deltaHtml(null, 75, "ส.ค."), /ไม่มีข้อมูลเดือนก่อน/);
+  assert.ok(!deltaHtml(3, 1, "ส.ค.", { neutral: true }).includes("report-delta-up"));
+});

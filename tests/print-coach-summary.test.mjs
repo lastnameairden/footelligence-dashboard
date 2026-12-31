@@ -71,18 +71,18 @@ test("top attention: only coaches with something outstanding, worst first, at mo
   assert.deepEqual(topAttention(clean), [], "nobody to follow up");
 });
 
-test("page breaks: the first visible section stays with the report header, every later one starts a new page", () => {
-  assert.deepEqual(sectionPageBreaks(DEFAULT_PRINT_OPTIONS), { overview: false, coaches: true, events: true, trends: true, topics: false, matches: true, injuries: true });
-  const noOverview = sectionPageBreaks({ ...DEFAULT_PRINT_OPTIONS, overview: false });
-  assert.equal(noOverview.coaches, false, "coach table becomes the first page");
-  assert.equal(noOverview.events, true);
-  assert.deepEqual(sectionPageBreaks({ ...DEFAULT_PRINT_OPTIONS, overview: false, coaches: false, events: false, trends: false, matches: false, injuries: false, topics: false }), Object.fromEntries(Object.keys(sectionPageBreaks(DEFAULT_PRINT_OPTIONS)).map((k) => [k, false])), "nothing selected: nothing breaks");
+test("page breaks: only one, after the summary page; no summary page means no break at all", () => {
+  const breaks = sectionPageBreaks(DEFAULT_PRINT_OPTIONS);
+  assert.deepEqual(Object.keys(breaks).filter((k) => breaks[k]), ["coaches"]);
+  const noCoaches = sectionPageBreaks({ ...DEFAULT_PRINT_OPTIONS, coaches: false });
+  assert.deepEqual(Object.keys(noCoaches).filter((k) => noCoaches[k]), ["athletes"]);
+  assert.ok(Object.values(sectionPageBreaks({ ...DEFAULT_PRINT_OPTIONS, overview: false })).every((v) => !v));
 });
 
 test("contents list: only the sections chosen, in document order, numbered by position", () => {
   const all = contentsFor(DEFAULT_PRINT_OPTIONS);
-  assert.deepEqual(all.map((c) => c.key), ["overview", "coaches", "events", "trends", "matches", "injuries"], "topics is off by default");
+  assert.deepEqual(all.map((c) => c.key), ["overview", "coaches", "athletes", "meetings", "events", "trends", "matches", "injuries"], "topics is off by default");
   assert.ok(all.every((c) => c.title && c.desc));
-  assert.deepEqual(contentsFor({ ...DEFAULT_PRINT_OPTIONS, overview: false, trends: false, topics: true }).map((c) => c.key), ["coaches", "events", "topics", "matches", "injuries"]);
+  assert.deepEqual(contentsFor({ ...DEFAULT_PRINT_OPTIONS, overview: false, athletes: false, meetings: false, trends: false, topics: true }).map((c) => c.key), ["coaches", "events", "topics", "matches", "injuries"]);
   assert.deepEqual(contentsFor(Object.fromEntries(Object.keys(DEFAULT_PRINT_OPTIONS).map((k) => [k, false]))), []);
 });

@@ -1,19 +1,15 @@
 // หน้า Profile ของโค้ช: ข้อมูลบัญชี/ความรับผิดชอบ/งานที่ต้องทำ + ผลการทำงานรายเดือนของโค้ชคนนั้น (ตรรกะล้วนๆ + HTML เป็นสตริง ไม่พึ่ง DOM/Firebase)
-// สูตรตรงกับหน้าสรุปผลงานโค้ชของแอดมิน (print.js): เช็คชื่อนับตามวันฝึกซ้อมจริง ตรงเวลา = บันทึกล่าสุดก่อน 23:59 แผน/รายงานจับคู่ด้วย coachId หรือชื่อ
+// สูตรเดียวกับรายงานประจำเดือนของแอดมิน (print.js): เกณฑ์ = วันซ้อมจริงของรุ่นที่ดูแล (หักวันงดซ้อม) นับเป็นวัน ดู coachDayStats ใน ui-utils.js
 import {
+  coachDayStats,
   coachPositionLabel,
   escapeHtml,
-  getCoachPlayerIds,
-  isCoachSubmissionOnTime,
   isPlayerOwnedByCoach,
-  isRecordOfCoach,
-  isReportLate,
-  isTrainingPlanLate,
   safeHttpUrl,
   teamLogoFallbackHtml,
   teamLogoImg,
   todayBangkok,
-  trainingDaysQuotaForTeamMonth
+  trainingDatesForMonth
 } from "./ui-utils.js";
 import { ageNumberOf } from "./fitness-calc.js";
 import { dateLabel } from "./athlete-windows.js";
@@ -21,39 +17,20 @@ import { formatPhone } from "./player-profile-fields.js";
 
 const inMonth = (record, month) => String(record?.date ?? "").startsWith(month);
 
-// ผลการทำงานของโค้ช coach ในเดือน month — sessions/attendance/plans/reports/meetings/players คือข้อมูลของทีมเดือนนั้น
-export function monthlyStats({ team, month, coach, sessions, attendance, plans, reports, meetings, players }) {
-  const quota = trainingDaysQuotaForTeamMonth(team, month);
-
-  // วันฝึกซ้อมจริงของเดือน (session ที่ไม่ใช่ noTraining) รวม doc ซ้ำวันเดียวกัน — เหมือน print.js
-  const byDate = new Map();
-  for (const s of sessions.filter((s) => inMonth(s, month) && !s.noTraining)) {
-    if (!byDate.has(s.date)) byDate.set(s.date, { date: s.date, ids: [] });
-    byDate.get(s.date).ids.push(s.id);
-  }
-  const myPlayerIds = getCoachPlayerIds(coach, players);
-  let checkinDays = 0;
-  let checkinOnTime = 0;
-  for (const s of byDate.values()) {
-    const mine = attendance.filter((a) => s.ids.includes(a.sessionId) && myPlayerIds.has(a.playerId));
-    if (mine.length === 0) continue;
-    checkinDays += 1;
-    if (isCoachSubmissionOnTime(s, mine)) checkinOnTime += 1;
-  }
-
-  const myPlans = plans.filter((p) => inMonth(p, month) && isRecordOfCoach(p, coach));
-  const plansLate = myPlans.filter((p) => isTrainingPlanLate(p)).length;
-  const myReports = reports.filter((r) => inMonth(r, month) && isRecordOfCoach(r, coach));
-  const reportsLate = myReports.filter((r) => isReportLate(r)).length;
+// ผลการทำงานของโค้ช coach ในเดือน month — sessions/attendance/plans/reports/meetings/players/matchReports คือข้อมูลของทีมเดือนนั้น
+// eventDocs = monthlyEvents ของทีม · today = เดือนที่ยังไม่จบนับเกณฑ์ถึงวันนี้
+export function monthlyStats({ team, month, coach, sessions, attendance, plans, reports, meetings, players, eventDocs = [], matchReports = [], today }) {
+  const dates = trainingDatesForMonth(team, month, { ageGroups: coach.ageGroups || [], sessions, eventDocs, matchReports, today });
+  const days = coachDayStats({ dates, coach, sessions, attendance, plans, reports, players });
 
   const myMeetings = meetings.filter((m) => inMonth(m, month) && (m.coachIds || []).includes(coach.id));
   const status = (m) => (m.attendance || {})[coach.id];
 
   return {
-    quota,
-    checkin: { days: checkinDays, onTime: checkinOnTime, late: checkinDays - checkinOnTime },
-    plans: { total: myPlans.length, onTime: myPlans.length - plansLate, late: plansLate },
-    reports: { total: myReports.length, late: reportsLate },
+    quota: days.quota,
+    checkin: { days: days.checkin.days, onTime: days.checkin.onTime, late: days.checkin.late },
+    plans: { total: days.plan.days, onTime: days.plan.onTime, late: days.plan.late },
+    reports: { total: days.report.days, late: days.report.late },
     meetings: {
       total: myMeetings.length,
       attended: myMeetings.filter((m) => status(m) === "attended").length,

@@ -12,27 +12,25 @@ import {
   teamLogoImg,
   statCard,
   applyDataLabels,
-  isTrainingPlanLate,
-  trainingDaysQuotaForTeamMonth,
   isRecordOfCoach,
   matchResultBadge,
   injurySeverityBadge,
   injuryStatusBadge,
   ageGroupSortKey,
   ageGroupNumber,
-  getCoachPlayerIds,
-  isCoachSubmissionOnTime,
-  isReportLate,
   escapeHtml,
   monthDateRange,
   teamDateRangeQuery,
-  thisMonthBangkok
+  thisMonthBangkok,
+  todayBangkok
 } from "./ui-utils.js";
 import { staffCan } from "./staff-perms.js";
 import { injuryStatsHtml } from "./injury-stats-view.js";
 import { TEAM_THEMES, applyTeamTheme } from "./team-theme.js";
-import { PRINT_SECTIONS, mergeCoachRows, pctTone, readPrintOptions, contentsFor, sectionPageBreaks, sortCoachRows, teamKpis, topAttention } from "./print-coach-summary.js";
-import { eventMonthStats, eventRowsHtml, teamEventsModel } from "./team-events.js";
+import { PRINT_SECTIONS, pctTone, readPrintOptions, contentsFor, sectionPageBreaks, sortCoachRows, topAttention } from "./print-coach-summary.js";
+import { coachMonth, deltaHtml, meetingsHtml, nextMonthEvents, nextMonthHtml, summaryHtml, summaryLines, topAthletes, topAthletesHtml } from "./print-report-model.js";
+import { addMonthsToMonth } from "./coach-meetings.js";
+import { eventMonthStats } from "./team-events.js";
 
 const statusEl = document.getElementById("status-message");
 const accessGate = document.getElementById("access-gate");
@@ -44,9 +42,12 @@ const printBtn = document.getElementById("print-btn");
 const printMonthSelect = document.getElementById("print-month-select");
 const printMonthLoadBtn = document.getElementById("print-month-load-btn");
 const printKpiCards = document.getElementById("print-kpi-cards");
-const printOverviewExtra = document.getElementById("print-overview-extra");
+const printSummary = document.getElementById("print-summary");
+const printQuotaNote = document.getElementById("print-quota-note");
+const printAthletes = document.getElementById("print-athletes");
+const printMeetings = document.getElementById("print-meetings");
+const printEventsTitle = document.getElementById("print-events-title");
 const printAttention = document.getElementById("print-attention");
-const printEventCards = document.getElementById("print-event-cards");
 const printEventBody = document.getElementById("print-event-body");
 const printCoachBody = document.getElementById("print-coach-body");
 const printTrainingPlanQuotaBar = document.getElementById("print-training-plan-quota-bar");
@@ -66,7 +67,6 @@ const printInjuryBody = document.getElementById("print-injury-body");
 let currentPrintTeam = null;
 let currentPrintAgeGroup = null;
 let currentCoachRows = []; // แถวผลงานโค้ชที่รวมแล้ว (เรียงใหม่ได้ทันทีเมื่อเปลี่ยนตัวเลือก ไม่ต้องโหลดข้อมูลใหม่)
-let currentQuota = 0;
 
 // ตัวเลือกส่วนที่จะพิมพ์ — จำไว้ในเครื่องนี้ ส่วนที่ไม่ได้ติ๊กซ่อนทั้งบนหน้าจอและในใบพิมพ์ (ซ่อนอย่างเดียว ข้อมูลยังโหลดชุดเดียวกัน)
 const PRINT_OPTIONS_KEY = "footelligence-print-options";
@@ -87,6 +87,8 @@ function applyPrintOptions() {
     el?.classList.toggle("print-page-section", breaks[key]); // หัวข้อแรกที่แสดงอยู่ติดกับหัวรายงาน ที่เหลือขึ้นหน้าใหม่
   }
   renderCoachSummary();
+  // เลขหน้าหัวข้อตรงกับสารบัญ
+  contentsFor(printOptions).forEach((c, i) => document.querySelectorAll(`[data-report-no="${c.key}"]`).forEach((el) => (el.textContent = String(i + 1))));
   // สารบัญหน้าแรก: เฉพาะหัวข้อที่เลือกพิมพ์
   document.getElementById("print-contents-list").innerHTML = contentsFor(printOptions)
     .map((c, i) => `<li><span class="report-contents-no">${i + 1}</span><span><strong>${escapeHtml(c.title)}</strong> <span class="report-contents-desc">— ${escapeHtml(c.desc)}</span></span></li>`)
@@ -126,9 +128,19 @@ printMonthLoadBtn.addEventListener("click", () => {
   loadPrintSummary(currentPrintTeam, currentPrintAgeGroup, printMonthSelect.value);
 });
 
-// สรุปนี้เดิมมีตารางรายชื่อนักกีฬา+สถิติการเข้าซ้อมรายบุคคลด้วย แต่ผู้ใช้แจ้งให้ตัดออก เพราะหน้านี้ตั้งใจให้เป็น
-// สรุป "การทำงานของโค้ช" (ส่งแผนการฝึกซ้อม/รายงานผลการแข่งขัน ตรงเวลาหรือไม่) และ "รายชื่อนักกีฬาที่บาดเจ็บ"
-// เท่านั้น ไม่ใช่สรุปข้อมูลรายบุคคลของนักกีฬาทุกคน — ดู loadPrintExtras() ด้านล่างสำหรับ 3 หัวข้อที่เหลือ
+// รายงานนี้เน้นการทำงานของโค้ช ข้อมูลรายบุคคลของนักกีฬามีเฉพาะนักกีฬาดีเด่นรุ่นละ 1 คนและรายชื่อที่บาดเจ็บ
+// (ไม่ใช่ตารางนักกีฬาทุกคน) — ตัวเลขและ HTML ของแต่ละหัวข้ออยู่ใน print-report-model.js
+// ชื่อทีมและเดือนที่มุมล่างซ้ายของทุกหน้าพิมพ์ (เลขหน้าอยู่มุมขวาใน print.html)
+function setRunningFooter(text) {
+  let style = document.querySelector("style[data-running-footer]");
+  if (!style) {
+    style = document.createElement("style");
+    style.dataset.runningFooter = "";
+    document.head.appendChild(style);
+  }
+  style.textContent = `@page { @bottom-left { content: ${JSON.stringify(text)}; font-size: 9pt; color: #555; } }`;
+}
+
 async function loadPrintSummary(team, ageGroup, month) {
   setStatus("กำลังโหลดข้อมูล...");
   currentPrintTeam = team;
@@ -146,6 +158,8 @@ async function loadPrintSummary(team, ageGroup, month) {
   printScopeLabel.textContent = ageGroup === "__ALL__" ? "ทุกรุ่นอายุ" : `รุ่นอายุ ${ageGroup}`;
   printGeneratedAt.textContent = `สร้างสรุปเมื่อ ${new Date().toLocaleString("th-TH", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Bangkok" })}`;
   document.title = `FOOTELLIGENCE DATA — สรุป ${scopeText}`;
+
+  setRunningFooter(`${team} · ${monthLabel}`);
 
   await loadPrintExtras(team, ageGroup, month);
   applyPrintOptions();
@@ -503,9 +517,9 @@ function renderCoachSummary() {
         <tr>
           <td class="emphasis">${escapeHtml(r.coach.name ?? "-")}</td>
           <td>${escapeHtml((r.coach.ageGroups || []).join(", ") || "-")}</td>
-          <td>${coachMetricCell(r.plan, currentQuota)}</td>
-          <td>${coachMetricCell(r.checkin, currentQuota)}</td>
-          <td>${coachMetricCell(r.report, currentQuota)}</td>
+          <td>${coachMetricCell(r.plan, r.quota)}</td>
+          <td>${coachMetricCell(r.checkin, r.quota)}</td>
+          <td>${coachMetricCell(r.report, r.quota)}</td>
           <td><span class="badge badge-${pctTone(r.completePercent)}">${complete}</span></td>
           <td>${flags}</td>
         </tr>`;
@@ -514,93 +528,75 @@ function renderCoachSummary() {
   applyDataLabels(printCoachBody);
 }
 
+const docsOf = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+// ข้อมูลของทีมในเดือนเดียว (ใช้ทั้งเดือนที่รายงานและเดือนก่อนสำหรับเทียบ) — ดึงเฉพาะเดือนนั้นที่ query เลย
+async function loadMonthData(team, month) {
+  const { start, end } = monthDateRange(month);
+  const byDate = (name) => getDocs(teamDateRangeQuery(name, team, start, end)).then(docsOf);
+  const [sessions, attendance, plans, reports, matchReports, injuries, eventDocs] = await Promise.all([
+    byDate("sessions"),
+    byDate("attendance"),
+    byDate("trainingPlans"),
+    byDate("trainingReports"),
+    byDate("matchReports"),
+    byDate("injuryReports"),
+    // Event ของเดือนนั้นใช้หักวันงดซ้อม (ดึงไม่สำเร็จ = นับตามปฏิทินไปก่อน และแจ้งในหมายเหตุเกณฑ์)
+    getDocs(query(collection(db, "monthlyEvents"), where("team", "==", team), where("month", "==", month))).then(docsOf).catch((err) => (console.error(err), null))
+  ]);
+  return { sessions, attendance, plans, reports, matchReports, injuries, eventDocs: eventDocs ?? [], eventsFailed: eventDocs === null };
+}
+
+const orNull = (promise) => promise.catch((err) => (console.error(err), null));
+
 async function loadPrintExtras(team, ageGroup, month) {
-  // ดึงเฉพาะเดือนที่เลือกที่ query เลย (เดิมดึงของทีมทุกเดือนมากรองทีหลัง — attendance โตทุกวันจึงช้าลง/แพงขึ้นเรื่อยๆ)
-  // ยกเว้น players/coaches ที่เป็นรายชื่อปัจจุบัน ไม่ผูกกับเดือน
-  const { start: monthStart, end: monthEnd } = monthDateRange(month);
-  const [trainingPlanSnap, matchSnap, injurySnap, coachSnap, sessionSnap, attendanceSnap, playersSnap, trainingReportSnap, eventSnap] =
-    await Promise.all([
-      getDocs(teamDateRangeQuery("trainingPlans", team, monthStart, monthEnd)),
-      getDocs(teamDateRangeQuery("matchReports", team, monthStart, monthEnd)),
-      getDocs(teamDateRangeQuery("injuryReports", team, monthStart, monthEnd)),
-      getDocs(query(collection(db, "coaches"), where("team", "==", team), where("role", "==", "coach"))),
-      getDocs(teamDateRangeQuery("sessions", team, monthStart, monthEnd)),
-      getDocs(teamDateRangeQuery("attendance", team, monthStart, monthEnd)),
-      getDocs(query(collection(db, "players"), where("team", "==", team))),
-      getDocs(teamDateRangeQuery("trainingReports", team, monthStart, monthEnd)),
-      // Event ที่โค้ชแจ้งไว้ (ดึงไม่สำเร็จ = แสดงหมายเหตุในส่วน Event ไม่ล้มทั้งใบรายงาน)
-      getDocs(query(collection(db, "monthlyEvents"), where("team", "==", team), where("month", "==", month))).catch((err) => (console.error(err), null))
-    ]);
+  const prevMonth = addMonthsToMonth(month, -1);
+  const nextMonth = addMonthsToMonth(month, 1);
+  const byTeamMonth = (name, m) => getDocs(query(collection(db, name), where("team", "==", team), where("month", "==", m))).then(docsOf);
+  const [data, prevData, coachSnap, playersSnap, nextDocs, meetings, recapDocs] = await Promise.all([
+    loadMonthData(team, month),
+    orNull(loadMonthData(team, prevMonth)),
+    getDocs(query(collection(db, "coaches"), where("team", "==", team), where("role", "==", "coach"))),
+    getDocs(query(collection(db, "players"), where("team", "==", team))),
+    orNull(byTeamMonth("monthlyEvents", nextMonth)),
+    orNull(byTeamMonth("coachMeetings", month)),
+    orNull(byTeamMonth("coachMeetingRecaps", month))
+  ]);
 
-  let coaches = [];
-  coachSnap.forEach((d) => coaches.push({ id: d.id, ...d.data() }));
-  if (ageGroup !== "__ALL__") {
-    coaches = coaches.filter((c) => (c.ageGroups || []).includes(ageGroup));
-  }
-  coaches.sort(
-    (a, b) => ageGroupSortKey(a.ageGroups) - ageGroupSortKey(b.ageGroups) || (a.name ?? "").localeCompare(b.name ?? "")
-  );
-
-  // จำนวนวันฝึกซ้อมจริงของเดือนนั้น (sessions ที่ team สร้างไว้ และไม่ได้ถูกทำเครื่องหมาย noTraining) — ใช้เป็น
-  // เกณฑ์ "ต้องส่ง/ต้องเช็คชื่อ" ร่วมกันทั้งสรุปแผนการฝึกซ้อมและสรุปการเช็คชื่อด้านล่าง เพราะวันที่ฝึกซ้อมต้องตรงกับ
-  // วันที่ส่งแผนการฝึกซ้อม (ไม่ใช่เกณฑ์คงที่ต่อเดือนแบบเดิมอีกต่อไป)
-  let sessions = [];
-  sessionSnap.forEach((d) => sessions.push({ id: d.id, ...d.data() }));
-  // รวม session doc ที่มีวันที่ซ้ำกันให้เหลือ 1 รายการต่อวัน (บางครั้งมี session doc ซ้ำวันเดียวกันมากกว่า 1 ใบ
-  // เช่น สร้างผิดพลาด/สร้างซ้ำ — เจอจริงจนต้อง dedupe ไว้แล้วใน computeMissingPlanDaysByTeam ของ ui-utils.js)
-  // ไม่งั้นกราฟแนวโน้มด้านล่างจะมีแท่ง/ป้ายวันที่ซ้ำกัน และตัวเศษของ "เช็คชื่อตรงวันฝึกซ้อม" จะถูกนับซ้ำสองเท่า
-  // ในวันนั้น — เก็บ ids ของทุก session doc ในวันนั้นไว้ (แทน id เดี่ยว) เพื่อให้ยังจับคู่ attendance ที่อาจผูกกับ
-  // doc ใดก็ได้ในวันนั้นได้ครบ
-  const monthSessionsByDate = new Map();
-  for (const s of sessions.filter((s) => (s.date || "").startsWith(month) && !s.noTraining)) {
-    if (!monthSessionsByDate.has(s.date)) monthSessionsByDate.set(s.date, { date: s.date, ids: [] });
-    monthSessionsByDate.get(s.date).ids.push(s.id);
-  }
-  const monthSessions = Array.from(monthSessionsByDate.values()).sort((a, b) => a.date.localeCompare(b.date));
-
-  let attendanceRecords = [];
-  attendanceSnap.forEach((d) => attendanceRecords.push(d.data()));
-
-  let allPlayers = [];
-  playersSnap.forEach((d) => allPlayers.push({ id: d.id, ...d.data() }));
+  const teamCoaches = docsOf(coachSnap);
+  const coaches = teamCoaches
+    .filter((c) => ageGroup === "__ALL__" || (c.ageGroups || []).includes(ageGroup))
+    .sort((a, b) => ageGroupSortKey(a.ageGroups) - ageGroupSortKey(b.ageGroups) || (a.name ?? "").localeCompare(b.name ?? ""));
+  const allPlayers = docsOf(playersSnap);
   const scopedPlayers = ageGroup === "__ALL__" ? allPlayers : allPlayers.filter((p) => p.ageGroup === ageGroup);
+  const inScope = (list, key) => (ageGroup === "__ALL__" ? list : list.filter((x) => (key === "ageGroups" ? (x.ageGroups || []).includes(ageGroup) : x.ageGroup === ageGroup)));
+  const today = todayBangkok();
 
-  // ---------- สรุปการส่งแผนการฝึกซ้อมรายวัน แยกรายโค้ช (ตรงเวลา/สาย/เกณฑ์ที่ต้องส่ง/% ตรงเวลา) ----------
-  // จับคู่แผนกับโค้ชด้วยชื่อ (coachName) ไม่ใช่ coachId เพราะถ้าผู้ดูแลระบบสวมบทบาทส่งแทนโค้ช coachId จะกลายเป็น
-  // uid ของผู้ดูแลระบบเอง (หลักการเดียวกับ computeCoachMonthlySummaryRows ในหน้า attendance.html) — คอลัมน์
-  // "จำนวนทั้งหมดที่ต้องส่ง" แสดงจำนวนวันฝึกซ้อมจริงของทีมนี้ในเดือนนี้ (ตามตารางฝึกซ้อมปกติของทีม ดู
-  // TEAM_TRAINING_WEEKDAYS) ไม่ใช่เกณฑ์คงที่ทุกทีมเท่ากันแบบเดิม — ส่วน % ตรงเวลา เทียบกับจำนวนที่ส่งจริง
-  // (onTime/(onTime+late)) วัดคุณภาพความตรงเวลาของสิ่งที่ส่งมาแล้ว
-  const monthlyQuota = trainingDaysQuotaForTeamMonth(team, month);
-  let plans = [];
-  trainingPlanSnap.forEach((d) => plans.push(d.data()));
-  plans = plans.filter((p) => (p.date || "").startsWith(month));
-  if (ageGroup !== "__ALL__") {
-    plans = plans.filter((p) => (p.ageGroups || []).includes(ageGroup));
-  }
+  // ---------- ผลงานโค้ช ----------
+  const scopedData = (d) => ({ ...d, plans: inScope(d.plans, "ageGroups") });
+  const current = coachMonth({ team, month, coaches, players: scopedPlayers, data: scopedData(data), today });
+  const previous = prevData ? coachMonth({ team, month: prevMonth, coaches, players: scopedPlayers, data: scopedData(prevData), today }) : null;
+  currentCoachRows = current.rows;
+  renderCoachSummary();
 
-  const coachRows = coaches.map((c) => {
-    const myPlans = plans.filter((p) => isRecordOfCoach(p, c));
-    const late = myPlans.filter((p) => isTrainingPlanLate(p)).length;
-    const total = myPlans.length;
-    const onTime = total - late;
-    // ถ้าส่งเกินเกณฑ์ (total > quota) ถือว่าไม่มีจำนวนที่ "ไม่ส่ง" เหลือ ไม่ใช่ค่าติดลบ
-    const missing = Math.max(monthlyQuota - total, 0);
-    const onTimePercent = total > 0 ? Math.round((onTime / total) * 100) : null;
-    return { coach: c, onTime, late, missing, onTimePercent };
-  });
+  const sum = (key) => current.rows.reduce((total, r) => total + r.plan[key], 0);
+  printTrainingPlanQuotaBar.innerHTML = buildQuotaProportionBarHtml(sum("onTime"), sum("late"), sum("missing"));
+  printTrainingPlanTrend.innerHTML = buildCoachDailyTrendSvg(current.daily.plan, coaches.length);
+  printCheckinTrend.innerHTML = buildCoachDailyTrendSvg(current.daily.checkin, coaches.length, { noneLabel: "ยังไม่เช็คชื่อ", verb: "เช็คชื่อ" });
+  printReportTrend.innerHTML = buildCoachDailyTrendSvg(current.daily.report, coaches.length, { noneLabel: "ยังไม่ส่งรายงาน" });
 
-  printTrainingPlanQuotaBar.innerHTML = buildQuotaProportionBarHtml(
-    coachRows.reduce((sum, r) => sum + r.onTime, 0),
-    coachRows.reduce((sum, r) => sum + r.late, 0),
-    coachRows.reduce((sum, r) => sum + r.missing, 0)
-  );
+  const leaves = eventMonthStats(inScope(data.eventDocs.flatMap((d) => d.events || []), "ageGroups")).leaves;
+  printQuotaNote.textContent = [
+    "เกณฑ์ต้องส่ง = วันซ้อมของรุ่นที่โค้ชดูแล หักวันไม่มีซ้อม วันแข่ง และ Event งดซ้อม",
+    today.startsWith(month) ? `นับถึง ${new Date(`${today}T00:00:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" })}` : "",
+    data.eventsFailed ? "โหลด Event ไม่สำเร็จ จึงยังไม่ได้หักวันงดซ้อมจาก Event" : `โค้ชลาเดือนนี้ ${leaves} ครั้ง`
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   // แผนที่ชื่อโค้ชไม่ตรงกับโค้ชคนใดในทีมเลย (เช่น โค้ชถูกเปลี่ยนชื่อ/ส่งด้วยอีเมล) จะไม่ถูกนับในแถวโค้ชด้านบน —
   // แจ้งให้เห็นชัดใต้ตาราง แทนที่จะหายเงียบจนดูเหมือนโค้ชไม่ได้ส่ง
-  const teamCoaches = [];
-  coachSnap.forEach((d) => teamCoaches.push({ id: d.id, ...d.data() }));
-  const unmatchedPlans = plans.filter((p) => !teamCoaches.some((tc) => isRecordOfCoach(p, tc)));
+  const unmatchedPlans = inScope(data.plans, "ageGroups").filter((p) => !teamCoaches.some((tc) => isRecordOfCoach(p, tc)));
   const unmatchedNoteId = "print-training-plan-unmatched";
   document.getElementById(unmatchedNoteId)?.remove();
   if (unmatchedPlans.length > 0) {
@@ -616,26 +612,9 @@ async function loadPrintExtras(team, ageGroup, month) {
     printCoachBody.closest("table").insertAdjacentElement("afterend", note);
   }
 
-  // กราฟแนวโน้มยังอิงวันฝึกซ้อมจริง (monthSessions) เพื่อให้แกน X ตรงกับกราฟเช็คชื่อด้านล่าง ไม่ใช่ทุกวันปฏิทิน
-  const planDailyCounts = monthSessions.map((s) => {
-    let dOnTime = 0;
-    let dLate = 0;
-    let dNone = 0;
-    for (const c of coaches) {
-      const dayPlans = plans.filter((p) => p.date === s.date && isRecordOfCoach(p, c));
-      if (dayPlans.length === 0) {
-        dNone += 1;
-        continue;
-      }
-      if (dayPlans.some((p) => !isTrainingPlanLate(p))) dOnTime += 1;
-      else dLate += 1;
-    }
-    return { date: s.date, onTime: dOnTime, late: dLate, none: dNone };
-  });
-  printTrainingPlanTrend.innerHTML = buildCoachDailyTrendSvg(planDailyCounts, coaches.length);
-
   // หัวข้อการฝึกซ้อมที่ใช้ในเดือนนี้ แยกผู้เล่น/ผู้รักษาประตู (trainingType) — ไม่รวมประเภท "Circuit training"
   // เพราะไม่ใช่ทั้งฝั่งผู้เล่นหรือผู้รักษาประตูโดยเฉพาะ
+  const plans = inScope(data.plans, "ageGroups");
   printTrainingPlanTopicsPlayer.innerHTML = buildTopicBarChartSvg(
     countPlanTopics(plans.filter((p) => p.trainingType === "Player")),
     TEAM_THEMES[team]?.accent ?? "#2563eb"
@@ -645,137 +624,20 @@ async function loadPrintExtras(team, ageGroup, month) {
     "#f59e0b"
   );
 
-  // ---------- สรุปการเช็คชื่อ + ให้คะแนนนักกีฬารายวัน แยกรายโค้ช ----------
-  // เกณฑ์เดียวกับสรุปแผนการฝึกซ้อมด้านบน คือวันฝึกซ้อมจริง (monthSessions) — วัดว่าโค้ชเช็คชื่อ+ให้คะแนน "ตรงกับ
-  // วันที่ทีมฝึกซ้อมจริง" กี่วันจากทั้งหมด ไม่ใช่แค่ดูอัตราตรงเวลาของที่เช็คชื่อมาแล้วเฉยๆ (เกณฑ์เดียวกับ
-  // checkinDays/isCoachSubmissionOnTime ใน computeCoachMonthlySummaryRows ของ attendance.js)
-  const checkinRows = coaches.map((c) => {
-    const myPlayerIds = getCoachPlayerIds(c, scopedPlayers);
-    let checkinDays = 0;
-    let onTime = 0;
-    for (const s of monthSessions) {
-      const myAttendanceForSession = attendanceRecords.filter((a) => s.ids.includes(a.sessionId) && myPlayerIds.has(a.playerId));
-      if (myAttendanceForSession.length === 0) continue;
-      checkinDays += 1;
-      if (isCoachSubmissionOnTime(s, myAttendanceForSession)) onTime += 1;
-    }
-    const late = checkinDays - onTime;
-    // เกณฑ์ "ต้องเช็คชื่อ" ใช้จำนวนวันฝึกซ้อมจริงของทีมนี้ในเดือนนี้ (monthlyQuota เดียวกับแผนการฝึกซ้อมด้านบน
-    // เพราะทั้งสองกิจกรรมควรเกิดขึ้นทุกวันฝึกซ้อมจริงเท่ากัน) ไม่ใช่ตัวเลขคงที่แบบเดิม — checkinDays ยังนับจาก
-    // วันฝึกซ้อมจริง (monthSessions) เหมือนเดิม เพราะเช็คชื่อได้เฉพาะวันที่มี session จริงเท่านั้น แต่ % เทียบกับ
-    // เกณฑ์นี้แทน — missing ใช้แสดงในแถบสัดส่วนของตาราง (ไม่มีคอลัมน์ตัวเลขแยกเหมือนตารางแผนการฝึกซ้อม)
-    const matchPercent = Math.round((checkinDays / monthlyQuota) * 100);
-    const missing = Math.max(monthlyQuota - checkinDays, 0);
-    return { coach: c, checkinDays, onTime, late, missing, matchPercent };
+  // ---------- นักกีฬาดีเด่น / การประชุม ----------
+  printAthletes.innerHTML = topAthletesHtml(topAthletes({ players: scopedPlayers, attendance: data.attendance, sessions: data.sessions, month }));
+  applyTableLabels(printAthletes);
+  printMeetings.innerHTML = meetingsHtml({
+    meetings,
+    recaps: recapDocs === null ? null : new Map(recapDocs.map((r) => [r.id, r])),
+    today,
+    coachIds: new Set(coaches.map((c) => c.id)),
+    ageGroup
   });
-
-  const checkinDailyCounts = monthSessions.map((s) => {
-    let dOnTime = 0;
-    let dLate = 0;
-    let dNone = 0;
-    for (const c of coaches) {
-      const myPlayerIds = getCoachPlayerIds(c, scopedPlayers);
-      const myAttendanceForSession = attendanceRecords.filter((a) => s.ids.includes(a.sessionId) && myPlayerIds.has(a.playerId));
-      if (myAttendanceForSession.length === 0) {
-        dNone += 1;
-        continue;
-      }
-      if (isCoachSubmissionOnTime(s, myAttendanceForSession)) dOnTime += 1;
-      else dLate += 1;
-    }
-    return { date: s.date, onTime: dOnTime, late: dLate, none: dNone };
-  });
-  printCheckinTrend.innerHTML = buildCoachDailyTrendSvg(checkinDailyCounts, coaches.length, { noneLabel: "ยังไม่เช็คชื่อ", verb: "เช็คชื่อ" });
-
-  // ---------- สรุปการส่งรายงานการฝึกซ้อม แยกรายโค้ช ----------
-  // คนละอย่างกับ "แผนการฝึกซ้อม" (ส่งก่อนซ้อม) — รายงานนี้ส่งหลังซ้อมจบ และไม่มีฟิลด์ ageGroups ในตัวเอง (1
-  // รายงานต่อโค้ชต่อวัน ไม่แยกตามรุ่นอายุ) จึงกรองตามรายชื่อโค้ชในขอบเขต (coaches) แทนการกรองตัวรายงานเอง — เกณฑ์
-  // "ต้องส่ง" ใช้ monthlyQuota เดียวกับแผนการฝึกซ้อม/เช็คชื่อด้านบน (จำนวนวันฝึกซ้อมจริงของทีมตามปฏิทิน) ไม่ใช่
-  // จำนวน session ที่มีคนสร้างจริงอีกต่อไป (เดิมใช้ monthSessions.length เป็นเกณฑ์ ทำให้ถ้าทีมไม่ได้สร้าง session
-  // ครบทุกวันฝึกซ้อมจริง เกณฑ์จะลดตามไปด้วยเหมือนกับปัญหาที่แก้ในส่วนแผนการฝึกซ้อม/เช็คชื่อ) — ส่วนตัวเศษ
-  // (matchDays/onTime) ยังนับจาก monthSessions เหมือนเดิม เพราะส่งรายงานได้เฉพาะวันที่มี session จริงเท่านั้น
-  let reports = [];
-  trainingReportSnap.forEach((d) => reports.push(d.data()));
-  reports = reports.filter((r) => (r.date || "").startsWith(month));
-
-  const reportRows = coaches.map((c) => {
-    const myReports = reports.filter((r) => isRecordOfCoach(r, c));
-    let matchDays = 0;
-    let onTime = 0;
-    for (const s of monthSessions) {
-      const dayReports = myReports.filter((r) => r.date === s.date);
-      if (dayReports.length === 0) continue;
-      matchDays += 1;
-      if (dayReports.some((r) => !isReportLate(r))) onTime += 1;
-    }
-    const late = matchDays - onTime;
-    const matchPercent = Math.round((matchDays / monthlyQuota) * 100);
-    const missing = Math.max(monthlyQuota - matchDays, 0);
-    return { coach: c, matchDays, onTime, late, missing, matchPercent };
-  });
-
-  const reportDailyCounts = monthSessions.map((s) => {
-    let dOnTime = 0;
-    let dLate = 0;
-    let dNone = 0;
-    for (const c of coaches) {
-      const dayReports = reports.filter((r) => r.date === s.date && isRecordOfCoach(r, c));
-      if (dayReports.length === 0) {
-        dNone += 1;
-        continue;
-      }
-      if (dayReports.some((r) => !isReportLate(r))) dOnTime += 1;
-      else dLate += 1;
-    }
-    return { date: s.date, onTime: dOnTime, late: dLate, none: dNone };
-  });
-  printReportTrend.innerHTML = buildCoachDailyTrendSvg(reportDailyCounts, coaches.length, { noneLabel: "ยังไม่ส่งรายงาน" });
-
-  // ---------- ความสอดคล้องของการทำงานประจำวัน (แผน + เช็คชื่อ + รายงาน) แยกรายโค้ช ----------
-  // นับเฉพาะวันฝึกซ้อมจริง (monthSessions) — planCount/checkinCount/reportCount นับแยกแต่ละอย่างว่าทำกี่วัน (ไม่
-  // สนว่าตรงเวลาหรือสาย เพราะความตรงเวลาแยกดูได้แล้วในแต่ละส่วนด้านบน) ส่วน complete นับเฉพาะวันที่ทำครบทั้ง 3
-  // อย่างพร้อมกันเท่านั้น (คนละความหมายกับ planCount ฯลฯ ซึ่งอาจทำแยกกันคนละวันก็ได้) — เกณฑ์ "วันฝึกซ้อมทั้งหมด"
-  // ใช้ monthlyQuota เหมือน 3 ส่วนด้านบน (ดูเหตุผลที่คอมเมนต์ของสรุปการส่งรายงานการฝึกซ้อม) ไม่ใช่ monthSessions.length
-  const consistencyRows = coaches.map((c) => {
-    const myPlayerIds = getCoachPlayerIds(c, scopedPlayers);
-    const myPlans = plans.filter((p) => isRecordOfCoach(p, c));
-    const myReports = reports.filter((r) => isRecordOfCoach(r, c));
-    let planCount = 0;
-    let checkinCount = 0;
-    let reportCount = 0;
-    let complete = 0;
-    for (const s of monthSessions) {
-      const hasPlan = myPlans.some((p) => p.date === s.date);
-      const hasCheckin = attendanceRecords.some((a) => s.ids.includes(a.sessionId) && myPlayerIds.has(a.playerId));
-      const hasReport = myReports.some((r) => r.date === s.date);
-      if (hasPlan) planCount += 1;
-      if (hasCheckin) checkinCount += 1;
-      if (hasReport) reportCount += 1;
-      if (hasPlan && hasCheckin && hasReport) complete += 1;
-    }
-    // ถ้าทำครบเกินเกณฑ์ (เช่น team มี session จริงมากกว่า monthlyQuota) ถือว่าไม่มีจำนวนที่ "ขาด" เหลือ ไม่ใช่ค่าติดลบ
-    const incomplete = Math.max(monthlyQuota - complete, 0);
-    const completePercent = Math.round((complete / monthlyQuota) * 100);
-    return { coach: c, planCount, checkinCount, reportCount, complete, incomplete, completePercent };
-  });
-
-  // ---------- รวมเป็นตารางผลงานโค้ชตารางเดียว + การ์ดตัวเลขหลักของทีม ----------
-  currentCoachRows = mergeCoachRows({ coaches, planRows: coachRows, checkinRows, reportRows, consistencyRows });
-  currentQuota = monthlyQuota;
-  const kpi = teamKpis(currentCoachRows);
-  const pctText = (v) => (v === null ? "-" : `${v}%`);
-  // ตัวเลข % ของทีมใช้สีตามเกณฑ์เดียวกับป้ายในตาราง (≥ 80 เขียว · 50–79 เหลือง · ต่ำกว่า 50 แดง)
-  const kpiPct = (v) => `<span class="kpi-${pctTone(v)}">${pctText(v)}</span>`;
-  printKpiCards.innerHTML = statCard("โค้ชทั้งหมด", kpi.coaches) + statCard("แผนตรงเวลา", kpiPct(kpi.planPct)) + statCard("เช็คชื่อตรงเวลา", kpiPct(kpi.checkinPct)) + statCard("รายงานตรงเวลา", kpiPct(kpi.reportPct));
-  renderCoachSummary();
+  applyTableLabels(printMeetings);
 
   // ---------- รายงานผลการแข่งขัน ----------
-  let matches = [];
-  matchSnap.forEach((d) => matches.push(d.data()));
-  matches = matches.filter((m) => (m.date || "").startsWith(month));
-  if (ageGroup !== "__ALL__") {
-    matches = matches.filter((m) => m.ageGroup === ageGroup);
-  }
+  const matches = inScope(data.matchReports, "ageGroup");
   matches.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 
   printMatchCards.innerHTML =
@@ -808,12 +670,7 @@ async function loadPrintExtras(team, ageGroup, month) {
   }
 
   // ---------- รายงานอาการบาดเจ็บ ----------
-  let injuries = [];
-  injurySnap.forEach((d) => injuries.push(d.data()));
-  injuries = injuries.filter((i) => (i.date || "").startsWith(month));
-  if (ageGroup !== "__ALL__") {
-    injuries = injuries.filter((i) => i.ageGroup === ageGroup);
-  }
+  const injuries = inScope(data.injuries, "ageGroup");
   injuries.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 
   printInjuryCards.innerHTML =
@@ -845,42 +702,42 @@ async function loadPrintExtras(team, ageGroup, month) {
     applyDataLabels(printInjuryBody);
   }
 
-  renderEventsAndOverview({ eventSnap, coaches, ageGroup, month, matches, injuries });
-}
+  // หัวข้อที่ไม่มีข้อมูลแสดงบรรทัดเดียว ไม่พิมพ์การ์ดเลข 0 กับตารางว่าง
+  showEmpty("match", matches.length === 0);
+  showEmpty("injury", injuries.length === 0);
 
-// ส่วน Event ของเดือน + ภาพรวมหน้าแรก (ต้องรอข้อมูลแข่ง/บาดเจ็บ/ผลงานโค้ชครบก่อน จึงเรียกท้าย loadPrintExtras)
-function renderEventsAndOverview({ eventSnap, coaches, ageGroup, month, matches, injuries }) {
-  // Event: กรองตามรุ่นอายุที่เลือก (ทุกรุ่น = ไม่กรอง) แล้วรวมของโค้ชทุกคนในขอบเขตเป็นรายการเดียว
-  const docs = (eventSnap ? eventSnap.docs.map((d) => d.data()) : []).map((d) => (ageGroup === "__ALL__" ? d : { ...d, events: (d.events || []).filter((e) => (e.ageGroups || []).includes(ageGroup)) }));
-  const scope = coaches.map((c) => ({ id: c.id, name: c.name, ageGroups: c.ageGroups }));
-  const model = teamEventsModel({ team: currentPrintTeam, month, docs, coaches: scope });
-  const stats = eventMonthStats(model.allEvents);
+  // ---------- Event เดือนถัดไป ----------
+  const next = nextMonthEvents({ team, month: nextMonth, docs: nextDocs, coaches, ageGroup });
+  printEventsTitle.textContent = `แผนเดือน${thaiMonth(nextMonth)}`;
+  printEventBody.innerHTML = nextMonthHtml(next);
+  applyTableLabels(printEventBody);
 
-  printEventCards.innerHTML =
-    statCard("Event ที่แจ้ง", stats.total) +
-    statCard("วันที่มี Event งดซ้อม", stats.noTrainingDays) +
-    statCard("นัดแข่งที่แจ้ง", stats.matches) +
-    statCard("โค้ชลา / ไม่อยู่ซ้อม", stats.leaves) +
-    statCard("โค้ชที่ยังไม่แจ้ง Event", eventSnap ? model.summary.missing : "-");
-  const notReported = model.rows.filter((r) => r.status === "none").map((r) => escapeHtml(r.name));
-  printEventBody.innerHTML = `${
-    eventSnap
-      ? model.allEvents.length
-        ? `<div class="card table-wrap">${eventRowsHtml(model.allEvents, { showCoach: true })}</div>`
-        : '<p class="text-sm text-slate-500">ไม่มี Event ที่โค้ชแจ้งไว้ในเดือนนี้</p>'
-      : '<p class="text-sm text-amber-700">โหลดข้อมูล Event ไม่สำเร็จ ตัวเลขส่วนนี้อาจไม่ครบ</p>'
-  }${notReported.length ? `<p class="text-xs text-slate-500">ยังไม่แจ้ง Event: ${notReported.join(", ")}</p>` : ""}`;
-
-  // ภาพรวมหน้าแรก: ตัวเลขเสริม + โค้ชที่ต้องติดตาม 3 อันดับแรก
-  const w = matches.filter((m) => m.result === "ชนะ").length;
-  const d = matches.filter((m) => m.result === "เสมอ").length;
-  const l = matches.filter((m) => m.result === "แพ้").length;
-  printOverviewExtra.innerHTML =
-    statCard("Event ที่โค้ชแจ้ง", eventSnap ? stats.total : "-") +
-    statCard("วันที่มี Event งดซ้อม", eventSnap ? stats.noTrainingDays : "-") +
-    statCard("ผลแข่ง ชนะ-เสมอ-แพ้", matches.length ? `${w}-${d}-${l}` : "-") +
-    statCard("บาดเจ็บที่ยังไม่หาย", injuries.filter((i) => i.status !== "หายแล้ว").length);
-  const top = topAttention(currentCoachRows, 3);
+  // ---------- หน้าแรก: บทสรุป + ตัวเลขหลักเทียบเดือนก่อน + โค้ชที่ต้องติดตาม ----------
+  const prevLabel = thaiMonth(prevMonth, "short");
+  const prevInjuries = prevData ? inScope(prevData.injuries, "ageGroup").length : null;
+  const open = injuries.filter((i) => i.status !== "หายแล้ว").length;
+  const top = topAttention(current.rows, 3);
+  printSummary.innerHTML = summaryHtml(
+    summaryLines({
+      completePct: current.completePct,
+      prevCompletePct: previous?.completePct ?? null,
+      planPct: current.kpi.planPct,
+      prevLabel,
+      attention: topAttention(current.rows, current.rows.length),
+      injuriesOpen: open,
+      next
+    })
+  );
+  // ตัวเลข % ของทีมใช้สีตามเกณฑ์เดียวกับป้ายในตาราง (≥ 80 เขียว · 50–79 เหลือง · ต่ำกว่า 50 แดง)
+  const kpiCard = (label, key) => {
+    const value = current.kpi[key];
+    return statCard(label, `<span class="kpi-${pctTone(value)}">${value === null ? "-" : `${value}%`}</span>${deltaHtml(value, previous?.kpi[key] ?? null, prevLabel)}`);
+  };
+  printKpiCards.innerHTML =
+    kpiCard("แผนตรงเวลา", "planPct") +
+    kpiCard("เช็คชื่อตรงเวลา", "checkinPct") +
+    kpiCard("รายงานตรงเวลา", "reportPct") +
+    statCard("บาดเจ็บรายงานใหม่", `${injuries.length}${deltaHtml(injuries.length, prevInjuries, prevLabel, { neutral: true })}`);
   printAttention.innerHTML = top.length
     ? top
         .map(
@@ -894,6 +751,19 @@ function renderEventsAndOverview({ eventSnap, coaches, ageGroup, month, matches,
         )
         .join("")
     : '<p class="text-sm text-emerald-700">เดือนนี้ไม่มีโค้ชที่ต้องติดตาม — ทุกคนส่งงานครบและตรงเวลา</p>';
+}
+
+const thaiMonth = (month, style = "long") =>
+  new Date(`${month}-01T00:00:00`).toLocaleDateString("th-TH", style === "long" ? { year: "numeric", month: "long" } : { month: "short" });
+
+// ติดชื่อคอลัมน์ให้ทุกตารางในกล่อง (จอแคบแสดงเป็นการ์ด)
+function applyTableLabels(container) {
+  container.querySelectorAll("tbody").forEach((body) => applyDataLabels(body));
+}
+
+function showEmpty(kind, empty) {
+  document.getElementById(`print-${kind}-empty`).classList.toggle("hidden", !empty);
+  document.getElementById(`print-${kind}-detail`).classList.toggle("hidden", empty);
 }
 
 onAuthStateChanged(auth, async (user) => {

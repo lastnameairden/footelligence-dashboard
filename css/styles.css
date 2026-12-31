@@ -1321,3 +1321,16 @@ button.library-week-head:hover, button.library-week-head:focus-visible { color: 
   .talk-head { display: none; }
   .talk-row .meet-name { grid-column: 1 / -1; }
 }
+
+/* รายงานประจำเดือน (print.html) */
+.report-no { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 1.45rem; height: 1.45rem; border-radius: 50%; background: var(--header-bg, #14532d); color: var(--header-ink, #ffffff); font-size: 0.75rem; }
+.report-summary-row { display: flex; gap: 0.75rem; padding: 0.4rem 0; border-bottom: 1px solid #e2e8f0; font-size: 0.85rem; }
+.report-summary-row span { flex: 0 0 7.5rem; color: #475569; }
+.report-summary-row p { margin: 0; flex: 1 1 auto; }
+.report-delta { display: block; font-size: 0.7rem; font-weight: 400; color: #64748b; }
+.report-delta-up { color: #047857; }
+.report-delta-down { color: #b91c1c; }
+.report-subhead { font-size: 0.8rem; font-weight: 600; color: #475569; margin: 0.5rem 0 0.35rem; }
+.report-recap-table { table-layout: fixed; width: 100%; }
+.report-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+@media screen and (max-width: 640px) { #print-attention .attention-row { flex-wrap: wrap; } #print-attention .attention-main { flex: 1 1 8rem; } #print-attention .attention-flags { flex: 1 1 100%; order: 3; } }

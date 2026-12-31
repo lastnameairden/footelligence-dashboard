@@ -28,7 +28,8 @@ import {
   computeDailyAvgScores,
   buildAvgScoreSparklineSvg,
   computeMissingPlanDaysByTeam,
-  trainingDaysQuotaForTeamMonth,
+  trainingDatesForMonth,
+  coachDayStats,
   isSameCoachName,
   isRecordOfCoach
 } from "../js/ui-utils.js";
@@ -291,23 +292,52 @@ test("computeMissingPlanDaysByTeam: no sessions or all planned gives an empty ma
 
 // เกณฑ์ที่ต้องส่งของแต่ละทีมต่อเดือน ต้องตรงกับจำนวนวันตามวันฝึกซ้อมปกติของทีมนั้นจริงๆ ในปฏิทินเดือนนั้น
 // (ตรวจไขว้กับค่าที่คำนวณมือ/สคริปต์แยกไว้ล่วงหน้า ไม่ใช่ใช้ตรรกะเดียวกับ implementation)
-test("trainingDaysQuotaForTeamMonth: THAWEE SC (จ-ศ) counts weekdays only", () => {
-  assert.equal(trainingDaysQuotaForTeamMonth("THAWEE SC", "2025-06"), 21);
-  assert.equal(trainingDaysQuotaForTeamMonth("THAWEE SC", "2026-02"), 20);
-  assert.equal(trainingDaysQuotaForTeamMonth("THAWEE SC", "2026-09"), 22);
+test("trainingDatesForMonth: the team's weekdays of the month, up to today when the month is not over", () => {
+  assert.equal(trainingDatesForMonth("THAWEE SC", "2026-09").length, 22);
+  assert.equal(trainingDatesForMonth("THAMMASATHIT", "2026-09").length, 26);
+  assert.equal(trainingDatesForMonth("KHAMPHEE FOOTBALL", "2026-02").length, 20);
+  assert.equal(trainingDatesForMonth("THAWEE SC", "2026-02").at(-1), "2026-02-27", "February ends on its real last day");
+  assert.deepEqual(trainingDatesForMonth("THAWEE SC", "2026-09", { today: "2026-09-03" }), ["2026-09-01", "2026-09-02", "2026-09-03"]);
+  assert.deepEqual(trainingDatesForMonth("THAWEE SC", "2026-10", { today: "2026-09-30" }), [], "future month");
+  assert.deepEqual(trainingDatesForMonth("ไม่มีทีมนี้", "2026-09"), []);
 });
-test("trainingDaysQuotaForTeamMonth: THAMMASATHIT (จ-ส) counts one more day per week than จ-ศ", () => {
-  assert.equal(trainingDaysQuotaForTeamMonth("THAMMASATHIT", "2025-06"), 25);
-  assert.equal(trainingDaysQuotaForTeamMonth("THAMMASATHIT", "2026-02"), 24);
-  assert.equal(trainingDaysQuotaForTeamMonth("THAMMASATHIT", "2026-09"), 26);
+test("trainingDatesForMonth: removes days off, match days and cancelling events of the coach's own age groups only", () => {
+  const team = "THAWEE SC";
+  const sessions = [
+    { team, date: "2026-09-01", noTraining: true },
+    { team, date: "2026-09-02", matchDayAgeGroups: ["U12"] }
+  ];
+  const eventDocs = [{ team, events: [
+    { type: "exam", impact: "no-training", start: "2026-09-03", end: "2026-09-04", ageGroups: ["U12"] },
+    { type: "change-day", oldDate: "2026-09-07", newDate: "2026-09-05", ageGroups: ["U14"] }
+  ] }];
+  const u12 = trainingDatesForMonth(team, "2026-09", { ageGroups: ["U12"], sessions, eventDocs });
+  assert.deepEqual(u12.slice(0, 2), ["2026-09-07", "2026-09-08"], "another age group's moved day does not touch U12");
+  assert.equal(u12.length, 18);
+  const u14 = trainingDatesForMonth(team, "2026-09", { ageGroups: ["U14"], sessions, eventDocs });
+  assert.ok(u14.includes("2026-09-05") && !u14.includes("2026-09-07") && u14.includes("2026-09-03"));
+  assert.equal(trainingDatesForMonth(team, "2026-09", { ageGroups: ["U12", "U14"], sessions, eventDocs }).includes("2026-09-03"), true, "one of the coach's groups still trains");
 });
-test("trainingDaysQuotaForTeamMonth: KHAMPHEE FOOTBALL (อา-พฤ) also 5 days/week but different days than THAWEE SC", () => {
-  assert.equal(trainingDaysQuotaForTeamMonth("KHAMPHEE FOOTBALL", "2025-06"), 22);
-  assert.equal(trainingDaysQuotaForTeamMonth("KHAMPHEE FOOTBALL", "2026-02"), 20);
-  assert.equal(trainingDaysQuotaForTeamMonth("KHAMPHEE FOOTBALL", "2026-09"), 22);
-});
-test("trainingDaysQuotaForTeamMonth: unknown team falls back to the old fixed 20", () => {
-  assert.equal(trainingDaysQuotaForTeamMonth("ไม่มีทีมนี้", "2025-06"), 20);
+test("coachDayStats: counts days, ignores submissions outside the training days, several in one day count once", () => {
+  const ts = (iso) => ({ toDate: () => new Date(iso) });
+  const coach = { id: "c1", name: "A", coachPosition: "head_coach", ageGroups: ["U12"] };
+  const players = [{ id: "p1", ageGroup: "U12", position: "CM" }];
+  const dates = ["2026-09-01", "2026-09-02", "2026-09-03"];
+  const plan = (date, hour) => ({ date, coachId: "c1", updatedAt: ts(`${date}T${hour}:00:00+07:00`) });
+  const s = coachDayStats({
+    dates,
+    coach,
+    players,
+    sessions: [{ id: "s1", date: "2026-09-01" }],
+    attendance: [{ sessionId: "s1", playerId: "p1", updatedAt: ts("2026-09-01T17:00:00+07:00") }],
+    plans: [plan("2026-09-01", "08"), plan("2026-09-01", "20"), plan("2026-09-02", "15"), plan("2026-09-06", "08")],
+    reports: [plan("2026-09-01", "18")]
+  });
+  assert.equal(s.quota, 3);
+  assert.deepEqual(s.plan, { days: 2, onTime: 1, late: 1, missing: 1 });
+  assert.deepEqual(s.checkin, { days: 1, onTime: 1, late: 0, missing: 2 });
+  assert.deepEqual([s.report.days, s.complete], [1, 1]);
+  assert.deepEqual(s.byDate[1], { date: "2026-09-02", plan: "late", checkin: "none", report: "none" });
 });
 
 test("isSameCoachName: tolerates spacing, case and the โค้ช prefix but not different names", () => {
