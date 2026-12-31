@@ -7,6 +7,9 @@ import { eventMonthStats, eventRowsHtml, teamEventsModel, typeLabel } from "./te
 
 // ---------- ผลงานโค้ช ----------
 // data = { sessions, attendance, plans, reports, matchReports, eventDocs } ของทีมในเดือนนั้น
+// โค้ชที่ยังไม่ระบุรุ่นอายุไม่มีเกณฑ์ต้องส่งของตัวเอง จึงไม่นับในผลงานโค้ชของรายงาน (ผู้ใช้กำหนด 31 ธ.ค. 2026)
+export const reportedCoaches = (coaches) => coaches.filter((c) => (c.ageGroups || []).length > 0);
+
 export function coachMonth({ team, month, coaches, players, data, today }) {
   const stats = coaches.map((coach) => {
     const dates = trainingDatesForMonth(team, month, { ageGroups: coach.ageGroups || [], sessions: data.sessions, eventDocs: data.eventDocs, matchReports: data.matchReports, today });

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { coachMonth, deltaHtml, meetingsHtml, nextMonthEvents, nextMonthHtml, quotaDeductions, quotaDeductionsHtml, summaryLines, topAthletes, topAthletesHtml } from "../js/print-report-model.js";
+import { coachMonth, deltaHtml, meetingsHtml, nextMonthEvents, nextMonthHtml, quotaDeductions, quotaDeductionsHtml, reportedCoaches, summaryLines, topAthletes, topAthletesHtml } from "../js/print-report-model.js";
 
 const ts = (iso) => ({ toDate: () => new Date(iso) });
 const team = "THAWEE SC";
@@ -25,6 +25,10 @@ test("coach month: quota per coach from real training days, completeness over th
   assert.equal(m.kpi.planPct, 100);
   assert.deepEqual(m.daily.plan.map((d) => [d.date, d.onTime, d.none]), [["2026-09-01", 1, 0], ["2026-09-02", 0, 1], ["2026-09-03", 0, 1]]);
   assert.equal(coachMonth({ team, month: "2026-10", coaches: [coach], players, data, today: "2026-09-03" }).completePct, null);
+});
+
+test("coaches without an age group are left out of coach performance", () => {
+  assert.deepEqual(reportedCoaches([coach, { id: "c3", ageGroups: [] }, { id: "c4" }]).map((c) => c.id), [coach.id]);
 });
 
 test("quota deductions: per age set, grouped into spans with the reason", () => {

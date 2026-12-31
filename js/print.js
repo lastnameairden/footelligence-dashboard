@@ -28,7 +28,7 @@ import { staffCan } from "./staff-perms.js";
 import { injuryStatsHtml } from "./injury-stats-view.js";
 import { TEAM_THEMES, applyTeamTheme } from "./team-theme.js";
 import { PRINT_SECTIONS, pctTone, readPrintOptions, contentsFor, sectionPageBreaks, sortCoachRows, topAttention } from "./print-coach-summary.js";
-import { coachMonth, deltaHtml, meetingsHtml, nextMonthEvents, nextMonthHtml, quotaDeductions, quotaDeductionsHtml, summaryHtml, summaryLines, topAthletes, topAthletesHtml } from "./print-report-model.js";
+import { coachMonth, deltaHtml, meetingsHtml, nextMonthEvents, nextMonthHtml, quotaDeductions, quotaDeductionsHtml, reportedCoaches, summaryHtml, summaryLines, topAthletes, topAthletesHtml } from "./print-report-model.js";
 import { addMonthsToMonth } from "./coach-meetings.js";
 import { eventMonthStats } from "./team-events.js";
 
@@ -565,9 +565,11 @@ async function loadPrintExtras(team, ageGroup, month) {
   ]);
 
   const teamCoaches = docsOf(coachSnap);
-  const coaches = teamCoaches
+  const scopedCoaches = teamCoaches
     .filter((c) => ageGroup === "__ALL__" || (c.ageGroups || []).includes(ageGroup))
     .sort((a, b) => ageGroupSortKey(a.ageGroups) - ageGroupSortKey(b.ageGroups) || (a.name ?? "").localeCompare(b.name ?? ""));
+  const coaches = reportedCoaches(scopedCoaches);
+  const noAgeCount = scopedCoaches.length - coaches.length;
   const allPlayers = docsOf(playersSnap);
   const scopedPlayers = ageGroup === "__ALL__" ? allPlayers : allPlayers.filter((p) => p.ageGroup === ageGroup);
   const inScope = (list, key) => (ageGroup === "__ALL__" ? list : list.filter((x) => (key === "ageGroups" ? (x.ageGroups || []).includes(ageGroup) : x.ageGroup === ageGroup)));
@@ -592,7 +594,8 @@ async function loadPrintExtras(team, ageGroup, month) {
   printQuotaNote.textContent = [
     `เกณฑ์ต้องส่ง = วันซ้อมตามปฏิทิน ${deductions.calendarDays} วัน หักเฉพาะรุ่นที่แจ้งแข่งหรือ Event งดซ้อม`,
     today.startsWith(month) ? `นับถึง ${new Date(`${today}T00:00:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" })}` : "",
-    data.eventsFailed ? "โหลด Event ไม่สำเร็จ จึงยังไม่ได้หักวันงดซ้อมจาก Event" : `โค้ชลาเดือนนี้ ${leaves} ครั้ง`
+    data.eventsFailed ? "โหลด Event ไม่สำเร็จ จึงยังไม่ได้หักวันงดซ้อมจาก Event" : `โค้ชลาเดือนนี้ ${leaves} ครั้ง`,
+    noAgeCount ? `ไม่รวมโค้ชที่ยังไม่ระบุรุ่นอายุ ${noAgeCount} คน` : ""
   ]
     .filter(Boolean)
     .join(" · ");
@@ -634,7 +637,7 @@ async function loadPrintExtras(team, ageGroup, month) {
     meetings,
     recaps: recapDocs === null ? null : new Map(recapDocs.map((r) => [r.id, r])),
     today,
-    coachIds: new Set(coaches.map((c) => c.id)),
+    coachIds: new Set(scopedCoaches.map((c) => c.id)),
     ageGroup
   });
   applyTableLabels(printMeetings);
