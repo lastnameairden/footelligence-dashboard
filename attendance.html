@@ -98,7 +98,7 @@
   <link rel="modulepreload" href="./js/perf-math.js" />
   <link rel="modulepreload" href="./js/injury-attendance.js" />
   <link rel="modulepreload" href="./js/screen-route.js" />
-  <!-- modulepreload:end -->
+  <!-- modulepreload:end -->
   <!-- Tailwind สร้างเป็นไฟล์ static (ดูวิธีสร้างที่ tailwind.config.js) — ต้องอยู่ท้ายสุดของ <head> (หลังทั้ง styles.css และ <style> ในหน้า)
        เพื่อให้ cascade เหมือนตอนใช้ CDN ซึ่งฉีด <style> ต่อท้ายสุดของ head เสมอ (utility เช่น px-0 ต้องทับ .btn ได้) -->
   <link rel="stylesheet" href="./css/tailwind.css" />
@@ -1185,7 +1185,7 @@
           <div class="flex items-center gap-2"><label class="field-label mb-0">เดือน</label><select id="profile-month-select" class="field-input" style="width:auto"></select></div>
         </div>
         <div id="profile-stats"></div>
-        <p class="text-xs text-slate-400">เกณฑ์ = วันซ้อมของรุ่นที่ดูแล (หักวันไม่มีซ้อม วันแข่ง และ Event งดซ้อม) นับถึงวันนี้ · ตรงเวลา = ส่งก่อน 23:59 น. ของวันนั้น (แผนฝึกก่อน 14:00 น.)</p>
+        <p class="text-xs text-slate-400">เกณฑ์ = วันซ้อมตามปฏิทิน (หักเฉพาะวันที่รุ่นที่ดูแลแจ้งแข่งหรือ Event งดซ้อม) นับถึงวันนี้ · ตรงเวลา = ส่งก่อน 23:59 น. ของวันนั้น (แผนฝึกก่อน 14:00 น.)</p>
       </div>
     </section>
 

@@ -301,7 +301,7 @@ test("trainingDatesForMonth: the team's weekdays of the month, up to today when 
   assert.deepEqual(trainingDatesForMonth("THAWEE SC", "2026-10", { today: "2026-09-30" }), [], "future month");
   assert.deepEqual(trainingDatesForMonth("ไม่มีทีมนี้", "2026-09"), []);
 });
-test("trainingDatesForMonth: removes days off, match days and cancelling events of the coach's own age groups only", () => {
+test("trainingDatesForMonth: same calendar for every age group, less only the matches and cancelling events that group reported", () => {
   const team = "THAWEE SC";
   const sessions = [
     { team, date: "2026-09-01", noTraining: true },
@@ -312,8 +312,11 @@ test("trainingDatesForMonth: removes days off, match days and cancelling events 
     { type: "change-day", oldDate: "2026-09-07", newDate: "2026-09-05", ageGroups: ["U14"] }
   ] }];
   const u12 = trainingDatesForMonth(team, "2026-09", { ageGroups: ["U12"], sessions, eventDocs });
-  assert.deepEqual(u12.slice(0, 2), ["2026-09-07", "2026-09-08"], "another age group's moved day does not touch U12");
-  assert.equal(u12.length, 18);
+  assert.deepEqual(u12.slice(0, 2), ["2026-09-01", "2026-09-07"], "the no-training button does not lower the quota; another group's moved day does not touch U12");
+  assert.equal(u12.length, 19);
+  const reported = trainingDatesForMonth(team, "2026-09", { ageGroups: ["U12"], matchReports: [{ team, date: "2026-09-08", ageGroup: "U12" }] });
+  assert.equal(reported.length, 21, "a reported match takes that day off the group's quota");
+  assert.equal(trainingDatesForMonth(team, "2026-09", { ageGroups: [], sessions, eventDocs }).length, 22, "a coach with no age group gets the calendar");
   const u14 = trainingDatesForMonth(team, "2026-09", { ageGroups: ["U14"], sessions, eventDocs });
   assert.ok(u14.includes("2026-09-05") && !u14.includes("2026-09-07") && u14.includes("2026-09-03"));
   assert.equal(trainingDatesForMonth(team, "2026-09", { ageGroups: ["U12", "U14"], sessions, eventDocs }).includes("2026-09-03"), true, "one of the coach's groups still trains");

@@ -547,8 +547,8 @@ export function isRecordOfCoach(record, coach) {
   return isSameCoachName(record?.coachName, coach?.name);
 }
 
-// วันซ้อมจริงของเดือน ใช้เป็นเกณฑ์ "ต้องส่ง/ต้องเช็คชื่อ": วันซ้อมประจำทีม + วันที่เลื่อนมา − ไม่มีฝึกซ้อม − Match Day − Event งดซ้อม
-// (กติกาเดียวกับการเตือนแผนขาดใน missed-plans.js) · ageGroups = รุ่นที่โค้ชดูแล ตัดวันเมื่อทุกรุ่นนั้นไม่ได้ซ้อม · today = นับถึงวันนี้เท่านั้น
+// เกณฑ์ "ต้องส่ง/ต้องเช็คชื่อ" ของเดือน: วันซ้อมประจำทีมตามปฏิทิน เท่ากันทุกรุ่น หักเฉพาะรุ่นที่แจ้งว่ามีแข่ง (Match Day / รายงานผลแข่ง)
+// หรือ Event งดซ้อม (วันซ้อมที่แจ้งเลื่อนย้ายตามไป) · ปุ่ม "ไม่มีฝึกซ้อม" ในหน้าเช็คชื่อไม่หักเกณฑ์ (ผู้ใช้กำหนด 31 ธ.ค. 2026) · ageGroups = รุ่นที่โค้ชดูแล ตัดวันเมื่อทุกรุ่นนั้นไม่ได้ซ้อม · today = นับถึงวันนี้เท่านั้น
 export function trainingDatesForMonth(team, month, { ageGroups = [], sessions = [], eventDocs = [], matchReports = [], today } = {}) {
   const [y, m] = month.split("-").map(Number);
   const from = `${month}-01`;
@@ -558,7 +558,17 @@ export function trainingDatesForMonth(team, month, { ageGroups = [], sessions = 
   // Event ของรุ่นอื่น (เช่น เลื่อนวันซ้อม) ต้องไม่เพิ่ม/ตัดวันของโค้ชคนนี้
   const mine = (e) => !ageGroups.length || !e.ageGroups?.length || e.ageGroups.some((g) => ageGroups.includes(g));
   const docs = eventDocs.map((d) => ({ ...d, events: (d.events || []).filter(mine) }));
-  return trainingDates(team, { from, to, weekdays: TEAM_TRAINING_WEEKDAYS[team] || [], sessions, eventDocs: docs, matchReports, ageGroups });
+  // โค้ชที่ยังไม่ระบุรุ่น = ปฏิทินล้วน (ไม่งั้นวันที่รุ่นใดรุ่นหนึ่งงดจะถูกหักให้ทั้งหมด)
+  const known = ageGroups.length > 0;
+  return trainingDates(team, {
+    from,
+    to,
+    weekdays: TEAM_TRAINING_WEEKDAYS[team] || [],
+    ageGroups,
+    sessions: known ? sessions.map((s) => ({ ...s, noTraining: false })) : [],
+    eventDocs: known ? docs : [],
+    matchReports: known ? matchReports.map((m) => ({ ...m, matchDay: true })) : []
+  });
 }
 
 // ผลการส่งงานของโค้ชคนหนึ่งเทียบกับวันซ้อม dates (จาก trainingDatesForMonth) — นับเป็น "วัน": ส่งหลายใบในวันเดียวนับ 1

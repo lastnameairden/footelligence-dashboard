@@ -28,7 +28,7 @@ import { staffCan } from "./staff-perms.js";
 import { injuryStatsHtml } from "./injury-stats-view.js";
 import { TEAM_THEMES, applyTeamTheme } from "./team-theme.js";
 import { PRINT_SECTIONS, pctTone, readPrintOptions, contentsFor, sectionPageBreaks, sortCoachRows, topAttention } from "./print-coach-summary.js";
-import { coachMonth, deltaHtml, meetingsHtml, nextMonthEvents, nextMonthHtml, summaryHtml, summaryLines, topAthletes, topAthletesHtml } from "./print-report-model.js";
+import { coachMonth, deltaHtml, meetingsHtml, nextMonthEvents, nextMonthHtml, quotaDeductions, quotaDeductionsHtml, summaryHtml, summaryLines, topAthletes, topAthletesHtml } from "./print-report-model.js";
 import { addMonthsToMonth } from "./coach-meetings.js";
 import { eventMonthStats } from "./team-events.js";
 
@@ -44,6 +44,7 @@ const printMonthLoadBtn = document.getElementById("print-month-load-btn");
 const printKpiCards = document.getElementById("print-kpi-cards");
 const printSummary = document.getElementById("print-summary");
 const printQuotaNote = document.getElementById("print-quota-note");
+const printQuotaDeductions = document.getElementById("print-quota-deductions");
 const printAthletes = document.getElementById("print-athletes");
 const printMeetings = document.getElementById("print-meetings");
 const printEventsTitle = document.getElementById("print-events-title");
@@ -586,8 +587,10 @@ async function loadPrintExtras(team, ageGroup, month) {
   printReportTrend.innerHTML = buildCoachDailyTrendSvg(current.daily.report, coaches.length, { noneLabel: "ยังไม่ส่งรายงาน" });
 
   const leaves = eventMonthStats(inScope(data.eventDocs.flatMap((d) => d.events || []), "ageGroups")).leaves;
+  const deductions = quotaDeductions({ team, month, coaches, data, today });
+  printQuotaDeductions.innerHTML = quotaDeductionsHtml(deductions);
   printQuotaNote.textContent = [
-    "เกณฑ์ต้องส่ง = วันซ้อมของรุ่นที่โค้ชดูแล หักวันไม่มีซ้อม วันแข่ง และ Event งดซ้อม",
+    `เกณฑ์ต้องส่ง = วันซ้อมตามปฏิทิน ${deductions.calendarDays} วัน หักเฉพาะรุ่นที่แจ้งแข่งหรือ Event งดซ้อม`,
     today.startsWith(month) ? `นับถึง ${new Date(`${today}T00:00:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" })}` : "",
     data.eventsFailed ? "โหลด Event ไม่สำเร็จ จึงยังไม่ได้หักวันงดซ้อมจาก Event" : `โค้ชลาเดือนนี้ ${leaves} ครั้ง`
   ]

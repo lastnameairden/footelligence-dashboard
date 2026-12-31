@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { coachMonth, deltaHtml, meetingsHtml, nextMonthEvents, nextMonthHtml, summaryLines, topAthletes, topAthletesHtml } from "../js/print-report-model.js";
+import { coachMonth, deltaHtml, meetingsHtml, nextMonthEvents, nextMonthHtml, quotaDeductions, quotaDeductionsHtml, summaryLines, topAthletes, topAthletesHtml } from "../js/print-report-model.js";
 
 const ts = (iso) => ({ toDate: () => new Date(iso) });
 const team = "THAWEE SC";
@@ -19,12 +19,25 @@ test("coach month: quota per coach from real training days, completeness over th
     eventDocs: []
   };
   const m = coachMonth({ team, month: "2026-09", coaches: [coach], players, data, today: "2026-09-03" });
-  assert.equal(m.rows[0].quota, 2, "1st and 3rd; the 2nd is a day off");
-  assert.equal(m.rows[0].completePercent, 50);
-  assert.equal(m.completePct, 50);
+  assert.equal(m.rows[0].quota, 3, "1st to 3rd: the no-training button does not lower the quota");
+  assert.equal(m.rows[0].completePercent, 33);
+  assert.equal(m.completePct, 33);
   assert.equal(m.kpi.planPct, 100);
-  assert.deepEqual(m.daily.plan, [{ date: "2026-09-01", onTime: 1, late: 0, none: 0 }, { date: "2026-09-03", onTime: 0, late: 0, none: 1 }]);
+  assert.deepEqual(m.daily.plan.map((d) => [d.date, d.onTime, d.none]), [["2026-09-01", 1, 0], ["2026-09-02", 0, 1], ["2026-09-03", 0, 1]]);
   assert.equal(coachMonth({ team, month: "2026-10", coaches: [coach], players, data, today: "2026-09-03" }).completePct, null);
+});
+
+test("quota deductions: per age set, grouped into spans with the reason", () => {
+  const data = {
+    sessions: [{ team, id: "s", date: "2026-09-02", noTraining: true }],
+    matchReports: [{ team, date: "2026-09-04", ageGroup: "U12" }],
+    eventDocs: [{ team, events: [{ type: "exam", impact: "no-training", start: "2026-09-07", end: "2026-09-09", ageGroups: ["U12"] }] }]
+  };
+  const d = quotaDeductions({ team, month: "2026-09", coaches: [coach, { id: "c2", ageGroups: ["U14"] }, { id: "c3", ageGroups: [] }], data });
+  assert.equal(d.calendarDays, 22);
+  assert.deepEqual(d.groups.map((g) => [g.label, g.count]), [["U12", 4]]);
+  assert.match(quotaDeductionsHtml(d), /U12<\/strong> หัก 4 วัน: แข่ง วันที่ 4 · สอบ วันที่ 7–9/);
+  assert.match(quotaDeductionsHtml({ groups: [] }), /ไม่มีรุ่นที่ถูกหักวัน/);
 });
 
 test("top athletes: at least 75% of checked days, then average, then days attended, ties all shown", () => {

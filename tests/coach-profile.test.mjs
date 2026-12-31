@@ -53,7 +53,7 @@ const meetings = [
 
 test("monthlyStats: check-in days on real training days only, on-time vs late, plans and reports by coach and month, meetings by status", () => {
   const s = monthlyStats({ team: "THAWEE SC", month: "2026-10", coach, sessions, attendance, plans, reports, meetings, players });
-  assert.equal(s.quota, 21, "22 weekdays in Oct 2026, one marked as no training");
+  assert.equal(s.quota, 22, "THAWEE SC trains Mon-Fri: 22 weekdays in Oct 2026; the no-training button does not lower it");
   assert.deepEqual(s.checkin, { days: 2, onTime: 1, late: 1 });
   assert.deepEqual(s.plans, { total: 2, onTime: 1, late: 1 });
   assert.deepEqual(s.reports, { total: 2, late: 1 });
@@ -93,7 +93,7 @@ test("profileStatsHtml: four tiles, meeting tile says so when there are no meeti
   const s = monthlyStats({ team: "THAWEE SC", month: "2026-10", coach, sessions, attendance, plans, reports, meetings, players });
   const html = profileStatsHtml(s);
   assert.equal((html.match(/class="profile-stat"/g) || []).length, 4);
-  assert.match(html, /เช็คชื่อตรงเวลา[\s\S]*?1<span[^>]*> \/ 21 วัน · สาย 1/);
+  assert.match(html, /เช็คชื่อตรงเวลา[\s\S]*?1<span[^>]*> \/ 22 วัน · สาย 1/);
   assert.match(html, /เข้าประชุม[\s\S]*?1<span[^>]*> \/ 4 ครั้ง · ลา 1 ขาด 1/);
   const none = profileStatsHtml(monthlyStats({ team: "THAWEE SC", month: "2026-08", coach, sessions, attendance, plans, reports, meetings, players }));
   assert.match(none, /ไม่มีนัดในเดือนนี้/);

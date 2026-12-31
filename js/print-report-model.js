@@ -3,7 +3,7 @@
 import { SCORE_CATEGORIES, ageGroupNumber, coachDayStats, computeAvgScore, escapeHtml, trainingDatesForMonth } from "./ui-utils.js";
 import { mergeCoachRows, teamKpis } from "./print-coach-summary.js";
 import { isTalkMeeting, recapDocId, recapStatus, recapStatusView } from "./coach-meetings.js";
-import { eventMonthStats, eventRowsHtml, teamEventsModel } from "./team-events.js";
+import { eventMonthStats, eventRowsHtml, teamEventsModel, typeLabel } from "./team-events.js";
 
 // ---------- ผลงานโค้ช ----------
 // data = { sessions, attendance, plans, reports, matchReports, eventDocs } ของทีมในเดือนนั้น
@@ -42,6 +42,60 @@ export function coachMonth({ team, month, coaches, players, data, today }) {
     completePct: quota ? Math.round((complete / quota) * 100) : null,
     daily: { plan: trend("plan"), checkin: trend("checkin"), report: trend("report") }
   };
+}
+
+// ---------- วันที่หักจากเกณฑ์ ----------
+// แยกตามชุดรุ่นของโค้ช: วันในปฏิทินที่ไม่นับ พร้อมเหตุผล — ให้ผู้อ่านตรวจได้ว่าตัวเลขของรุ่นไหนลดเพราะอะไร
+export function quotaDeductions({ team, month, coaches, data, today }) {
+  const calendar = trainingDatesForMonth(team, month, { today });
+  const reasonOf = (date, groups) => {
+    const hit = (list) => (list || []).some((g) => groups.includes(g));
+    if (data.matchReports.some((m) => m.date === date && groups.includes(m.ageGroup)) || data.sessions.some((s) => s.date === date && hit(s.matchDayAgeGroups))) return "แข่ง";
+    for (const e of data.eventDocs.flatMap((d) => d.events || [])) {
+      if (!hit(e.ageGroups)) continue;
+      if (e.type === "change-day") {
+        if (e.oldDate === date) return "เลื่อนวันซ้อม";
+      } else if ((e.impact === "no-training" || (e.type === "coach-leave" && (e.changes || []).includes("งดซ้อม"))) && e.start <= date && date <= (e.end || e.start)) {
+        return typeLabel(e.type);
+      }
+    }
+    return "Event งดซ้อม";
+  };
+  const byGroups = new Map();
+  for (const coach of coaches) {
+    const groups = [...(coach.ageGroups || [])].sort((a, b) => ageGroupNumber(a) - ageGroupNumber(b));
+    const label = groups.join(", ");
+    if (!label || byGroups.has(label)) continue;
+    const kept = new Set(trainingDatesForMonth(team, month, { ageGroups: groups, sessions: data.sessions, eventDocs: data.eventDocs, matchReports: data.matchReports, today }));
+    // เรียงเป็นช่วง: วันที่ติดกันในปฏิทินวันซ้อมและเหตุผลเดียวกันรวมเป็นช่วงเดียว
+    const spans = [];
+    calendar.forEach((date, i) => {
+      if (kept.has(date)) return;
+      const reason = reasonOf(date, groups);
+      const last = spans.at(-1);
+      if (last && last.reason === reason && last.index === i - 1) Object.assign(last, { end: date, index: i });
+      else spans.push({ reason, start: date, end: date, index: i });
+    });
+    const count = calendar.filter((d) => !kept.has(d)).length;
+    byGroups.set(label, { label, count, spans: spans.map(({ reason, start, end }) => ({ reason, start, end })) });
+  }
+  return { calendarDays: calendar.length, groups: [...byGroups.values()].filter((g) => g.count > 0).sort((a, b) => ageGroupNumber(a.label) - ageGroupNumber(b.label)) };
+}
+
+export function quotaDeductionsHtml({ groups }) {
+  if (!groups.length) return "<p>ไม่มีรุ่นที่ถูกหักวัน</p>";
+  const day = (d) => Number(d.slice(8, 10));
+  return groups
+    .map((g) => {
+      const byReason = new Map();
+      for (const s of g.spans) {
+        if (!byReason.has(s.reason)) byReason.set(s.reason, []);
+        byReason.get(s.reason).push(s.start === s.end ? `${day(s.start)}` : `${day(s.start)}–${day(s.end)}`);
+      }
+      const detail = [...byReason].map(([reason, days]) => `${reason} วันที่ ${days.join(", ")}`).join(" · ");
+      return `<p><strong>${escapeHtml(g.label)}</strong> หัก ${g.count} วัน: ${escapeHtml(detail)}</p>`;
+    })
+    .join("");
 }
 
 // ---------- เทียบกับเดือนก่อน ----------
