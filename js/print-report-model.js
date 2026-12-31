@@ -256,6 +256,73 @@ export function trendStripsHtml(daily) {
     <p class="text-xs text-slate-500">ช่องยิ่งเข้ม = โค้ชทำตรงเวลามาก ${key(HEAT[0])}น้อย ${key(HEAT[4])}ครบทุกคน · % ท้ายแถวคิดจากจำนวนที่ต้องส่งทั้งหมด (การ์ดหน้าแรกคิดจากงานที่ส่งแล้ว)</p></div>`;
 }
 
+// ---------- หัวข้อการฝึกซ้อม (แยกรุ่นอายุ) ----------
+// หมวดของหัวข้อหลัก (การจัดหมวดที่ผู้ใช้เห็นชอบ 31 ธ.ค. 2026) — หัวข้อใหม่ใน MAIN_PART_BY_BRACKET ต้องใส่ที่นี่ด้วย (มีเทสต์ตรวจ)
+export const TOPIC_GROUPS = [
+  { key: "attack", label: "เกมรุก", color: "#D85A30", topics: ["Structure & Switching play", "Build up vs Mid block", "Build up vs High pressing", "Build up (Playing through high press)", "Adapting Build-up to Opponent's Shape", "Switching play", "Support", "Positioning (Width&Depth)", "Playing between the line", "Line breaking & Third man run", "Verticality & Direct Penetration", "Attacking movement & Final third", "Attacking in movement & Final third", "Finishing"] },
+  { key: "defend", label: "เกมรับ", color: "#378ADD", topics: ["Pressing", "Pressing (Trap & Trigger)", "Pressing (Trap & Trigger & Intensity)", "Covering & Marking", "Zonal defense", "Mid block compactness & Shifting", "Low block & Box defending", "Forcing wide & Box defending"] },
+  { key: "transition", label: "เปลี่ยนจังหวะ", color: "#7F77DD", topics: ["Offensive transition", "Defensive transition"] },
+  { key: "technique", label: "เทคนิคพื้นฐาน", color: "#1D9E75", topics: ["First touch & Control", "Directional first touch", "Passing", "Dribbling", "Driving", "Dribbling & Driving"] },
+  { key: "physical", label: "ฟิสิคอล", color: "#94a3b8", topics: [] }, // แผนประเภท Circuit training ทั้งหมด
+  { key: "other", label: "อื่น ๆ", color: "#cbd5e1", topics: [] }
+];
+const GROUP_OF_TOPIC = new Map(TOPIC_GROUPS.flatMap((g) => g.topics.map((t) => [t, g.key])));
+const topicOf = (plan) => {
+  const topic = (plan.mainPart || "").trim();
+  return topic === "-" ? "" : topic;
+};
+const groupOfPlan = (plan) => (plan.trainingType === "Circuit training" ? "physical" : topicOf(plan) ? GROUP_OF_TOPIC.get(topicOf(plan)) ?? "other" : null);
+
+// "หัวข้อ A 9 · หัวข้อ B 4 · อีก 2 หัวข้อ" (ใช้บ่อยก่อน)
+function topTopics(plans, limit = 3) {
+  const counts = new Map();
+  for (const p of plans) if (topicOf(p)) counts.set(topicOf(p), (counts.get(topicOf(p)) || 0) + 1);
+  if (!counts.size) return "-";
+  const sorted = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const rest = sorted.length - limit;
+  return sorted.slice(0, limit).map(([topic, n]) => `${escapeHtml(topic)} ${n}`).join(" · ") + (rest > 0 ? ` · อีก ${rest} หัวข้อ` : "");
+}
+
+// แผนที่เลือกหลายรุ่นนับให้ทุกรุ่นที่เลือก · ผู้รักษาประตูสรุปเป็นบรรทัดเดียวใต้ตาราง
+export function trainingTopicsHtml(plans, { ageGroup = "__ALL__" } = {}) {
+  const byAge = new Map();
+  const keepers = plans.filter((p) => p.trainingType === "Goalkeeper");
+  for (const p of plans) {
+    if (p.trainingType === "Goalkeeper") continue;
+    const ages = ageGroup !== "__ALL__" ? [ageGroup] : p.ageGroups?.length ? p.ageGroups : ["ไม่ระบุ"];
+    for (const age of ages) byAge.set(age, [...(byAge.get(age) || []), p]);
+  }
+  if (!byAge.size && !keepers.length) return '<p class="text-sm text-slate-500">ไม่มีข้อมูลหัวข้อการฝึกซ้อม</p>';
+  const used = new Set();
+  const order = (age) => (/^U\d+$/.test(age) ? ageGroupNumber(age) : 999);
+  const rows = [...byAge]
+    .sort((a, b) => order(a[0]) - order(b[0]))
+    .map(([age, list]) => {
+      const counts = new Map();
+      for (const p of list) {
+        const key = groupOfPlan(p);
+        if (key) counts.set(key, (counts.get(key) || 0) + 1);
+      }
+      const total = [...counts.values()].reduce((a, n) => a + n, 0);
+      const bar = TOPIC_GROUPS.filter((g) => counts.has(g.key))
+        .map((g) => {
+          used.add(g.key);
+          return `<i style="flex:${counts.get(g.key)} 1 0;background:${g.color}" title="${g.label} ${Math.round((counts.get(g.key) / total) * 100)}%"></i>`;
+        })
+        .join("");
+      return `<tr><td class="emphasis">${escapeHtml(age)}</td><td><div class="report-topic-bar">${bar}</div></td><td>${topTopics(list)}</td><td>${list.length}</td></tr>`;
+    })
+    .join("");
+  const legend = TOPIC_GROUPS.filter((g) => used.has(g.key))
+    .map((g) => `<span><i style="background:${g.color}"></i>${g.label}</span>`)
+    .join("");
+  const table = rows
+    ? `<div class="report-topic-key">${legend}</div><div class="card table-wrap"><table class="pro-table report-topic-table"><thead><tr><th>รุ่น</th><th>สัดส่วนการฝึก</th><th>หัวข้อที่ฝึกบ่อย</th><th>แผน</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    : "";
+  const keeperLine = keepers.length ? `<p class="text-xs text-slate-500 mt-2">ผู้รักษาประตู ${keepers.length} แผน: ${topTopics(keepers)}</p>` : "";
+  return table + keeperLine;
+}
+
 // ---------- ประชุมโค้ชและงานหลังประชุม / นัดคุยกับนักกีฬา ----------
 const dayLabel = (date) => new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
 

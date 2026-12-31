@@ -1,6 +1,7 @@
+import { MAIN_PART_BY_BRACKET } from "../js/training-plan-topics.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { coachMonth, deltaHtml, meetingsHtml, nextMonthEvents, nextMonthHtml, quotaDeductions, quotaDeductionsHtml, reportedCoaches, summaryLines, trendStripsHtml, topAthletes, topAthletesHtml } from "../js/print-report-model.js";
+import { coachMonth, deltaHtml, meetingsHtml, nextMonthEvents, nextMonthHtml, quotaDeductions, quotaDeductionsHtml, reportedCoaches, summaryLines, trendStripsHtml, trainingTopicsHtml, TOPIC_GROUPS, topAthletes, topAthletesHtml } from "../js/print-report-model.js";
 
 const ts = (iso) => ({ toDate: () => new Date(iso) });
 const team = "THAWEE SC";
@@ -29,6 +30,34 @@ test("coach month: quota per coach from real training days, completeness over th
 
 test("coaches without an age group are left out of coach performance", () => {
   assert.deepEqual(reportedCoaches([coach, { id: "c3", ageGroups: [] }, { id: "c4" }]).map((c) => c.id), [coach.id]);
+});
+
+test("training topics: one row per age group with a category bar; keepers on one line", () => {
+  const plan = (mainPart, ageGroups, trainingType = "Player") => ({ mainPart, ageGroups, trainingType });
+  const ages = (html) => [...html.matchAll(/class="emphasis">([^<]+)</g)].map((m) => m[1]);
+  const html = trainingTopicsHtml([
+    plan("Zonal defense", ["U13"]),
+    plan("Zonal defense", ["U13", "U14"]),
+    plan("Offensive transition", ["U13"]),
+    plan("Dribbling & Driving", ["U9"]),
+    plan("หัวข้อเก่า", ["U9"]),
+    plan("", ["U9"], "Circuit training"),
+    plan("Diving", ["U13"], "Goalkeeper"),
+    plan("-", ["U13"], "Goalkeeper")
+  ]);
+  assert.deepEqual(ages(html), ["U9", "U13", "U14"]);
+  assert.match(html, /Zonal defense 2 · Offensive transition 1<\/td><td>3</);
+  assert.match(html, /flex:2 1 0;background:#378ADD" title="เกมรับ 67%"/);
+  for (const label of ["เกมรับ", "เปลี่ยนจังหวะ", "เทคนิคพื้นฐาน", "ฟิสิคอล", "อื่น ๆ"]) assert.ok(html.includes(label), label);
+  assert.ok(!html.includes("เกมรุก"), "legend lists only categories in use");
+  assert.match(html, /ผู้รักษาประตู 2 แผน: Diving 1</);
+  assert.deepEqual(ages(trainingTopicsHtml([plan("Pressing", ["U11", "U12"])], { ageGroup: "U12" })), ["U12"]);
+  assert.match(trainingTopicsHtml([]), /ไม่มีข้อมูลหัวข้อการฝึกซ้อม/);
+});
+
+test("training topics: every outfield topic a coach can choose has a category", () => {
+  const known = new Set(TOPIC_GROUPS.flatMap((g) => g.topics));
+  for (const topic of Object.values(MAIN_PART_BY_BRACKET).flat()) assert.ok(known.has(topic), topic);
 });
 
 test("daily strips: shade by share on time, month totals out of everything due, week starts labelled", () => {

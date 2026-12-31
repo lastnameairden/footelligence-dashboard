@@ -833,7 +833,8 @@ html.booting main::before { content: "กำลังโหลด..."; display: 
 .kpi-warning { color: #b45309; }
 .kpi-danger { color: #b91c1c; }
 .kpi-neutral { color: #64748b; }
-#print-content .section-title { border-left: 4px solid var(--accent); padding-left: 0.6rem; }
+/* แถบสีหน้าหัวข้อวาดด้วย ::before (ไม่ใช้ border) — ตอนพิมพ์ Chrome ทิ้งเศษ border ของหัวข้อที่ย้ายไปหน้าถัดไปไว้ท้ายหน้าเดิม */
+#print-content .section-title::before { content: ""; flex: 0 0 4px; align-self: stretch; background: var(--accent); }
 #print-content table.pro-table thead th { background: var(--header-bg, #14532d); color: var(--header-ink, #ffffff); }
 .attention-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.55rem 0.75rem; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 0.5rem; background: #ffffff; }
 .attention-rank { flex: 0 0 auto; width: 1.7rem; height: 1.7rem; border-radius: 50%; background: var(--header-bg, #14532d); color: var(--header-ink, #ffffff); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.85rem; }
@@ -1351,3 +1352,8 @@ table.pro-table tbody tr.report-names-row td { color: #475569; text-align: left;
 .report-heat-key { display: inline-block; width: 0.6rem; height: 0.6rem; margin: 0 0.25rem 0 0.5rem; }
 @media screen and (max-width: 640px) { .report-heat-row { grid-template-columns: 1fr auto; } .report-heat-row .report-heat-strip { grid-column: 1 / -1; order: 3; } .report-heat-axis > span { display: none; } }
 #admin-print-schools { max-width: 42rem; }
+.report-topic-key { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.4rem; font-size: 0.75rem; color: #475569; }
+.report-topic-key i { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 2px; margin-right: 0.3rem; }
+.report-topic-bar { display: flex; gap: 2px; min-width: 7rem; height: 0.85rem; }
+.report-topic-bar i { display: block; border-radius: 2px; }
+@media print, (min-width: 640px) { table.report-topic-table th:nth-child(1) { width: 4.5rem; } table.report-topic-table th:nth-child(2) { width: 26%; } table.report-topic-table th:nth-child(4) { width: 3.5rem; } }

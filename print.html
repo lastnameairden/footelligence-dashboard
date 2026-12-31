@@ -43,7 +43,7 @@
       tr { page-break-inside: avoid; break-inside: avoid; }
       /* หัวข้อ บรรทัดสรุป และตารางอยู่หน้าเดียวกัน: ที่ไม่พอย้ายไปหน้าถัดไปทั้งก้อน หัวข้อที่ยาวเกินหนึ่งหน้าจึงค่อยตัด
          (ตัดเฉพาะระหว่างแถว หัวตารางซ้ำ) */
-      #print-sec-athletes, #print-sec-meetings, #print-sec-events, #print-sec-matches, #print-sec-injuries, #print-sec-trends { break-inside: avoid; page-break-inside: avoid; }
+      #print-sec-athletes, #print-sec-meetings, #print-sec-events, #print-sec-topics, #print-sec-matches, #print-sec-injuries, #print-sec-trends { break-inside: avoid; page-break-inside: avoid; }
       #print-content .card.table-wrap { break-inside: auto; page-break-inside: auto; }
       .report-group-row, .report-subhead { break-after: avoid; page-break-after: avoid; }
 
@@ -224,21 +224,10 @@
         <div id="print-event-body" class="space-y-2"></div>
       </div>
 
-      <!-- หัวข้อการฝึกซ้อมที่ใช้ในเดือนนี้ (แยกผู้เล่น / ผู้รักษาประตู) — ค่าเริ่มต้นไม่พิมพ์ -->
+      <!-- หัวข้อการฝึกซ้อม: ตารางรายรุ่นอายุ (ค่าเริ่มต้นไม่พิมพ์) -->
       <div id="print-sec-topics">
-        <div class="card card-pad">
-          <h3 class="text-sm font-semibold mb-2"><span class="report-no" data-report-no="topics"></span> หัวข้อการฝึกซ้อมที่ใช้ในเดือนนี้</h3>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <div>
-              <p class="text-xs font-semibold text-slate-500 mb-2">ผู้เล่น (Player)</p>
-              <div id="print-training-plan-topics-player"></div>
-            </div>
-            <div>
-              <p class="text-xs font-semibold text-slate-500 mb-2">ผู้รักษาประตู (Goalkeeper)</p>
-              <div id="print-training-plan-topics-gk"></div>
-            </div>
-          </div>
-        </div>
+        <h2 class="section-title mb-2"><span class="report-no" data-report-no="topics"></span> หัวข้อการฝึกซ้อมที่ใช้ในเดือนนี้</h2>
+        <div id="print-topics"></div>
       </div>
       <!-- รายงานผลการแข่งขัน -->
       <div id="print-sec-matches">
